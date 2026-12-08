@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Terrain AS CLIMVENTIL</title>
+<link rel="icon" href="logo.png">
+<link rel="apple-touch-icon" href="logo.png">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AS CLIMVENTIL">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: outil de chantier, net et sûr, lisible en plein soleil avec des gants.
+   IDEA: le manomètre du frigoriste — bleu basse pression, rouge haute pression.
+   PICTURE: l'outil lui-même : grosses actions, fiches en cartes, signature au doigt.
+   COLOUR/TYPE: blanc franc, encre bleu-noir, bleu BP, rouge HP. Barlow Condensed + Barlow.
+   LAYOUT: une colonne, barre d'onglets en bas comme une appli mobile. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f8,#0c1419);--card:light-dark(#fff,#15212a);--ink:light-dark(#10212b,#e8eef2);--mute:light-dark(#5b6b76,#93a4af);--line:light-dark(#dde3e8,#25343f);--bp:light-dark(#1f63c9,#5d9bf0);--hp:light-dark(#d2352a,#f0675c);--ok:light-dark(#1d7a4c,#4cc48a);--soft:light-dark(#e9f0fb,#1a2a3a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(78px + env(safe-area-inset-bottom))}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{width:100%;font-size:16px;padding:11px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);min-height:46px}
+textarea{min-height:90px;resize:vertical}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid var(--bp);outline-offset:1px}
+label{display:block;font-size:14px;font-weight:600;color:var(--mute);margin:0 0 4px}
+.wrap{max-width:760px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 18px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);font-weight:600;cursor:pointer}
+.btn.p{background:var(--bp);border-color:var(--bp);color:#fff}.btn.r{color:var(--hp);border-color:var(--hp)}.btn.w{width:100%}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.f{margin-bottom:12px}.mute{color:var(--mute);font-size:14px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:24px;font-weight:600;z-index:50;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+.toast.on{opacity:1}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:520px){.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--card);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:12px;padding-block:12px}
+.gauge{width:48px;height:48px;flex:none;object-fit:contain}
+.top h1{font-size:24px;letter-spacing:.01em}.top small{display:block;color:var(--mute);font-size:13px}
+.st{margin-left:auto;font-size:13px;color:var(--mute);text-align:right}
+.banner{background:var(--hp);color:#fff;padding:10px 16px;font-weight:600;display:none}
+</style>
+<header class="top"><div class="wrap">
+<img class="gauge" src="logo.png" alt="Logo AS CLIMVENTIL" width="48" height="48">
+<div><h1>AS CLIMVENTIL</h1><small>Appli terrain</small></div>
+<div class="st" id="st">Connexion…</div>
+</div></header>
+<div class="banner" id="ban"></div>
+
+<style>
+.hero{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.big{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:4px;min-height:120px;padding:16px;border-radius:16px;border:0;cursor:pointer;text-align:left;color:#fff}
+.big b{font:700 26px/1 "Barlow Condensed",sans-serif}.big span{font-size:14px;opacity:.9}
+.big.a{background:var(--bp)}.big.b{background:var(--hp)}.big.c{background:#4a5560;grid-column:1/-1;min-height:96px}
+.sec{display:flex;align-items:baseline;justify-content:space-between;margin:20px 0 10px}.sec h2{font-size:24px}
+.it{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px;cursor:pointer}
+.it b{display:block;font-size:17px}.it small{color:var(--mute);font-size:14px}
+.tg{display:inline-block;font-size:13px;font-weight:700;padding:1px 8px;border-radius:20px;margin-bottom:4px;background:var(--soft);color:var(--bp)}
+.tg.t-dep{color:var(--hp);background:light-dark(#fdecea,#3a1d1b)}.tg.t-ent{color:var(--ok);background:light-dark(#e6f5ed,#14301f)}
+.sig{color:var(--ok);font-weight:600}.nos{color:var(--hp);font-weight:600}
+.empty{padding:22px 22px 22px;background:url(logo.png) center 14px/34px no-repeat;padding-top:56px;text-align:center;color:var(--mute);border:1.5px dashed var(--line);border-radius:12px}
+.kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.kpi div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.kpi b{display:block;font:700 28px/1.1 "Barlow Condensed",sans-serif}.kpi span{font-size:13px;color:var(--mute)}
+</style>
+<main class="wrap">
+
+<section id="v-accueil">
+<p class="mute" id="today" style="margin:0 0 12px"></p>
+<div class="hero">
+<button class="big a" data-new="1"><b>+ Intervention</b><span>Fiche, checklist, fluide, signature</span></button>
+<button class="big b" data-go="heures"><b>Pointer</b><span>Mes heures du jour</span></button>
+<button class="big c" data-scan="1"><b>Plaque → CERFA</b><span>Photo de la plaque signalétique, le CERFA se remplit</span></button>
+</div>
+<div class="kpi">
+<div><b id="k1">0</b><span>Fiches cette semaine</span></div>
+<div><b id="k2">0</b><span>À faire signer</span></div>
+<div><b id="k3">0h</b><span>Heures cette semaine</span></div>
+</div>
+<div class="own" id="ech-w"><div class="sec"><h2>À prévoir</h2></div><div id="l-ech"></div></div>
+<div class="own"><button class="it" type="button" data-go="outils"><span class="tg">Outils</span><b>Outils et contrôles</b><small id="ot-home">Dates de contrôle, factures et BL de tes outils</small></button></div>
+<div class="sec"><h2>À faire signer</h2></div>
+<div id="l-draft"></div>
+<div class="sec"><h2>Dernières fiches</h2><button class="btn" data-go="interventions">Tout voir</button></div>
+<div id="l-recent"></div>
+</section>
+
+<section id="v-interventions" hidden>
+<div class="sec" style="margin-top:0"><h2>Interventions</h2><button class="btn p" data-new="1">+ Nouvelle</button></div>
+<div class="g2 f"><input id="q" type="search" placeholder="Client, adresse, technicien…" aria-label="Rechercher"><select id="qt" aria-label="Type"><option value="">Tous les types</option></select></div>
+<div id="l-all"></div>
+</section>
+
+<style>
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}td.n,th.n{text-align:right;white-space:nowrap}
+.op{font-size:14px;line-height:1.6}.op b{font-weight:600}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<section id="v-fluides" hidden>
+<div class="sec" style="margin-top:0"><h2>Registre fluides</h2><select id="fy" style="width:auto" aria-label="Année"></select></div>
+<div class="card op">
+<b>Opérateur :</b> AS CLIMVENTIL — attestation de capacité n° ACO / SQ025651-001 (SOCOTEC, cat. I, valable jusqu'au 17/06/2031)<br>
+<b>Détecteur :</b> BOSCH CS LD 1.0 — dernier contrôle le 13/11/2026<br>
+<b>Destination fluide récupéré :</b> ROLESCO Fresnes, 32 avenue des Pépinières, 94260 Fresnes — SIRET 313 680 191 00308
+</div>
+<style>.bt{border-top:1px solid var(--line);padding:10px 0}.bt summary{cursor:pointer;list-style:none;font-size:16px}.bt summary small{color:var(--mute)}.bt table{margin-top:8px}.lk{border:0;background:none;color:var(--bp);font:inherit;padding:0;text-align:left;cursor:pointer;text-decoration:underline}</style>
+<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h3 style="font-size:20px">Bouteilles de fluide</h3><button class="btn" id="bt-new" type="button">+ Bouteille</button></div>
+<p class="mute" style="margin-top:0">Suivi complet : achat, charges, récupérations, retour ou mise en déchets. Les mouvements viennent des fiches.</p>
+<form id="btf" hidden class="fl"><h3 id="btf-t" style="font-size:18px">Nouvelle bouteille</h3>
+<div class="g2"><div class="f"><label for="bt-num">N° de bouteille</label><input id="bt-num" required></div>
+<div class="f"><label for="bt-type">Type</label><select id="bt-type"><option value="neuve">Fluide neuf (achat)</option><option value="recup">Récupération</option></select></div>
+<div class="f"><label for="bt-fl">Fluide</label><select id="bt-fl"></select></div>
+<div class="f"><label for="bt-kg">Fluide acheté / contenance (kg)</label><input id="bt-kg" inputmode="decimal"></div>
+<div class="f"><label for="bt-four">Fournisseur</label><input id="bt-four" placeholder="Ex. Rolesco Fresnes"></div>
+<div class="f"><label for="bt-date">Date d'achat / réception</label><input id="bt-date" type="date"></div>
+<div class="f"><label for="bt-fact">N° facture ou BL</label><input id="bt-fact"></div>
+<div class="f"><label for="bt-st">Statut</label><select id="bt-st"></select></div>
+<div class="f"><label for="bt-ret">Date de retour / mise en déchets</label><input id="bt-ret" type="date"></div>
+<div class="f"><label for="bt-bsff">N° BSFF de retour</label><input id="bt-bsff"></div></div>
+<div class="f"><label for="bt-note">Note</label><input id="bt-note"></div>
+<div class="row"><button class="btn p" type="submit" style="flex:1">Enregistrer</button><button class="btn" type="button" id="bt-x">Annuler</button></div></form>
+<div id="bt-list"></div></div>
+<div class="card"><h3 style="font-size:20px;margin-bottom:8px">Bilan par fluide</h3><div id="f-bilan"></div></div>
+<div class="card"><h3 style="font-size:20px;margin-bottom:8px">Opérations — prêtes pour le CERFA 15497</h3><div id="f-ops"></div></div>
+</section>
+
+<style>
+.wk{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.wk b{font:700 20px "Barlow Condensed",sans-serif;text-align:center}
+.day h3{font-size:18px;margin:14px 0 6px;color:var(--mute)}
+.hr{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:6px}
+.hr div{flex:1}.hr small{color:var(--mute)}.hr .d{font:700 22px "Barlow Condensed",sans-serif;white-space:nowrap}
+.x{min-height:44px;min-width:44px;border:0;background:none;color:var(--hp);font-weight:600;cursor:pointer}
+</style>
+<section id="v-heures" hidden>
+<div class="sec" style="margin-top:0"><h2>Pointage</h2></div>
+<p class="card mute" id="h-lock" hidden>Le pointage est saisi et modifié uniquement par le gérant. Tu peux consulter ici les heures enregistrées.</p>
+<form class="card" id="hf" hidden>
+<div class="g2"><div class="f"><label for="h-date">Date</label><input id="h-date" type="date" required></div>
+<div class="f"><label for="h-tech">Technicien</label><input id="h-tech" list="techs" required placeholder="Nom"></div></div>
+<div class="f"><label for="h-ch">Chantier / client</label><input id="h-ch" list="clients" required placeholder="Ex. Hôtel Demeure de Varennes"></div>
+<div class="g3"><div class="f"><label for="h-deb">Début</label><input id="h-deb" type="time" required value="08:00"></div>
+<div class="f"><label for="h-fin">Fin</label><input id="h-fin" type="time" required value="17:00"></div>
+<div class="f"><label for="h-pause">Pause (min)</label><input id="h-pause" type="number" min="0" step="5" value="60" inputmode="numeric"></div></div>
+<div class="f"><label for="h-note">Note</label><input id="h-note" placeholder="Facultatif"></div>
+<button class="btn p w" type="submit">Enregistrer les heures</button>
+</form>
+<div class="wk"><button class="btn" id="wp" aria-label="Semaine précédente">‹</button><b id="wl"></b><button class="btn" id="wn" aria-label="Semaine suivante">›</button></div>
+<div class="card"><div id="h-tot"></div><button class="btn w own" id="h-copy" style="margin-top:10px">Copier le récap de la semaine</button></div>
+<div id="h-list"></div>
+</section>
+
+<style>
+.hl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px}
+.hl>div{flex:1 1 160px}.hl b{display:block;font-size:18px}.hl small{color:var(--mute);font-size:14px}
+.hl a.btn{text-decoration:none;font:700 19px "Barlow Condensed",sans-serif;white-space:nowrap}
+.hl .x{color:var(--mute)}
+</style>
+<section id="v-outils" class="own" hidden>
+<div class="sec" style="margin-top:0"><h2>Outils et contrôles</h2><button class="btn p" type="button" id="ot-add">+ Outil</button></div>
+<p class="mute" style="margin-top:-4px">Note la date du dernier contrôle de chaque outil et joins la facture, le BL ou le certificat. L'appli te prévient dans « À prévoir » avant l'échéance.</p>
+<form class="card" id="ot-ed" hidden>
+<div class="sec" style="margin-top:0"><h2 id="ot-tt">Nouvel outil</h2><button class="btn" type="button" id="ot-close">Fermer</button></div>
+<div class="f"><label for="ot-nom">Outil</label><input id="ot-nom" list="ot-pre" required placeholder="Ex. : Balance de charge, Pompe à vide…"><datalist id="ot-pre"></datalist></div>
+<div class="g2"><div class="f"><label for="ot-mq">Marque / modèle</label><input id="ot-mq"></div>
+<div class="f"><label for="ot-sn">N° de série</label><input id="ot-sn"></div></div>
+<div class="g2"><div class="f"><label for="ot-der">Dernier contrôle</label><input id="ot-der" type="date"></div>
+<div class="f"><label for="ot-per">Contrôle tous les</label><select id="ot-per"><option value="3">3 mois</option><option value="6">6 mois</option><option value="12" selected>12 mois</option><option value="24">24 mois</option><option value="36">36 mois</option><option value="60">5 ans</option></select></div></div>
+<div class="f"><label for="ot-org">Contrôlé par (organisme, fournisseur)</label><input id="ot-org"></div>
+<div class="f"><label for="ot-note">Remarques</label><textarea id="ot-note" style="min-height:60px"></textarea></div>
+<div id="ot-docs-w" hidden>
+<div class="sec"><h2 style="font-size:20px">Factures, BL, certificats</h2></div>
+<div class="g2"><div class="f"><label for="ot-dk">Type de document</label><select id="ot-dk"><option>Facture</option><option>BL</option><option>Certificat de contrôle</option><option>Autre</option></select></div>
+<div class="f"><label for="ot-file">Ajouter (photo ou PDF)</label><input id="ot-file" type="file" accept="image/*,application/pdf" multiple></div></div>
+<div id="ot-docs"></div>
+</div>
+<div class="row" style="margin-top:8px"><button class="btn p" type="submit">Enregistrer</button><button class="btn r" type="button" id="ot-del" hidden>Supprimer l'outil</button></div>
+</form>
+<div id="ot-list"></div>
+<style>#ot-view{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px}#ot-view[hidden]{display:none}</style><div id="ot-view" hidden><img id="ot-img" alt="Document" style="max-width:100%;max-height:80vh;border-radius:8px"><div class="row" style="margin-top:12px"><button class="btn" type="button" id="ot-vshare">Partager</button><button class="btn" type="button" id="ot-vclose">Fermer</button></div></div>
+</section>
+
+<section id="v-hotlines" hidden>
+<div class="sec" style="margin-top:0"><h2>Hotlines fabricants</h2></div>
+<p class="mute" style="margin-top:-4px">Touche le numéro pour appeler. Si l'appel ne se lance pas, appuie sur « Copier » et colle le numéro dans ton téléphone.</p>
+<input id="hq" type="search" placeholder="Chercher une marque…" aria-label="Chercher une marque" class="f">
+<div id="hl"></div>
+<button class="btn w" id="hot-imp" hidden style="margin-top:6px">Enregistrer cette liste pour pouvoir la modifier</button>
+<form class="card" id="hlf" hidden style="margin-top:16px">
+<h3 style="font-size:20px;margin-bottom:10px" id="hlf-t">Ajouter une hotline</h3>
+<div class="g2"><div class="f"><label for="hl-m">Marque</label><input id="hl-m" required placeholder="Ex. Daikin"></div>
+<div class="f"><label for="hl-t">Numéro</label><input id="hl-t" required inputmode="tel" placeholder="04 37 72 22 04"></div></div>
+<div class="f"><label for="hl-n">Précision</label><input id="hl-n" placeholder="Ex. hotline pro, n° client à donner"></div>
+<div class="row"><button class="btn p" type="submit" style="flex:1">Enregistrer</button><button class="btn" type="button" id="hlf-x" hidden>Annuler</button></div>
+</form>
+</section>
+</main>
+
+<style>
+#ed{position:fixed;inset:0;background:var(--bg);z-index:30;overflow-y:auto;padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+.edh{position:sticky;top:0;z-index:2;background:var(--card);border-bottom:1px solid var(--line)}
+.edh .wrap{display:flex;align-items:center;gap:10px;padding-block:10px}.edh h2{font-size:22px;flex:1}
+.card h3{font-size:20px;margin-bottom:12px}
+.ck{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer;font-weight:500}
+.ck:last-child{border:0}.ck input{width:26px;height:26px;min-height:0;flex:none;accent-color:var(--ok)}
+.fl{border:1.5px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.ph{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:10px}
+.ph figure{margin:0}.ph figure>div{position:relative;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:var(--soft)}
+.ph textarea{min-height:64px;font-size:15px;padding:8px;margin-top:6px}
+.ph img{width:100%;height:100%;object-fit:cover}.ph button{position:absolute;top:4px;right:4px;width:32px;height:32px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;cursor:pointer}
+.file{position:relative;overflow:hidden}.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.pad{width:100%;height:180px;border:1.5px dashed var(--mute);border-radius:12px;background:#fff;touch-action:none;display:block}
+.sticky{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom));z-index:3}
+.sticky .wrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0}
+body.emp .own{display:none!important}body.emp .sticky .wrap{grid-template-columns:1fr}
+.co2{font-size:13px;color:var(--mute);margin-top:-4px}
+</style>
+<div id="ed" hidden>
+<div class="edh"><div class="wrap"><button class="btn" id="ed-x" aria-label="Fermer">‹ Retour</button><img src="logo.png" alt="" width="36" height="36" style="flex:none">
+<h2 id="ed-t">Nouvelle fiche</h2></div></div>
+<div class="wrap">
+<div id="ed-draft" hidden style="background:light-dark(#fff6e0,#2c2410);border:1px solid light-dark(#f0d28a,#5a4a1c);border-radius:12px;padding:12px;margin-bottom:14px"><p id="ed-draft-t" style="margin:0 0 8px"></p><div class="row"><button class="btn p" id="ed-draft-b" type="button">Reprendre ce brouillon</button><button class="btn" id="ed-draft-x" type="button">Ignorer</button></div></div>
+<div class="card"><h3>Chantier</h3>
+<div class="g2"><div class="f"><label for="f-date">Date</label><input id="f-date" type="date"></div>
+<div class="f"><label for="f-type">Type d'intervention</label><select id="f-type"></select></div></div>
+<div class="f"><label for="f-client">Client</label><input id="f-client" list="clients" placeholder="Nom du client ou de la société"></div>
+<div class="f"><label for="f-adr">Adresse du chantier</label><input id="f-adr" placeholder="Rue, ville"></div>
+<div class="f"><label for="f-contact">Contact sur place</label><input id="f-contact" placeholder="Nom, téléphone"></div>
+<div class="g3"><div class="f"><label for="f-tech">Technicien(s)</label><input id="f-tech" list="techs" placeholder="Nom"></div>
+<div class="f"><label for="f-deb">Arrivée</label><input id="f-deb" type="time"></div>
+<div class="f"><label for="f-fin">Départ</label><input id="f-fin" type="time"></div></div>
+</div>
+<div class="card"><h3 id="ck-t">Checklist</h3><div id="ck"></div>
+<details id="ck-hot" hidden style="margin-top:10px"><summary class="btn w" style="list-style:none">Appeler une hotline fabricant</summary><div class="hl-ed" style="margin-top:10px"></div></details></div>
+<div class="card"><h3>Mesures</h3>
+<div class="g2">
+<div class="f"><label for="m-az">Épreuve azote (bar)</label><input id="m-az" inputmode="decimal"></div>
+<div class="f"><label for="m-azd">Durée de tenue</label><input id="m-azd" placeholder="Ex. 24 h"></div>
+<div class="f"><label for="m-vide">Tirage au vide (mbar / microns)</label><input id="m-vide" inputmode="decimal"></div>
+<div class="f"><label for="m-vided">Durée du vide</label><input id="m-vided" placeholder="Ex. 45 min"></div>
+<div class="f"><label for="m-bp">BP (bar)</label><input id="m-bp" inputmode="decimal"></div>
+<div class="f"><label for="m-hp">HP (bar)</label><input id="m-hp" inputmode="decimal"></div>
+<div class="f"><label for="m-ts">T° soufflage (°C)</label><input id="m-ts" inputmode="decimal"></div>
+<div class="f"><label for="m-tr">T° reprise (°C)</label><input id="m-tr" inputmode="decimal"></div>
+</div></div>
+<div class="card"><h3>Fluide frigorigène</h3><p class="mute" style="margin-top:-6px">Une ligne par équipement : ces infos alimentent le registre et le CERFA 15497.</p>
+<div class="scan" id="sc-box" hidden><div class="f"><label for="sc-n">Opération réalisée</label><select id="sc-n"></select></div>
+<label class="btn p w file" style="font-size:16px">Photographier la plaque signalétique<input type="file" id="sc-in" accept="image/*"></label>
+<p class="mute" id="sc-st" aria-live="polite" style="margin:8px 0 14px">Claude lit la marque, le modèle, le n° de série, le fluide et la charge, puis remplit le CERFA.</p></div>
+<div id="fl"></div><button class="btn w" id="fl-add">+ Ajouter un équipement à la main</button></div>
+<div class="card"><h3>Compte rendu</h3>
+<div class="f"><label for="f-trav">Travaux réalisés</label><textarea id="f-trav"></textarea></div>
+<div class="f"><label for="f-mat">Matériel / pièces utilisés</label><textarea id="f-mat" style="min-height:60px"></textarea></div>
+<div class="f"><label for="f-obs">Observations / réserves</label><textarea id="f-obs" style="min-height:60px"></textarea></div>
+</div>
+<div class="card"><h3>Photos</h3><div class="ph" id="ph"></div>
+<button class="btn w own" id="ph-pdf" type="button" style="margin-bottom:8px">Rapport photo en PDF</button>
+<label class="btn w file" style="color:var(--ink);font-size:16px">+ Ajouter des photos<input type="file" id="ph-in" accept="image/*" multiple></label></div>
+<div class="card"><h3>Signature du client</h3>
+<div class="f"><label for="f-sn">Nom du signataire</label><input id="f-sn"></div>
+<canvas class="pad" id="pad" aria-label="Zone de signature"></canvas>
+<div class="row" style="margin-top:8px;justify-content:space-between"><span class="mute" id="sig-st">Signez avec le doigt dans le cadre</span><button class="btn" id="pad-x">Effacer</button></div>
+</div>
+<button class="btn w" id="ed-dup" type="button" style="margin-bottom:10px">Nouvelle visite chez ce client</button>
+<button class="btn r w" id="ed-del">Supprimer cette fiche</button>
+</div>
+<div class="sticky"><div class="wrap"><button class="btn own" id="ed-copy">Copier</button><button class="btn own" id="ed-pdf">PDF</button><button class="btn p" id="ed-save">Enregistrer</button></div></div>
+</div>
+
+<style>
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 2px 8px;color:var(--mute);text-decoration:none;font-size:13px;font-weight:600;min-height:60px}
+nav.tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav.tabs a.on{color:var(--bp)}
+</style>
+<nav class="tabs">
+<a href="#accueil" data-t="accueil"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Accueil</a>
+<a href="#interventions" data-t="interventions"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>Fiches</a>
+<a href="#fluides" data-t="fluides"><svg viewBox="0 0 24 24"><path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/></svg>Fluides</a>
+<a href="#heures" data-t="heures"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Heures</a>
+<a href="#hotlines" data-t="hotlines"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>Dépannage</a>
+</nav>
+<datalist id="clients"></datalist><datalist id="techs"></datalist>
+<div class="toast" id="toast" role="status"></div>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-functions-compat.js"></script>
+<script src="config.js"></script>
+<script src="bridge.js"></script>
+<script src="depannage.js"></script>
+
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const pad2=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
+const today=()=>iso(new Date());
+const fmtD=s=>{if(!s)return '';const p=String(s).split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:String(s)};
+const num=v=>{const n=parseFloat(String(v??'').replace(',','.'));return isFinite(n)?n:0};
+const kg=n=>(Math.round(n*100)/100).toLocaleString('fr-FR')+' kg';
+let toastT;const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2600)};
+
+const TYPES={'Installation / mise en service':['Liaisons frigorifiques brasées sous azote','Épreuve à l\'azote réalisée et tenue OK','Tirage au vide réalisé','Complément de charge en fluide','Évacuation des condensats testée','Raccordements électriques vérifiés','Essais froid / chaud OK','PV d\'essais rempli','Explications données au client'],
+'Entretien':['Nettoyage / remplacement des filtres','Nettoyage échangeur unité intérieure','Nettoyage batterie unité extérieure','Bac et évacuation des condensats','Serrage des connexions électriques','Relevé des pressions et températures','Contrôle d\'étanchéité','Télécommande / régulation testée'],
+'Dépannage':['Diagnostic de la panne','Recherche de fuite','Réparation effectuée','Contrôle d\'étanchéité après réparation','Remise en service et essais OK'],
+'Autre':['Travaux réalisés','Zone de travail nettoyée']};
+const tKey=t=>t==='Dépannage'?'dep':t==='Entretien'?'ent':'ins';
+const GWP={'R32':675,'R410A':2088,'R407C':1774,'R134a':1430,'R454B':466,'R513A':631,'R404A':3922,'R290':3,'R744 (CO2)':1};
+const NATURE=['Assemblage','Mise en service','Modification','Maintenance','Contrôle d\'étanchéité périodique','Contrôle d\'étanchéité non périodique','Démantèlement','Autre'];
+const OPS={nom:'AS CLIMVENTIL',att:'ACO / SQ025651-001',org:'SOCOTEC',det:'BOSCH CS LD 1.0',detD:'13/11/2026',dest:'ROLESCO Fresnes - 32 avenue des Pépinières, 94260 Fresnes - SIRET 313 680 191 00308'};
+
+let uid=null,dirty=false,leaveArm=false,bout=[],smp=null,owner=false,hot=[],hotEdit=null,db=null,dl=null,inter=[],heures=[],cur=null,photos=[],sigDirty=false,sigData='',wk=0,delArm=null;
+$('#today').textContent=new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).replace(/^./,c=>c.toUpperCase());
+$('#f-type').innerHTML=Object.keys(TYPES).map(t=>`<option>${esc(t)}</option>`).join('');
+$('#qt').innerHTML+=Object.keys(TYPES).map(t=>`<option>${esc(t)}</option>`).join('');
+$('#h-date').value=today();$('#h-tech').value=LS.get('tech','');
+
+/* ---------- routage ---------- */
+const VIEWS=['accueil','interventions','fluides','heures','hotlines','outils'];
+function route(){const h=location.hash.slice(1);const v=VIEWS.includes(h)?h:'accueil';VIEWS.forEach(x=>$('#v-'+x).hidden=x!==v);$$('nav.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.t===v));render()}
+addEventListener('hashchange',route);
+
+/* ---------- rendu ---------- */
+const weekStart=off=>{const d=new Date();const dow=(d.getDay()+6)%7;d.setDate(d.getDate()-dow+off*7);d.setHours(0,0,0,0);return d};
+const mins=h=>{const [a,b]=String(h.debut||'0:0').split(':').map(Number),[c,e]=String(h.fin||'0:0').split(':').map(Number);return Math.max(0,(c*60+e)-(a*60+b)-num(h.pause))};
+const hm=m=>Math.floor(m/60)+'h'+(m%60?pad2(m%60):'');
+const card=i=>`<button class="it" data-open="${esc(i.id)}"><span class="tg t-${tKey(i.type)}">${esc(i.type||'')}</span><b>${esc(i.client||'Client non renseigné')}</b><small>${esc(fmtD(i.date))}${i.technicien?' · '+esc(i.technicien):''} · ${i.signature?'<span class="sig">Signée</span>':'<span class="nos">À signer</span>'}</small></button>`;
+const list=(arr,msg)=>arr.length?arr.map(card).join(''):`<div class="empty">${msg}</div>`;
+
+function render(){
+  const ws=iso(weekStart(0)),we=iso(weekStart(1));
+  const V=vis(),drafts=V.filter(i=>!i.signature);
+  $('#k1').textContent=V.filter(i=>i.date>=ws&&i.date<we).length;
+  $('#k2').textContent=drafts.length;
+  $('#k3').textContent=hm(heures.filter(h=>h.date>=ws&&h.date<we).reduce((s,h)=>s+mins(h),0));
+  $('#l-draft').innerHTML=list(drafts.slice(0,5),'Aucune fiche en attente de signature.');
+  $('#l-recent').innerHTML=list(V.slice(0,6),'Aucune fiche pour l\'instant. Appuie sur « + Intervention » pour créer la première.');
+  const q=$('#q').value.trim().toLowerCase(),qt=$('#qt').value;
+  $('#l-all').innerHTML=list(V.filter(i=>(!qt||i.type===qt)&&(!q||[i.client,i.adresse,i.technicien,i.travaux].join(' ').toLowerCase().includes(q))),'Aucune fiche ne correspond.');
+  const cl=[...new Set([...inter.map(i=>i.client),...heures.map(h=>h.chantier)].filter(Boolean))].sort();
+  $('#clients').innerHTML=cl.map(c=>`<option value="${esc(c)}">`).join('');
+  const te=[...new Set([...inter.map(i=>i.technicien),...heures.map(h=>h.technicien)].filter(Boolean))];
+  $('#techs').innerHTML=te.map(c=>`<option value="${esc(c)}">`).join('');
+  renderFl();renderH();renderBt();renderEch();
+}
+
+function renderEch(){const el=$('#l-ech');if(!el||!owner)return;const t0=new Date(today()+'T12:00'),out=[];
+  const add=(d,title,sub,id,kind)=>out.push({d,days:Math.round((d-t0)/864e5),title,sub,id,kind});
+  const addM=(s,m)=>{const d=new Date(s+'T12:00');d.setMonth(d.getMonth()+m);return d};
+  const last={};inter.filter(i=>i.type==='Entretien'&&i.date).forEach(i=>{const k=(i.client||'').toLowerCase()+'|'+(i.adresse||'').toLowerCase();if(!last[k]||i.date>last[k].date)last[k]=i});
+  Object.values(last).forEach(i=>add(addM(i.date,12),'Entretien annuel — '+(i.client||''),'Dernière visite le '+fmtD(i.date),i.id,'ent'));
+  const eq={};inter.forEach(i=>(i.fluides||[]).forEach(f=>{const g=GWP[f.fluide],teq=g?num(f.charge)*g/1000:0;if(teq<5||!f.equip||!i.date)return;const k=f.equip.trim().toLowerCase();if(!eq[k]||i.date>eq[k].i.date)eq[k]={i,f,teq}}));
+  Object.values(eq).forEach(({i,f,teq})=>{const m=teq>=500?3:teq>=50?6:12;add(addM(i.date,m),'Contrôle d\'étanchéité — '+(i.client||''),f.equip+' · '+(f.fluide||'')+' · tous les '+m+' mois',i.id,'etan')});
+  const [dd,dm,dy]=OPS.detD.split('/');add(new Date(+dy+1,+dm-1,+dd,12),'Contrôle annuel du détecteur de fuite',OPS.det+' (dernier contrôle le '+OPS.detD+')',null,'det');
+  add(new Date(2031,5,17,12),'Fin de validité de l\'attestation de capacité',OPS.att,null,'att');
+  outils.forEach(o=>{const d=otNext(o);if(d)add(d,'Contrôle outil — '+(o.nom||''),[o.mq,o.sn&&('n° '+o.sn),o.der&&('dernier contrôle le '+fmtD(o.der))].filter(Boolean).join(' · '),null,'out')});
+  const soon=out.filter(x=>x.days<=(x.kind==='att'?120:45)).sort((a,b)=>a.d-b.d);
+  el.innerHTML=soon.length?soon.map(x=>{const tag=`<span class="tg ${x.days<0?'t-dep':'t-ent'}">${x.days<0?'En retard de '+(-x.days)+' j':x.days===0?'Aujourd\'hui':'Dans '+x.days+' j'}</span><b>${esc(x.title)}</b><small>${esc(x.sub)} · ${esc(x.d.toLocaleDateString('fr-FR'))}</small>`;return x.id?`<button class="it" data-open="${esc(x.id)}">${tag}</button>`:x.kind==='out'?`<button class="it" type="button" data-go="outils">${tag}</button>`:`<div class="it">${tag}</div>`}).join(''):'<div class="empty">Rien à prévoir dans les 45 prochains jours : entretiens annuels, contrôles d\'étanchéité, détecteur et outils sont à jour.</div>'}
+const vis=()=>owner?inter:inter.filter(i=>uid&&i.auteur===uid);
+function flOps(){const out=[];vis().forEach(i=>(i.fluides||[]).forEach((f,k)=>{if(f.fluide||f.equip)out.push({i,f,k})}));return out}
+function renderFl(){
+  const ys=[...new Set([String(new Date().getFullYear()),...inter.map(i=>String(i.date||'').slice(0,4)).filter(Boolean)])].sort().reverse();
+  const sel=$('#fy'),cy=sel.value||ys[0];sel.innerHTML=ys.map(y=>`<option${y===cy?' selected':''}>${esc(y)}</option>`).join('');
+  const ops=flOps().filter(o=>String(o.i.date||'').startsWith(cy));
+  const by={};ops.forEach(({f})=>{const t=f.fluide||'?';by[t]=by[t]||{c:0,r:0};by[t].c+=num(f.charge_aj);by[t].r+=num(f.recup)});
+  const ks=Object.keys(by);
+  $('#f-bilan').innerHTML=ks.length?`<table><thead><tr><th>Fluide</th><th class="n">Chargé</th><th class="n">Récupéré</th></tr></thead><tbody>${ks.map(k=>`<tr><td>${esc(k)}</td><td class="n">${kg(by[k].c)}</td><td class="n">${kg(by[k].r)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Aucune opération sur les fluides en '+esc(cy)+'.</div>';
+  $('#f-ops').innerHTML=ops.length?`<table class="stack"><thead><tr><th>Date</th><th>Client / équipement</th><th>Nature</th><th class="n">Chargé</th><th class="n">Récupéré</th><th></th></tr></thead><tbody>${ops.map(({i,f,k})=>`<tr><td>${esc(fmtD(i.date))}</td><td><b>${esc(i.client||'')}</b><br>${esc(f.equip||'')} · ${esc(f.fluide||'')}${f.fuite==='Oui'?' · <span class="nos">fuite</span>':''}</td><td>${esc(f.nature||'')}</td><td class="n">${kg(num(f.charge_aj))}</td><td class="n">${kg(num(f.recup))}</td><td><div class="row own"><button class="btn" data-cerfa="${esc(i.id)}" data-k="${k}">Copier</button><button class="btn p" data-cerfapdf="${esc(i.id)}" data-k="${k}">CERFA</button></div></td></tr>`).join('')}</tbody></table>`:'<div class="empty">Les équipements saisis dans les fiches apparaîtront ici.</div>';
+}
+
+function renderH(){
+  const s=weekStart(wk),e=weekStart(wk+1),ws=iso(s),we=iso(e),last=new Date(e);last.setDate(last.getDate()-1);
+  $('#wl').textContent=wk===0?'Cette semaine':'Du '+s.toLocaleDateString('fr-FR',{day:'numeric',month:'short'})+' au '+last.toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
+  const hs=heures.filter(h=>h.date>=ws&&h.date<we).sort((a,b)=>(b.date+b.debut).localeCompare(a.date+a.debut));
+  const tot={};hs.forEach(h=>{const t=h.technicien||'?';tot[t]=(tot[t]||0)+mins(h)});
+  $('#h-tot').innerHTML=Object.keys(tot).length?`<table><thead><tr><th>Technicien</th><th class="n">Total semaine</th></tr></thead><tbody>${Object.keys(tot).map(t=>`<tr><td>${esc(t)}</td><td class="n"><b>${hm(tot[t])}</b></td></tr>`).join('')}</tbody></table>`:'<div class="mute">Aucune heure pointée sur cette semaine.</div>';
+  const days=[...new Set(hs.map(h=>h.date))];
+  $('#h-list').innerHTML=days.map(d=>`<div class="day"><h3>${esc(new Date(d+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}))}</h3>${hs.filter(h=>h.date===d).map(h=>`<div class="hr"><div><b>${esc(h.chantier)}</b><br><small>${esc(h.technicien)} · ${esc(h.debut)}–${esc(h.fin)}${num(h.pause)?' · pause '+esc(h.pause)+' min':''}${h.note?' · '+esc(h.note):''}</small></div><span class="d">${hm(mins(h))}</span>${owner?`<button class="x" data-hdel="${esc(h.id)}">Suppr.</button>`:''}</div>`).join('')}</div>`).join('');
+}
+$('#q').addEventListener('input',render);$('#qt').addEventListener('change',render);$('#fy').addEventListener('change',renderFl);
+$('#wp').onclick=()=>{wk--;renderH()};$('#wn').onclick=()=>{wk++;renderH()};
+
+/* ---------- pointage ---------- */
+$('#hf').addEventListener('submit',async e=>{e.preventDefault();
+  if(!db)return toast('Connexion requise pour enregistrer');
+  const h={date:$('#h-date').value,technicien:$('#h-tech').value.trim(),chantier:$('#h-ch').value.trim(),debut:$('#h-deb').value,fin:$('#h-fin').value,pause:num($('#h-pause').value),note:$('#h-note').value.trim(),cree:Date.now()};
+  if(mins(h)<=0)return toast('Vérifie les heures de début et de fin');
+  LS.set('tech',h.technicien);
+  try{await db.collection('heures').add(h);$('#h-note').value='';toast('Heures enregistrées : '+hm(mins(h)))}catch(err){toast(errMsg(err))}
+});
+$('#h-copy').onclick=async()=>{const s=weekStart(wk),ws=iso(s),we=iso(weekStart(wk+1));const hs=heures.filter(h=>h.date>=ws&&h.date<we).sort((a,b)=>(a.date+a.debut).localeCompare(b.date+b.debut));
+  if(!hs.length)return toast('Rien à copier');const tot={};hs.forEach(h=>tot[h.technicien]=(tot[h.technicien]||0)+mins(h));
+  const txt='AS CLIMVENTIL — heures semaine du '+fmtD(ws)+'\n\n'+hs.map(h=>fmtD(h.date)+' · '+h.technicien+' · '+h.chantier+' · '+h.debut+'-'+h.fin+' = '+hm(mins(h))).join('\n')+'\n\nTotaux : '+Object.keys(tot).map(t=>t+' '+hm(tot[t])).join(' · ');
+  copy(txt)};
+
+/* ---------- fiche d'intervention ---------- */
+function blank(){return{date:today(),type:'Installation / mise en service',client:'',adresse:'',contact:'',technicien:LS.get('tech',''),debut:'',fin:'',checklist:{},mesures:{},fluides:[],travaux:'',materiel:'',obs:'',signataire:'',signature:''}}
+const MF=['az','azd','vide','vided','bp','hp','ts','tr'];
+async function openEd(id,preset){
+  cur=id?JSON.parse(JSON.stringify(inter.find(i=>i.id===id)||blank())):Object.assign(blank(),preset||{});
+  cur.id=id||(db?db.collection('interventions').doc().id:'local'+Date.now());cur.isNew=!id;
+  fillEd();
+  $('#ed').hidden=false;$('#ed').scrollTop=0;document.body.style.overflow='hidden';
+  const dr=LS.get('draft',null);$('#ed-draft').hidden=true;
+  if(dr&&dr.data&&((id&&dr.id===id&&dr.t>(cur.maj||0))||(!id&&!preset&&dr.isNew))){$('#ed-draft-t').textContent='Une fiche non enregistrée'+(dr.data.client?' ('+dr.data.client+')':'')+' du '+new Date(dr.t).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' est gardée sur ce téléphone.';$('#ed-draft').hidden=false}
+}
+function fillEd(){
+  $('#ed-t').textContent=!cur.isNew?'Fiche · '+(cur.client||fmtD(cur.date)):'Nouvelle fiche';
+  $('#f-date').value=cur.date||'';$('#f-type').value=cur.type||'Autre';$('#f-client').value=cur.client||'';$('#f-adr').value=cur.adresse||'';$('#f-contact').value=cur.contact||'';$('#f-tech').value=cur.technicien||'';$('#f-deb').value=cur.debut||'';$('#f-fin').value=cur.fin||'';
+  MF.forEach(k=>$('#m-'+k).value=(cur.mesures||{})[k]||'');
+  $('#f-trav').value=cur.travaux||'';$('#f-mat').value=cur.materiel||'';$('#f-obs').value=cur.obs||'';$('#f-sn').value=cur.signataire||'';
+  $('#ed-del').hidden=cur.isNew;$('#ed-dup').hidden=cur.isNew;$('#ed-del').textContent='Supprimer cette fiche';delArm=null;
+  renderCk();renderFlRows();$('#sc-box').hidden=!smp;$('#sc-n').value=natFor(cur.type);$('#sc-st').textContent='Claude lit la marque, le modèle, le n° de série, le fluide et la charge, puis remplit le CERFA.';
+  sigData=cur.signature||'';sigDirty=false;dirty=false;leaveArm=false;
+  requestAnimationFrame(setupPad);
+  photos=[];renderPh();const fid=cur.id;
+  if(db){db.collection('interventions/'+fid+'/photos').get().then(s=>{if(cur&&cur.id===fid){photos=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.t||0)-(b.t||0));renderPh()}}).catch(()=>{})}
+}
+function closeEd(){if(dirty&&!leaveArm){leaveArm=true;toast('Fiche pas enregistrée : appuie encore sur Retour pour quitter (le brouillon reste sur ce téléphone)');setTimeout(()=>leaveArm=false,5000);return}$('#ed').hidden=true;document.body.style.overflow='';cur=null;dirty=false}
+let draftT=null;const saveDraft=()=>{clearTimeout(draftT);draftT=setTimeout(()=>{if(!cur)return;readEd();const {id,isNew,...data}=cur;LS.set('draft',{id,isNew,t:Date.now(),data})},800)};
+$('#ed').addEventListener('input',e=>{if(e.target.closest('#ed .wrap')&&!e.target.matches('#sc-n,[data-phd]')){dirty=true;saveDraft()}});
+$('#ed').addEventListener('change',e=>{if(e.target.matches('#ph-in,#sc-in,#sc-n,[data-phd]'))return;dirty=true;saveDraft()});
+$('#ed-draft-b').onclick=()=>{const dr=LS.get('draft',null);if(!dr||!dr.data)return;cur=Object.assign(dr.data,{id:dr.id,isNew:dr.isNew});fillEd();dirty=true;$('#ed-draft').hidden=true;toast('Brouillon repris : pense à enregistrer')};
+$('#ed-draft-x').onclick=()=>{LS.set('draft',null);$('#ed-draft').hidden=true};
+$('#ed-dup').onclick=()=>{if(dirty)return toast('Enregistre d\'abord cette fiche');const c=cur;
+  openEd(null,{type:c.type,client:c.client,adresse:c.adresse,contact:c.contact,fluides:(c.fluides||[]).map(f=>({equip:f.equip,fluide:f.fluide,charge:f.charge,nature:natFor(c.type),charge_aj:'',recup:'',fuite:'Non',loc:'',rep:'',bout_ch:'',bout_rec:'',bsff:''}))});toast('Nouvelle visite : client et équipements repris')};
+$('#f-client').addEventListener('change',()=>{const v=$('#f-client').value.trim().toLowerCase();if(!v||!cur||$('#f-adr').value)return;const p=inter.filter(i=>(i.client||'').toLowerCase()===v&&i.id!==cur.id).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];if(p){$('#f-adr').value=p.adresse||'';if(!$('#f-contact').value)$('#f-contact').value=p.contact||'';toast('Adresse reprise de la dernière fiche de ce client')}});
+function renderCk(){const t=$('#f-type').value;$('#ck-hot').hidden=t!=='Dépannage';$('#ck-t').textContent='Checklist — '+t;
+  $('#ck').innerHTML=(TYPES[t]||[]).map((l,n)=>`<label class="ck"><input type="checkbox" data-l="${esc(l)}" id="ck${n}"${cur.checklist&&cur.checklist[l]?' checked':''}>${esc(l)}</label>`).join('')}
+$('#f-type').addEventListener('change',()=>{readEd();renderCk()});
+function renderFlRows(){
+  $('#fl').innerHTML=(cur.fluides||[]).map((f,r)=>{const co2=GWP[f.fluide]?num(f.charge)*GWP[f.fluide]/1000:0;return `<div class="fl">
+<div class="f"><label for="fe${r}">Équipement (marque, modèle, n° de série)</label><input id="fe${r}" data-r="${r}" data-k="equip" value="${esc(f.equip)}"></div>
+<div class="g2"><div class="f"><label for="ff${r}">Fluide</label><select id="ff${r}" data-r="${r}" data-k="fluide"><option value=""></option>${[...Object.keys(GWP),...(f.fluide&&!GWP[f.fluide]?[f.fluide]:[])].map(g=>`<option${g===f.fluide?' selected':''}>${esc(g)}</option>`).join('')}</select></div>
+<div class="f"><label for="fc${r}">Charge totale (kg)</label><input id="fc${r}" data-r="${r}" data-k="charge" inputmode="decimal" value="${esc(f.charge)}"></div></div>
+${co2?`<p class="co2">${(Math.round(co2*100)/100).toLocaleString('fr-FR')} t éq. CO₂ — ${co2>=500?'contrôle d\'étanchéité tous les 3 mois':co2>=50?'contrôle d\'étanchéité tous les 6 mois':co2>=5?'contrôle d\'étanchéité tous les 12 mois':'sous le seuil de 5 t éq. CO₂'}</p>`:''}
+<div class="f"><label for="fn${r}">Nature de l'opération</label><select id="fn${r}" data-r="${r}" data-k="nature"><option value=""></option>${NATURE.map(g=>`<option${g===f.nature?' selected':''}>${esc(g)}</option>`).join('')}</select></div>
+<div class="g2"><div class="f"><label for="fa${r}">Fluide chargé (kg)</label><input id="fa${r}" data-r="${r}" data-k="charge_aj" inputmode="decimal" value="${esc(f.charge_aj)}"></div>
+<div class="f"><label for="fr${r}">Fluide récupéré (kg)</label><input id="fr${r}" data-r="${r}" data-k="recup" inputmode="decimal" value="${esc(f.recup)}"></div></div>
+<div class="g2"><div class="f"><label for="fbc${r}">Bouteille utilisée pour charger</label><select id="fbc${r}" data-r="${r}" data-k="bout_ch">${bOpts(f.bout_ch,'neuve',f.fluide)}</select></div>
+<div class="f"><label for="fbr${r}">Bouteille de récupération</label><select id="fbr${r}" data-r="${r}" data-k="bout_rec">${bOpts(f.bout_rec,'recup',f.fluide)}</select></div></div>
+<div class="f"><label for="fbs${r}">N° BSFF Trackdéchets (si connu)</label><input id="fbs${r}" data-r="${r}" data-k="bsff" value="${esc(f.bsff)}"></div>
+<div class="g2"><div class="f"><label for="fu${r}">Fuite constatée</label><select id="fu${r}" data-r="${r}" data-k="fuite">${['Non','Oui'].map(g=>`<option${g===f.fuite?' selected':''}>${g}</option>`).join('')}</select></div>
+<div class="f"><label for="fl${r}">Localisation de la fuite</label><input id="fl${r}" data-r="${r}" data-k="loc" value="${esc(f.loc)}"></div></div>
+<div class="f"><label for="fp${r}">Réparation de la fuite</label><select id="fp${r}" data-r="${r}" data-k="rep">${['Réalisée','À faire'].map(g=>`<option${g===(f.rep||'Réalisée')?' selected':''}>${g}</option>`).join('')}</select></div>
+<div class="row"><button class="btn own" type="button" data-ccopy="${r}">Copier CERFA</button><button class="btn p own" type="button" data-cpdf="${r}">CERFA officiel</button><button class="x" type="button" data-fldel="${r}">Retirer</button></div></div>`}).join('')}
+$('#fl').addEventListener('change',e=>{const el=e.target;if(el.dataset.r==null)return;cur.fluides[+el.dataset.r][el.dataset.k]=el.value;if(el.dataset.k==='fluide'||el.dataset.k==='charge'){readEd();renderFlRows()}});
+$('#fl-add').onclick=()=>{readEd();cur.fluides.push({equip:'',fluide:'R32',charge:'',nature:cur.type==='Entretien'?'Maintenance':cur.type==='Dépannage'?'Contrôle d\'étanchéité non périodique':'Mise en service',charge_aj:'',recup:'',fuite:'Non',loc:''});renderFlRows()};
+function readEd(){if(!cur)return;
+  Object.assign(cur,{date:$('#f-date').value,type:$('#f-type').value,client:$('#f-client').value.trim(),adresse:$('#f-adr').value.trim(),contact:$('#f-contact').value.trim(),technicien:$('#f-tech').value.trim(),debut:$('#f-deb').value,fin:$('#f-fin').value,travaux:$('#f-trav').value,materiel:$('#f-mat').value,obs:$('#f-obs').value,signataire:$('#f-sn').value.trim()});
+  cur.mesures={};MF.forEach(k=>{const v=$('#m-'+k).value.trim();if(v)cur.mesures[k]=v});
+  const ck={};$$('#ck input').forEach(c=>{if(c.checked)ck[c.dataset.l]=true});cur.checklist=Object.assign({},cur.checklist,ck);
+  $$('#ck input').forEach(c=>{if(!c.checked)delete cur.checklist[c.dataset.l]});
+  $$('#fl [data-r]').forEach(el=>{if(cur.fluides[+el.dataset.r])cur.fluides[+el.dataset.r][el.dataset.k]=el.value});
+  if(sigDirty)cur.signature=$('#pad').toDataURL('image/png');else if(!sigData)cur.signature='';
+}
+$('#ed-x').onclick=closeEd;
+$('#ed-save').onclick=async()=>{readEd();if(!db)return toast('Connexion requise pour enregistrer');
+  if(!cur.client)return toast('Indique au moins le client'),$('#f-client').focus();
+  const {id,isNew,...data}=cur;data.maj=Date.now();if(isNew)data.cree=Date.now();if(!data.auteur&&uid)data.auteur=uid;
+  if(data.technicien)LS.set('tech',data.technicien);
+  try{await db.doc('interventions/'+id).set(data);cur.isNew=false;cur.auteur=data.auteur;sigData=data.signature;sigDirty=false;dirty=false;const dr=LS.get('draft',null);if(dr&&dr.id===id)LS.set('draft',null);$('#ed-del').hidden=false;$('#ed-dup').hidden=false;toast(data.signature?'Fiche signée enregistrée':'Fiche enregistrée')}catch(e){toast(errMsg(e))}};
+$('#ed-del').onclick=async()=>{if(delArm!==cur.id){delArm=cur.id;$('#ed-del').textContent='Appuie encore pour confirmer';return}
+  try{for(const p of photos)await db.doc('interventions/'+cur.id+'/photos/'+p.id).delete();await db.doc('interventions/'+cur.id).delete();toast('Fiche supprimée');closeEd()}catch(e){toast(errMsg(e))}};
+
+/* photos */
+function renderPh(){$('#ph').innerHTML=photos.map(p=>`<figure><div><img src="${esc(String(p.img||'').startsWith('data:image/')?p.img:'')}" alt="${esc(p.desc||'Photo du chantier')}"><button data-phdel="${esc(p.id)}" aria-label="Supprimer la photo">✕</button></div><textarea data-phd="${esc(p.id)}" aria-label="Légende de la photo" placeholder="${p.busy?'Claude rédige la légende…':'Légende de la photo'}">${esc(p.desc||'')}</textarea></figure>`).join('')}
+const shrink=f=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{let s=Math.min(1,1100/Math.max(im.width,im.height)),q=.62,out;for(let n=0;n<4;n++){const c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);out=c.toDataURL('image/jpeg',q);if(out.length<230000)break;s*=.8;q-=.08}ok(out)};im.onerror=ko;im.src=r.result};r.onerror=ko;r.readAsDataURL(f)});
+$('#ph-in').addEventListener('change',async e=>{if(!db)return toast('Connexion requise');const fs=[...e.target.files];e.target.value='';const id=cur.id;
+  for(const f of fs){try{const img=await shrink(f);const p={img,t:Date.now()};const ref=await db.collection('interventions/'+id+'/photos').add(p);const ph={id:ref.id,...p,busy:!!smp};if(cur&&cur.id===id){photos.push(ph);renderPh()}if(smp)caption(id,ph,f)}catch(err){toast('Photo non ajoutée : '+errMsg(err))}}
+  toast(fs.length+' photo(s) ajoutée(s)')});
+
+/* signature */
+let ctx,drawing=false;
+function setupPad(){const c=$('#pad'),r=c.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);c.width=Math.max(300,r.width*d);c.height=180*d;ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.lineWidth=2.6*d;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#10212b';
+  if(sigData&&sigData.startsWith('data:image/')){const im=new Image();im.onload=()=>ctx.drawImage(im,0,0,c.width,c.height);im.src=sigData;$('#sig-st').textContent='Signée'+(cur.signataire?' par '+cur.signataire:'')}else $('#sig-st').textContent='Signez avec le doigt dans le cadre'}
+const pt=e=>{const c=$('#pad'),r=c.getBoundingClientRect();return[(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]};
+$('#pad').addEventListener('pointerdown',e=>{drawing=true;e.target.setPointerCapture(e.pointerId);const[x,y]=pt(e);ctx.beginPath();ctx.moveTo(x,y)});
+$('#pad').addEventListener('pointermove',e=>{if(!drawing)return;const[x,y]=pt(e);ctx.lineTo(x,y);ctx.stroke();sigDirty=true});
+['pointerup','pointercancel'].forEach(t=>$('#pad').addEventListener(t,()=>{drawing=false;if(sigDirty){dirty=true;saveDraft()}if(sigDirty)$('#sig-st').textContent='Signature prête — pense à enregistrer'}));
+$('#pad-x').onclick=()=>{sigData='';sigDirty=false;if(cur)cur.signature='';setupPad()};
+
+/* texte, CERFA, PDF */
+const M_L={az:'Épreuve azote (bar)',azd:'Durée de tenue',vide:'Vide (mbar/microns)',vided:'Durée du vide',bp:'BP (bar)',hp:'HP (bar)',ts:'T° soufflage (°C)',tr:'T° reprise (°C)'};
+const numero=i=>'FI-'+String(i.date||'').replace(/-/g,'')+'-'+String(i.id).slice(-4).toUpperCase();
+function texte(i){const L=[];L.push('AS CLIMVENTIL — Fiche d\'intervention '+numero(i),'Date : '+fmtD(i.date)+(i.debut?' · '+i.debut+'–'+(i.fin||''):''),'Type : '+i.type,'Client : '+i.client+(i.adresse?' — '+i.adresse:''));
+  if(i.technicien)L.push('Technicien : '+i.technicien);
+  const ck=Object.keys(i.checklist||{});if(ck.length)L.push('','Contrôles effectués :',...ck.map(c=>'✔ '+c));
+  const m=Object.keys(i.mesures||{});if(m.length)L.push('','Mesures :',...m.map(k=>M_L[k]+' : '+i.mesures[k]));
+  (i.fluides||[]).forEach(f=>L.push('','Équipement : '+f.equip+' · '+f.fluide+' · charge '+(f.charge||'?')+' kg','Nature : '+f.nature+' · chargé '+(f.charge_aj||0)+' kg · récupéré '+(f.recup||0)+' kg · fuite : '+f.fuite+(f.loc?' ('+f.loc+')':'')));
+  if(i.travaux)L.push('','Travaux réalisés :',i.travaux);if(i.materiel)L.push('','Matériel :',i.materiel);if(i.obs)L.push('','Observations :',i.obs);
+  L.push('',i.signature?'Signée par le client'+(i.signataire?' ('+i.signataire+')':''):'Non signée');return L.join('\n')}
+function cerfa(i,f){const g=GWP[f.fluide],co2=g?(Math.round(num(f.charge)*g/10)/100).toLocaleString('fr-FR'):'?';
+  return ['CERFA 15497 — '+fmtD(i.date),'Opérateur : '+OPS.nom+' — attestation de capacité '+OPS.att+' ('+OPS.org+', cat. I)','Détenteur : '+i.client+(i.adresse?' — '+i.adresse:''),'Équipement : '+f.equip,'Fluide : '+f.fluide+' — charge totale '+(f.charge||'?')+' kg ('+co2+' t éq. CO2)','Nature de l\'intervention : '+f.nature,'Détecteur de fuite : '+OPS.det+' — contrôlé le '+OPS.detD,'Fuite constatée : '+f.fuite+(f.loc?' — '+f.loc:''),'Fluide chargé : '+(f.charge_aj||0)+' kg','Fluide récupéré : '+(f.recup||0)+' kg — destination : '+OPS.dest,...(f.bout_ch?['Bouteille utilisée pour la charge : '+f.bout_ch]:[]),...(f.bout_rec?['Contenant de récupération : '+f.bout_rec]:[]),...(f.bsff?['N° BSFF : '+f.bsff]:[]),'Technicien : '+(i.technicien||'')].join('\n')}
+async function copy(t){try{await navigator.clipboard.writeText(t);toast('Copié — colle-le dans ton mail ou ton CERFA')}catch(e){toast('Copie refusée par le navigateur')}}
+$('#ed-copy').onclick=()=>{readEd();copy(texte(cur))};
+let logoP=null;const logoData=()=>logoP||(logoP=fetch('logo.png').then(r=>r.blob()).then(b=>new Promise((ok,ko)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=ko;f.readAsDataURL(b)})).catch(()=>{logoP=null;return ''}));
+let jsp=null;const loadPdf=()=>jsp||(jsp=new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js';s.onload=()=>ok(window.jspdf.jsPDF);s.onerror=()=>{jsp=null;ko(new Error('PDF indisponible'))};document.head.appendChild(s)}));
+$('#ed-pdf').onclick=()=>ficheOut('fiche');
+
+/* Claude : légendes photo et lecture de plaque */
+async function caption(fid,ph,file){
+  const t=(cur&&cur.type)||'intervention';
+  try{const {text}=await smp('Photo prise par un frigoriste sur un chantier de climatisation (type d\'intervention : '+t+'). Écris une légende factuelle en français pour le rapport photo remis au client : une phrase de 25 mots maximum qui dit ce qu\'on voit (équipement, emplacement, état, travaux réalisés). N\'invente rien que la photo ne montre pas. Réponds avec la légende seule, sans guillemets.',{images:[file],modelTier:'quick'});
+    const d=text.trim().replace(/^["«\s]+|["»\s]+$/g,'').slice(0,300);ph.desc=d;ph.busy=false;
+    await db.doc('interventions/'+fid+'/photos/'+ph.id).update({desc:d});
+  }catch(e){ph.busy=false;if(e&&(e.code==='not_granted'||e.code==='sampling_disabled'||e.code==='images_unavailable'))smp=null}
+  if(cur&&cur.id===fid){const ta=document.querySelector('[data-phd="'+CSS.escape(ph.id)+'"]');if(ta&&!ta.value)ta.value=ph.desc||'';if(ta)ta.placeholder='Légende de la photo'}
+}
+$('#ph').addEventListener('change',async e=>{const id=e.target.dataset.phd;if(!id||!cur)return;const p=photos.find(x=>x.id===id);if(!p)return;p.desc=e.target.value.trim();try{await db.doc('interventions/'+cur.id+'/photos/'+id).update({desc:p.desc})}catch(er){toast(errMsg(er))}});
+$('#sc-n').innerHTML=NATURE.map(n=>`<option>${esc(n)}</option>`).join('');
+const natFor=t=>t==='Entretien'?'Maintenance':t==='Dépannage'?'Contrôle d\'étanchéité non périodique':t==='Autre'?'Autre':'Mise en service';
+$('#f-type').addEventListener('change',()=>{$('#sc-n').value=natFor($('#f-type').value)});
+const normFl=v=>{let x=String(v||'').toUpperCase().replace(/[\s-]/g,'');if(!x)return '';if(!x.startsWith('R')&&/^\d/.test(x))x='R'+x;if(x==='R134A')x='R134a';if(x==='R744'||x==='CO2')x='R744 (CO2)';return x};
+$('#sc-in').addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';if(!file||!smp||!cur)return;
+  const st=$('#sc-st'),fid=cur.id;st.textContent='Lecture de la plaque… (10 à 40 secondes)';
+  if(db){shrink(file).then(img=>{const p={img,t:Date.now(),desc:'Plaque signalétique'};return db.collection('interventions/'+fid+'/photos').add(p).then(ref=>{if(cur&&cur.id===fid){photos.push({id:ref.id,...p});renderPh()}})}).catch(()=>{})}
+  try{const r=await smp.json('Voici la photo de la plaque signalétique d\'un groupe de climatisation, de pompe à chaleur ou de froid. Lis-la et réponds uniquement avec un objet JSON de cette forme : {"marque":"","modele":"","serie":"","fluide":"","charge_kg":null,"lisible":true,"remarque":""}. modele = la référence du modèle ; serie = le numéro de série ; fluide = le nom du fluide frigorigène sans espace (ex. R32, R410A) ; charge_kg = la charge en fluide en kg (convertis les grammes en kg), null si absente. Laisse "" pour tout champ illisible ou absent : n\'invente rien. lisible = false si la photo ne permet pas de lire la plaque ; remarque = une courte phrase si quelque chose est douteux.',{images:[file]});
+    if(!r||typeof r!=='object')throw {code:'invalid_json'};
+    if(r.lisible===false&&!r.modele&&!r.serie){st.textContent='Plaque illisible : reprends la photo de plus près, bien droite et sans reflet.';return}
+    if(!cur||cur.id!==fid)return;readEd();
+    const equip=[r.marque,r.modele].filter(Boolean).map(String).join(' ')+(r.serie?' — n° série '+String(r.serie):'');
+    const ch=r.charge_kg==null||r.charge_kg===''?'':String(r.charge_kg).replace('.',',');
+    cur.fluides.push({equip:equip.trim(),fluide:normFl(r.fluide),charge:ch,nature:$('#sc-n').value,charge_aj:'',recup:'',fuite:'Non',loc:''});
+    renderFlRows();const last=$('#fl').lastElementChild;if(last)last.scrollIntoView({block:'center'});
+    st.textContent='Plaque lue : '+(equip||'équipement')+'. Vérifie les champs, complète les quantités chargées ou récupérées, puis enregistre.'+(r.remarque?' Note : '+String(r.remarque):'');
+  }catch(er){st.textContent=er&&er.code==='not_granted'?'Lecture automatique refusée : remplis la ligne à la main.':er&&er.code==='rate_limited'?'Trop de demandes : réessaie dans un moment.':'Lecture impossible : reprends la photo ou remplis la ligne à la main.';if(er&&(er.code==='not_granted'||er.code==='sampling_disabled'||er.code==='images_unavailable')){smp=null;$('#sc-box').hidden=true}}
+});
+
+async function fillCerfa(L,bytes,i,f,o){
+  const doc=await L.PDFDocument.load(bytes),form=doc.getForm();
+  const T=(n,v,ml)=>{try{const t=form.getTextField(n);if(ml)t.enableMultiline();t.setText(String(v??'').replace(/[^\x0A\x20-\x7E\xA0-\xFFŒœ€’–—]/g,''))}catch(e){}};
+  const C=n=>{try{form.getCheckBox(n).check()}catch(e){}};
+  const fl=String(f.fluide||'');
+  const g=o.gwp[fl]||0,ch=o.num(f.charge),teq=g?ch*g/1000:0;
+  const hfo=/^R1234|^R1233/.test(fl);
+  T('Fiche_no',o.numero);
+  T('Operateur',o.op,true);
+  T('Attestation_no',o.att);
+  T('Detenteur',[i.client,i.adresse].filter(Boolean).join('\n'),true);
+  T('Equipement_ID',f.equip,true);
+  T('Equipement_Fluide',fl.replace(/^R-?/i,''));
+  T('Equipement_Charge',f.charge?String(f.charge).replace('.',','):'');
+  T('Equipement_teqCO2',teq?(Math.round(teq*100)/100).toLocaleString('fr-FR'):'');
+  const nat={"Assemblage":'Case_Assemblage',"Mise en service":'Case_MiseService',"Modification":'Case_Modif',"Maintenance":'Case_Maintenance',"Contrôle d'étanchéité périodique":'Case_CtrlPerio',"Contrôle d'étanchéité non périodique":'Case_CtrlNonPerio',"Démantèlement":'Case_Demantel',"Autre":'Case_Autre'}[f.nature];
+  if(nat)C(nat);
+  T('Detecteur_ID',o.det);
+  const [dj,dm,da]=o.detD.split('/');T('Controle_Jour',dj);T('Controle_Mois',dm);T('Controle_Annee',da);
+  try{form.getRadioGroup('Bouton_Oui').select('2')}catch(e){}
+  if(hfo){if(ch>=100)C('Case_HFO_100');else if(ch>=10)C('Case_HFO_10');else if(ch>=1)C('Case_HFO_1')}
+  else if(teq>=5){if(teq>=500){C('Case_HFC_500');C('Case_Sans_3m')}else if(teq>=50){C('Case_HFC_50');C('Case_Sans_6m')}else{C('Case_HFC_5');C('Case_Sans_12m')}}
+  if(hfo){if(ch>=100)C('Case_Sans_3m');else if(ch>=10)C('Case_Sans_6m');else if(ch>=1)C('Case_Sans_12m')}
+  if(/étanchéité/.test(f.nature||'')||f.fuite==='Oui'){C(f.fuite==='Oui'?'Case_Fuite_Oui':'Case_Fuite_Non')}
+  if(f.fuite==='Oui'){T('Fuite_Loca_1',f.loc,true);C(f.rep==='À faire'?'Case_Rep_Fuite1_AFaire':'Case_Rep_Fuite1_realisee')}
+  const qa=o.num(f.charge_aj),qd=o.num(f.recup),k=v=>v?String(Math.round(v*1000)/1000).replace('.',','):'';
+  if(qa){T('11_Quantite',k(qa));T('11_QA',k(qa))}
+  if(qd){T('11_QDE',k(qd));T('11_QD',k(qd));
+    const infl=/^(R32|R454B|R290|R1234YF|R1234ZE|R600A)$/i.test(fl);C(infl?'Case_12_UN3161':'Case_12_UN1078');
+    T('13_Instal',o.dest,true)}
+  T('11_Contenant_ID',f.bout_rec||'');T('11_BSFF',f.bsff||'');if(f.bout_ch&&qa)T('11_Denom','');
+  T('14_Observations',o.obs,true);
+  T('Sign_Operateur_Nom',o.tech);T('Sign_Operateur_Qualite','Technicien frigoriste');T('Sign_Operateur_Date',o.date);
+  T('Sign_Detenteur_Nom',i.signataire||'');T('Sign_Detenteur_Date',i.signature?o.date:'');
+  if(i.signature&&String(i.signature).startsWith('data:image/png')){try{const im=await doc.embedPng(i.signature),p=doc.getPage(0),h=22,w=Math.min(110,h*im.width/im.height);p.drawImage(im,{x:550-w,y:42,width:w,height:h})}catch(e){}}
+  return doc.save();
+}
+
+let plP=null;const loadPdfLib=()=>plP||(plP=new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js';s.onload=()=>ok(window.PDFLib);s.onerror=()=>{plP=null;ko(new Error('Module PDF indisponible'))};document.head.appendChild(s)}));
+async function cerfaOff(i,f){if(!f)return;if(!dl)return toast('Téléchargement indisponible ici — utilise « Copier »');toast('Remplissage du CERFA officiel…');
+  try{const [L,b]=await Promise.all([loadPdfLib(),fetch('cerfa-15497.pdf').then(r=>{if(!r.ok)throw new Error('CERFA introuvable');return r.arrayBuffer()})]);
+    const out=await fillCerfa(L,b,i,f,{gwp:GWP,num,numero:numero(i),op:'AS CLIMVENTIL (SASU) - SIRET 895 116 002 00018\n3 rue du Mont Cassin, 94480 Ablon-sur-Seine\nTél. 06 99 09 58 97 - asclimventil@yahoo.com',att:OPS.att,det:OPS.det,detD:OPS.detD,dest:OPS.dest,obs:[i.travaux,i.obs].filter(Boolean).join(' — ').slice(0,450),tech:i.technicien||'',date:fmtD(i.date)});
+    await dl.save({filename:('CERFA 15497 '+fmtD(i.date).replace(/\//g,'-')+' '+(i.client||'')).replace(/[^\p{L}\p{N} _.-]/gu,'').slice(0,60).trim()+'.pdf',data:new Blob([out],{type:'application/pdf'})});
+  }catch(e){toast(e&&e.message?e.message:'CERFA non enregistré')}}
+
+async function buildFiche(L,i,o){
+  const doc=await L.PDFDocument.create(),F=await doc.embedFont(L.StandardFonts.Helvetica),B=await doc.embedFont(L.StandardFonts.HelveticaBold);
+  const blue=L.rgb(.29,.56,.89),ink=L.rgb(.13,.13,.13),grey=L.rgb(.42,.42,.42),line=L.rgb(.86,.88,.9),PW=595.28,PH=841.89,M=34,W=PW-2*M;
+  const clean=s=>String(s??'').replace(/\t/g,' ').replace(/[^\n\x20-\x7E\xA0-\xFFŒœ€‘’“”–—…•]/g,'');
+  const wrap=(s,f,sz,w)=>{const out=[];clean(s).split('\n').forEach(par=>{let cur='';par.split(/\s+/).filter(Boolean).forEach(wd=>{const t=cur?cur+' '+wd:wd;if(f.widthOfTextAtSize(t,sz)<=w)cur=t;else{if(cur)out.push(cur);cur=wd;while(f.widthOfTextAtSize(cur,sz)>w&&cur.length>1){let k=cur.length;while(k>1&&f.widthOfTextAtSize(cur.slice(0,k),sz)>w)k--;out.push(cur.slice(0,k));cur=cur.slice(k)}}});out.push(cur)});return out};
+  let logo=null;if(o.logo){try{logo=await doc.embedPng(o.logo)}catch(e){}}
+  let pg,t,n=0;const pages=[];
+  const txt=(s,x,top,sz=9,f=F,c=ink,align)=>{s=clean(s);const w=f.widthOfTextAtSize(s,sz);pg.drawText(s,{x:align==='r'?x-w:align==='c'?x-w/2:x,y:PH-top-sz*.8,size:sz,font:f,color:c})};
+  const newPage=()=>{pg=doc.addPage([PW,PH]);pages.push(pg);n++;
+    if(logo){const lw=330,lh=lw*logo.height/logo.width;pg.drawImage(logo,{x:(PW-lw)/2,y:(PH-lh)/2-40,width:lw,height:lh,opacity:.07})}
+    t=n===1?0:56;if(n>1){if(logo)pg.drawImage(logo,{x:M,y:PH-46,width:26,height:26});txt('AS ClimVentil',M+34,24,10,B,blue);txt(o.titre+' N° '+o.numero+' — '+(i.client||''),PW-M,26,8,F,grey,'r')}};
+  const need=h=>{if(t+h>780)newPage()};
+  newPage();
+  // en-tête
+  if(logo){const s=86;pg.drawImage(logo,{x:M,y:PH-30-s,width:s,height:s})}
+  txt('AS ClimVentil',134,52,13,B,blue);
+  ['3 Rue du Mont Cassin','94480 Ablon-sur-Seine','asclimventil@yahoo.com','06 99 09 58 97'].forEach((l,k)=>txt(l,134,70+k*12,9.5,F,ink));
+  txt(o.titre+' N° '+o.numero,PW-M,40,12,B,blue,'r');
+  [['Date d\'intervention : ',o.date],['Type : ',i.type],['Technicien : ',i.technicien],['Horaires : ',i.debut?i.debut+' – '+(i.fin||''):'']].filter(r=>r[1]).forEach((r,k)=>txt(r[0]+r[1],PW-M,58+k*11,8.5,F,grey,'r'));
+  // cadre client
+  const bx=PW-M-236,bt=136,cl=[...wrap(i.adresse||'',F,9.5,212),...(i.contact?wrap('Contact : '+i.contact,F,9,212):[])].slice(0,4),bh=30+cl.length*12;
+  pg.drawRectangle({x:bx,y:PH-bt-bh,width:236,height:bh,borderColor:blue,borderWidth:.9,color:L.rgb(1,1,1),opacity:.85,borderOpacity:1});
+  txt(i.client||'',bx+12,bt+12,10,B,ink);cl.forEach((l,k)=>txt(l,bx+12,bt+28+k*12,9.5,F,ink));
+  t=Math.max(bt+bh,150)+22;
+  txt(o.sous_titre,M,t,12,B,blue);t+=17;
+  if(o.resume){wrap(o.resume,F,9.5,W).forEach(l=>{txt(l,M,t,9.5);t+=12})}
+  if(i.adresse){const lab='Adresse des travaux : ';txt(lab,M,t,9.5,B);txt(i.adresse,M+B.widthOfTextAtSize(lab,9.5),t,9.5);t+=12}
+  t+=10;
+  const bar=(title,cols)=>{need(48);pg.drawRectangle({x:M,y:PH-t-20,width:W,height:20,color:blue});txt(title,M+10,t+5.5,10,B,L.rgb(1,1,1));if(cols)cols.forEach(([s,x])=>txt(s,x,t+6,9,B,L.rgb(1,1,1),'r'));t+=24};
+  const rowLine=()=>{pg.drawLine({start:{x:M,y:PH-t+3},end:{x:M+W,y:PH-t+3},thickness:.5,color:line})};
+  const row=(left,right,bold)=>{const ls=wrap(left,bold?B:F,9.5,W-150);need(ls.length*12+6);ls.forEach((l,k)=>txt(l,M+10,t+k*12,9.5,bold?B:F));if(right)txt(right,M+W-10,t,9.5,F,right==='Fait'?L.rgb(.11,.48,.3):grey,'r');t+=ls.length*12+5;rowLine();t+=3};
+  const para=s=>{wrap(s,F,9.5,W-20).forEach(l=>{need(13);txt(l,M+10,t,9.5);t+=12.5});t+=6};
+  if(o.mode==='fiche'){
+    const ck=o.checklist||[];if(ck.length){bar('Contrôles et opérations',[['État',M+W-10]]);ck.forEach(c=>row(c,(i.checklist||{})[c]?'Fait':'—'));t+=8}
+    const ms=o.mesures||[];if(ms.length){bar('Mesures relevées',[['Valeur',M+W-10]]);ms.forEach(([k,v])=>row(k,v));t+=8}
+    const fl=(i.fluides||[]).filter(f=>f.equip||f.fluide);if(fl.length){bar('Fluide frigorigène');fl.forEach(f=>{row(f.equip||'Équipement',(f.fluide||'')+(f.charge?' · '+f.charge+' kg':''),true);
+      const d=[f.nature,f.charge_aj?'Chargé : '+f.charge_aj+' kg'+(f.bout_ch?' (bouteille '+f.bout_ch+')':''):'',f.recup?'Récupéré : '+f.recup+' kg'+(f.bout_rec?' (bouteille '+f.bout_rec+')':''):'',f.bsff?'BSFF : '+f.bsff:'',f.fuite==='Oui'?'Fuite : '+(f.loc||'oui')+(f.rep?' — réparation '+f.rep.toLowerCase():''):(f.nature&&/étanchéité/.test(f.nature)?'Aucune fuite constatée':'')].filter(Boolean).join('  ·  ');
+      if(d){t-=3;para(d)}});t+=2}
+    if(i.travaux){bar('Travaux réalisés');para(i.travaux)}
+    if(i.materiel){bar('Matériel et pièces');para(i.materiel)}
+    if(i.obs){bar('Observations et réserves');para(i.obs)}
+  }
+  const ph=(o.photos||[]).filter(p=>p.img);
+  if(ph.length){need(260);bar('Rapport photo');const cw=(W-14)/2;let col=0,rowH=0;
+    for(const p of ph){let im;try{im=String(p.img).startsWith('data:image/png')?await doc.embedPng(p.img):await doc.embedJpg(p.img)}catch(e){continue}
+      const h=Math.min(cw*im.height/im.width,200),w=h*im.width/im.height,cap=wrap(p.desc||'',F,9,cw-4).slice(0,4),bh=h+8+cap.length*11.5;
+      if(col===0){need(bh+6)}else if(t+bh>780){t+=rowH+10;col=0;rowH=0;newPage()}
+      const x=M+col*(cw+14);pg.drawImage(im,{x:x+(cw-w)/2,y:PH-t-h,width:w,height:h});cap.forEach((l,k)=>txt(l,x+2,t+h+6+k*11.5,9,F,ink));
+      rowH=Math.max(rowH,bh);if(col===1){t+=rowH+12;col=0;rowH=0}else col=1}
+    if(col===1)t+=rowH+12}
+  // signatures
+  need(110);t+=6;const sw=(W-14)/2;
+  [['Technicien',i.technicien||'',null],['Client',i.signataire||'',i.signature]].forEach(([lab,nm,sig],k)=>{const x=M+k*(sw+14);
+    pg.drawRectangle({x,y:PH-t-20,width:sw,height:20,color:blue});txt(lab,x+10,t+5.5,10,B,L.rgb(1,1,1));
+    pg.drawRectangle({x,y:PH-t-96,width:sw,height:76,borderColor:line,borderWidth:.8});txt(nm,x+10,t+28,9.5,B);txt(k?(sig?'Signé le '+o.date:'Non signé'):'Le '+o.date,x+10,t+41,8.5,F,grey)});
+  if(i.signature&&String(i.signature).startsWith('data:image/png')){try{const im=await doc.embedPng(i.signature),h=44,w=Math.min(sw-20,h*im.width/im.height);pages[pages.length-1].drawImage(im,{x:M+sw+14+(sw-w)/2,y:PH-t-94,width:w,height:h})}catch(e){}}
+  t+=104;
+  // pieds de page
+  pages.forEach((p,k)=>{pg=p;p.drawLine({start:{x:M,y:PH-796},end:{x:PW-M,y:PH-796},thickness:.8,color:blue});
+    txt('AS ClimVentil SASU au capital de 30 000€ - SIRET 89511600200018 - N° de TVA : FR18895116002',M,802,7,F,ink);
+    txt('3 Rue du Mont Cassin 94480 Ablon-sur-Seine - asclimventil@yahoo.com - 06 99 09 58 97',M,811,7,F,ink);
+    txt((k+1)+' / '+pages.length,PW-M,806,7.5,F,grey,'r')});
+  return doc.save();
+}
+
+async function ficheOut(mode){readEd();const i=cur;if(!dl)return toast('Téléchargement indisponible ici — utilise « Copier »');
+  if(mode==='photos'&&!photos.some(p=>p.img))return toast('Ajoute d\'abord des photos');
+  toast('Préparation du PDF…');
+  try{const [L,lg]=await Promise.all([loadPdfLib(),logoData()]);
+    const out=await buildFiche(L,i,{logo:lg,date:fmtD(i.date),numero:numero(i),mode,titre:mode==='fiche'?'Fiche d\'intervention':'Rapport photo',sous_titre:(mode==='fiche'?i.type:'Rapport photo')+' — '+(i.client||''),resume:mode==='photos'?(i.type+' du '+fmtD(i.date)):'',checklist:TYPES[i.type]||[],mesures:Object.keys(i.mesures||{}).map(k=>[M_L[k],i.mesures[k]]),photos});
+    await dl.save({filename:((mode==='fiche'?'Fiche ':'Rapport photo ')+numero(i)+' '+(i.client||'')).replace(/[^\p{L}\p{N} _.-]/gu,'').replace(/\s+/g,' ').slice(0,70).trim()+'.pdf',data:new Blob([out],{type:'application/pdf'})});
+  }catch(e){toast(e&&e.message?e.message:'PDF non enregistré')}}
+$('#ph-pdf').onclick=()=>ficheOut('photos');
+
+/* bouteilles */
+const BST=['En stock','En service','Vide / pleine — à rendre','Rendue / mise en déchets'],BT={neuve:'Fluide neuf (achat)',recup:'Récupération'};
+const bUses=n=>{const out=[];inter.forEach(i=>(i.fluides||[]).forEach(f=>{if(n&&f.bout_ch===n&&num(f.charge_aj))out.push({i,kg:-num(f.charge_aj),t:'Chargé',f});if(n&&f.bout_rec===n&&num(f.recup))out.push({i,kg:num(f.recup),t:'Récupéré',f})}));return out.sort((a,b)=>String(a.i.date).localeCompare(String(b.i.date)))};
+function bOpts(val,type,fl){let l=bout.filter(b=>b.type===type&&(b.statut!==BST[3]||b.numero===val)).sort((a,b)=>(b.fluide===fl)-(a.fluide===fl)||String(a.numero).localeCompare(String(b.numero)));
+  const o=['<option value="">—</option>',...l.map(b=>`<option value="${esc(b.numero)}"${b.numero===val?' selected':''}>${esc(b.numero)} · ${esc(b.fluide||'')}${b.fluide&&fl&&b.fluide!==fl?' (autre fluide)':''}</option>`)];
+  if(val&&!l.some(b=>b.numero===val))o.push(`<option selected value="${esc(val)}">${esc(val)}</option>`);return o.join('')}
+function renderBt(){const el=$('#bt-list');if(!el)return;
+  if(!bout.length){el.innerHTML='<div class="empty">Aucune bouteille enregistrée. Ajoute tes bouteilles achetées et tes bouteilles de récupération.</div>';return}
+  const ord=b=>b.statut===BST[3]?1:0;
+  el.innerHTML=[...bout].sort((a,b)=>ord(a)-ord(b)||String(a.numero).localeCompare(String(b.numero))).map(b=>{const u=bUses(b.numero),ch=u.filter(x=>x.kg<0).reduce((s,x)=>s-x.kg,0),rc=u.filter(x=>x.kg>0).reduce((s,x)=>s+x.kg,0),kg0=num(b.kg);
+    const etat=b.type==='neuve'?(kg0?'Reste estimé '+kg(Math.max(0,kg0-ch)):'Chargé '+kg(ch)):'Contient '+kg(rc)+(kg0?' / '+kg(kg0):'');
+    const hist=[b.date?`<tr><td>${esc(fmtD(b.date))}</td><td>${b.type==='neuve'?'Achat':'Réception vide'}${b.fournisseur?' — '+esc(b.fournisseur):''}${b.facture?' · '+esc(b.facture):''}</td><td class="n">${b.type==='neuve'&&kg0?'+'+kg(kg0):''}</td></tr>`:'',
+      ...u.map(x=>`<tr><td>${esc(fmtD(x.i.date))}</td><td><button class="lk" data-open="${esc(x.i.id)}">${esc(x.t)} — ${esc(x.i.client||'')}</button></td><td class="n">${x.kg<0?'−':'+'}${kg(Math.abs(x.kg))}</td></tr>`),
+      b.statut===BST[3]?`<tr><td>${esc(fmtD(b.retour))}</td><td>${b.type==='neuve'?'Rendue au fournisseur':'Mise en déchets / traitement'}${b.bsff?' · BSFF '+esc(b.bsff):''}</td><td></td></tr>`:''].join('');
+    return `<details class="bt"><summary><b>${esc(b.numero)}</b> · ${esc(b.fluide||'')} · ${esc(BT[b.type]||'')}<br><small><span class="tg${b.statut===BST[3]?'':' t-ent'}">${esc(b.statut||BST[0])}</span> ${esc(etat)}</small></summary>
+<table><tbody>${hist||'<tr><td class="mute">Aucun mouvement pour l\'instant.</td></tr>'}</tbody></table>${b.note?`<p class="mute">${esc(b.note)}</p>`:''}<button class="btn" data-btedit="${esc(b.id)}" style="margin-top:8px">Modifier</button></details>`}).join('')}
+const btFill=b=>{$('#bt-num').value=b.numero||'';$('#bt-type').value=b.type||'neuve';$('#bt-fl').value=b.fluide||'R32';$('#bt-kg').value=b.kg||'';$('#bt-four').value=b.fournisseur||'';$('#bt-date').value=b.date||today();$('#bt-fact').value=b.facture||'';$('#bt-st').value=b.statut||BST[0];$('#bt-ret').value=b.retour||'';$('#bt-bsff').value=b.bsff||'';$('#bt-note').value=b.note||''};
+let btEdit=null;
+$('#bt-fl').innerHTML=Object.keys(GWP).map(g=>`<option>${esc(g)}</option>`).join('');$('#bt-st').innerHTML=BST.map(g=>`<option>${esc(g)}</option>`).join('');
+$('#bt-new').onclick=()=>{btEdit=null;btFill({});$('#btf-t').textContent='Nouvelle bouteille';$('#btf').hidden=false;$('#bt-num').focus()};
+$('#bt-x').onclick=()=>{$('#btf').hidden=true;btEdit=null};
+$('#bt-st').addEventListener('change',()=>{if($('#bt-st').value===BST[3]&&!$('#bt-ret').value)$('#bt-ret').value=today()});
+$('#btf').addEventListener('submit',async e=>{e.preventDefault();if(!db)return toast('Connexion requise');
+  const b={numero:$('#bt-num').value.trim(),type:$('#bt-type').value,fluide:$('#bt-fl').value,kg:$('#bt-kg').value.trim(),fournisseur:$('#bt-four').value.trim(),date:$('#bt-date').value,facture:$('#bt-fact').value.trim(),statut:$('#bt-st').value,retour:$('#bt-ret').value,bsff:$('#bt-bsff').value.trim(),note:$('#bt-note').value.trim()};
+  if(!btEdit&&bout.some(x=>x.numero===b.numero))return toast('Ce numéro de bouteille existe déjà');
+  try{if(btEdit)await db.doc('bouteilles/'+btEdit).set(b);else await db.collection('bouteilles').add(b);$('#btf').hidden=true;btEdit=null;toast('Bouteille enregistrée')}catch(er){toast(errMsg(er))}});
+
+/* hotlines */
+const HOT0=[['Daikin','04 37 72 22 04','Hotline technique pro'],['Mitsubishi Electric','09 70 72 78 50','Hotline technique'],['Mitsubishi Electric (support technique)','0 899 705 705','Numéro du catalogue 2025, 0,50 €/min'],['Toshiba','04 51 59 01 01','Hotline technique'],['Panasonic Pro','09 74 04 54 52','Hotline professionnels'],['LG','0892 56 36 56','Numéro surtaxé'],['Samsung','0825 88 17 35','Numéro surtaxé'],['Hitachi','04 37 42 84 31','Compte client demandé'],['Atlantic (PAC et chaufferie)','03 51 42 70 03','Ligne pro PAC / chaufferie'],['Carrier','0810 696 696',''],['Airwell','0 826 142 570',''],['Ciat','0 826 203 502',''],['Lennox','04 72 23 20 00','SAV'],['Trane','04 72 52 28 50',''],['France Air','0820 820 626','']].map(([marque,tel,note],i)=>({id:'d'+i,marque,tel,note,def:1}));
+const telHref=t=>{let d=String(t||'').replace(/[^\d+]/g,'');if(d.startsWith('0'))d='+33'+d.slice(1);return /^\+?\d{6,15}$/.test(d)?'tel:'+d:''};
+function hotHtml(list){return list.length?list.map(h=>{const href=telHref(h.tel);return `<div class="hl"><div><b>${esc(h.marque)}</b>${h.note?`<small>${esc(h.note)}</small>`:''}</div>${href?`<a class="btn p" href="${esc(href)}">${esc(h.tel)}</a>`:`<b>${esc(h.tel)}</b>`}<button class="btn" type="button" data-hcopy="${esc(h.tel)}">Copier</button>${owner&&!h.def?`<button class="x" type="button" data-hedit="${esc(h.id)}">Modifier</button><button class="x" type="button" data-hrm="${esc(h.id)}" style="color:var(--hp)">Suppr.</button>`:''}</div>`}).join(''):'<div class="empty">Aucune hotline enregistrée.</div>'}
+function renderHot(){const q=$('#hq').value.trim().toLowerCase();const src=hot.length?hot:HOT0;$('#hot-imp').hidden=!(owner&&!hot.length&&db);$('#hl').innerHTML=hotHtml(src.filter(h=>!q||[h.marque,h.note].join(' ').toLowerCase().includes(q)));$('.hl-ed').innerHTML=hotHtml(src).replace(/<button class="x"[^>]*>(Modifier|Suppr\.)<\/button>/g,'')}
+$('#hq').addEventListener('input',renderHot);
+renderHot();
+$('#hot-imp').onclick=async()=>{if(!db)return;try{for(const h of HOT0)await db.collection('hotlines').add({marque:h.marque,tel:h.tel,note:h.note});toast('Liste enregistrée : tu peux la modifier')}catch(er){toast(errMsg(er))}};
+const hotReset=()=>{hotEdit=null;$('#hlf').reset();$('#hlf-t').textContent='Ajouter une hotline';$('#hlf-x').hidden=true};
+$('#hlf-x').onclick=hotReset;
+$('#hlf').addEventListener('submit',async e=>{e.preventDefault();if(!db||!owner)return;
+  const h={marque:$('#hl-m').value.trim(),tel:$('#hl-t').value.trim(),note:$('#hl-n').value.trim()};
+  try{if(hotEdit)await db.doc('hotlines/'+hotEdit).set(h);else await db.collection('hotlines').add(h);toast('Hotline enregistrée');hotReset()}catch(er){toast(errMsg(er))}});
+
+/* délégation de clics */
+document.addEventListener('click',e=>{const t=e.target.closest('[data-open],[data-new],[data-go],[data-cerfa],[data-hdel],[data-fldel],[data-phdel],[data-hcopy],[data-hedit],[data-hrm],[data-scan],[data-ccopy],[data-cpdf],[data-cerfapdf],[data-btedit]');if(!t)return;
+  if(t.dataset.btedit){const b=bout.find(x=>x.id===t.dataset.btedit);if(b){btEdit=b.id;btFill(b);$('#btf-t').textContent='Bouteille '+(b.numero||'');$('#btf').hidden=false;$('#btf').scrollIntoView({block:'start'})}return}
+  if(t.dataset.scan){openEd(null).then(()=>{const b=$('#sc-box');if(!b.hidden)b.scrollIntoView({block:'center'});else $('#fl').scrollIntoView()});return}
+  if(t.dataset.ccopy){readEd();const f=cur.fluides[+t.dataset.ccopy];if(f)copy(cerfa(cur,f));return}
+  if(t.dataset.cpdf){readEd();const f=cur.fluides[+t.dataset.cpdf];if(f)cerfaOff(cur,f);return}
+  if(t.dataset.cerfapdf){const i=inter.find(x=>x.id===t.dataset.cerfapdf);if(i)cerfaOff(i,i.fluides[+t.dataset.k]);return}
+  if(t.dataset.hcopy){copy(t.dataset.hcopy);return}
+  if(t.dataset.hedit){const h=hot.find(x=>x.id===t.dataset.hedit);if(h){hotEdit=h.id;$('#hl-m').value=h.marque||'';$('#hl-t').value=h.tel||'';$('#hl-n').value=h.note||'';$('#hlf-t').textContent='Modifier '+(h.marque||'');$('#hlf-x').hidden=false;$('#hlf').scrollIntoView({block:'center'})}return}
+  if(t.dataset.hrm){if(t.dataset.arm){db.doc('hotlines/'+t.dataset.hrm).delete().then(()=>toast('Hotline supprimée')).catch(er=>toast(errMsg(er)))}else{t.dataset.arm=1;t.textContent='Sûr ?'}return}
+  if(t.dataset.open)openEd(t.dataset.open);
+  else if(t.dataset.new)openEd(null);
+  else if(t.dataset.go)location.hash=t.dataset.go;
+  else if(t.dataset.cerfa){const i=inter.find(x=>x.id===t.dataset.cerfa);if(i)copy(cerfa(i,i.fluides[+t.dataset.k]))}
+  else if(t.dataset.hdel){if(t.dataset.arm){db&&db.doc('heures/'+t.dataset.hdel).delete().then(()=>toast('Supprimé')).catch(er=>toast(errMsg(er)))}else{t.dataset.arm=1;t.textContent='Sûr ?'}}
+  else if(t.dataset.fldel){readEd();cur.fluides.splice(+t.dataset.fldel,1);renderFlRows()}
+  else if(t.dataset.phdel){const id=t.dataset.phdel;db.doc('interventions/'+cur.id+'/photos/'+id).delete().then(()=>{photos=photos.filter(p=>p.id!==id);renderPh()}).catch(er=>toast(errMsg(er)))}
+});
+const errMsg=e=>e&&e.code==='invalid_argument'?'Ton compte est en lecture seule : demande au gérant de t\'inviter avec un accès qui permet de modifier':e&&e.code==='quota_exceeded'?'Espace de stockage plein : supprime d\'anciennes photos':'Enregistrement impossible, réessaie';
+
+/* ---------- outils et contrôles ---------- */
+let outils=[],otEdit=null,otDocs=[],otUnsubDocs=null,otView=null;
+const OT_PRE=[['Détecteur de fuite',12],['Balance de charge',12],['Manomètres / manifold électronique',12],['Pompe à vide',12],['Vacuomètre',12],['Station de récupération',12],['Thermomètre / sondes de température',12],['Multimètre / pince ampèremétrique',12],['VAT (vérificateur d\'absence de tension)',12],['Clé dynamométrique',12],['Harnais / longe antichute',12],['Échelle / escabeau',12],['Échafaudage roulant / PIRL',12],['Nacelle (VGP)',6],['Extincteur du véhicule',12],['Bouteille d\'azote (requalification)',60]];
+$('#ot-pre').innerHTML=OT_PRE.map(([n])=>`<option value="${esc(n)}">`).join('');
+const otNext=o=>{if(!o.der)return null;const d=new Date(o.der+'T12:00');d.setMonth(d.getMonth()+(+o.per||12));return d};
+function otTag(o){const d=otNext(o);if(!d)return '<span class="tg t-dep">Date de contrôle à saisir</span>';const n=Math.round((d-new Date(today()+'T12:00'))/864e5);return n<0?`<span class="tg t-dep">En retard de ${-n} j</span>`:n<=45?`<span class="tg t-dep">À faire dans ${n} j</span>`:`<span class="tg t-ent">OK jusqu'au ${d.toLocaleDateString('fr-FR')}</span>`}
+function renderOt(){const L=$('#ot-list');if(!L)return;const sorted=[...outils].sort((a,b)=>(otNext(a)||0)-(otNext(b)||0));
+  L.innerHTML=sorted.length?sorted.map(o=>`<button class="it" type="button" data-ot="${esc(o.id)}">${otTag(o)}<b>${esc(o.nom)}</b><small>${esc([o.mq,o.sn&&('n° '+o.sn),o.der&&('contrôlé le '+fmtD(o.der)),o.nd?(o.nd+' document'+(o.nd>1?'s':'')):''].filter(Boolean).join(' · '))}</small></button>`).join(''):'<div class="empty">Aucun outil pour l\'instant. Appuie sur « + Outil » pour ajouter ta balance, ta pompe à vide, ton détecteur…</div>';
+  const late=outils.filter(o=>{const d=otNext(o);return !d||d<=new Date(Date.now()+45*864e5)}).length;const h=$('#ot-home');if(h)h.textContent=outils.length?(outils.length+' outil'+(outils.length>1?'s':'')+(late?' · '+late+' contrôle'+(late>1?'s':'')+' à faire':' · tout est à jour')):'Dates de contrôle, factures et BL de tes outils'}
+function otOpen(id){otEdit=id;const o=outils.find(x=>x.id===id)||{};const f=$('#ot-ed');f.hidden=false;$('#ot-tt').textContent=id?(o.nom||'Outil'):'Nouvel outil';
+  $('#ot-nom').value=o.nom||'';$('#ot-mq').value=o.mq||'';$('#ot-sn').value=o.sn||'';$('#ot-der').value=o.der||'';$('#ot-per').value=String(o.per||12);$('#ot-org').value=o.org||'';$('#ot-note').value=o.note||'';
+  $('#ot-del').hidden=!id;$('#ot-docs-w').hidden=!id;otDocs=[];renderOtDocs();if(otUnsubDocs){otUnsubDocs();otUnsubDocs=null}
+  if(id&&db)otUnsubDocs=db.collection('outils/'+id+'/docs').onSnapshot(s=>{otDocs=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.t||0)-(b.t||0));renderOtDocs();if(otEdit===id&&o.nd!==otDocs.length)db.doc('outils/'+id).update({nd:otDocs.length}).catch(()=>{})},()=>{});
+  f.scrollIntoView({behavior:'smooth',block:'start'})}
+function otClose(){$('#ot-ed').hidden=true;otEdit=null;if(otUnsubDocs){otUnsubDocs();otUnsubDocs=null}}
+function renderOtDocs(){const L=$('#ot-docs');if(!L)return;L.innerHTML=otDocs.length?otDocs.map(d=>`<div class="it" style="display:flex;gap:10px;align-items:center;cursor:default">${d.type==='application/pdf'?'<span class="tg">PDF</span>':`<img src="${esc(d.data)}" alt="" style="width:52px;height:52px;object-fit:cover;border-radius:6px">`}<div style="flex:1"><b style="font-size:15px">${esc(d.kind||'Document')}</b><small>${esc(d.nom||'')}</small></div><button class="btn" type="button" data-otv="${esc(d.id)}">Voir</button><button class="btn r" type="button" data-otx="${esc(d.id)}" aria-label="Supprimer">✕</button></div>`).join(''):'<p class="mute">Aucun document. Prends en photo la facture ou le BL, ou choisis un PDF.</p>'}
+const otRead=f=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=ko;r.readAsDataURL(f)});
+const otImg=f=>new Promise((ok,ko)=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{let s=Math.min(1,1700/Math.max(im.width,im.height)),q=.8,out;for(let n=0;n<6;n++){const c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);out=c.toDataURL('image/jpeg',q);if(out.length<700000)break;q=Math.max(.45,q-.1);s*=.85}URL.revokeObjectURL(u);ok(out)};im.onerror=e=>{URL.revokeObjectURL(u);ko(e)};im.src=u});
+const otBlob=u=>{const [h,b]=u.split(',');const bin=atob(b),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return new Blob([a],{type:h.slice(5).split(';')[0]})};
+$('#ot-add').addEventListener('click',()=>otOpen(null));
+$('#ot-close').addEventListener('click',otClose);
+$('#ot-nom').addEventListener('change',e=>{const p=OT_PRE.find(([n])=>n===e.target.value);if(p&&!otEdit)$('#ot-per').value=String(p[1])});
+$('#ot-ed').addEventListener('submit',async e=>{e.preventDefault();if(!db){toast('Pas de connexion');return}
+  const o={nom:$('#ot-nom').value.trim(),mq:$('#ot-mq').value.trim(),sn:$('#ot-sn').value.trim(),der:$('#ot-der').value,per:+$('#ot-per').value||12,org:$('#ot-org').value.trim(),note:$('#ot-note').value.trim(),maj:Date.now()};
+  if(!o.nom){toast('Donne un nom à l\'outil');return}
+  try{if(otEdit){await db.doc('outils/'+otEdit).set(o,{merge:true});toast('Outil enregistré')}else{const r=await db.collection('outils').add({...o,nd:0,cree:Date.now()});if(!outils.find(x=>x.id===r.id))outils.push({id:r.id,...o,nd:0});toast('Outil ajouté : ajoute maintenant la facture ou le BL');otOpen(r.id)}}catch(er){toast('Enregistrement impossible, réessaie')}});
+$('#ot-del').addEventListener('click',async e=>{const b=e.currentTarget;if(!otEdit)return;if(!b.dataset.arm){b.dataset.arm=1;b.textContent='Appuie encore pour supprimer';setTimeout(()=>{delete b.dataset.arm;b.textContent='Supprimer l\'outil'},3000);return}
+  const id=otEdit;try{for(const d of otDocs)await db.doc('outils/'+id+'/docs/'+d.id).delete();await db.doc('outils/'+id).delete();otClose();toast('Outil supprimé')}catch(er){toast('Suppression impossible')}});
+$('#ot-file').addEventListener('change',async e=>{const files=[...e.target.files];e.target.value='';if(!otEdit||!files.length)return;const id=otEdit,kind=$('#ot-dk').value;
+  for(const f of files){try{let data,type;if(f.type==='application/pdf'){if(f.size>700000){toast('PDF trop lourd (700 Ko max) : prends plutôt une photo de la page');continue}data=await otRead(f);type='application/pdf'}else{data=await otImg(f);type='image/jpeg'}
+    await db.collection('outils/'+id+'/docs').add({kind,nom:f.name||kind,type,data,t:Date.now()});toast(kind+' ajouté')}catch(er){toast('Ajout impossible : '+(f.name||'fichier'))}}});
+$('#ot-docs').addEventListener('click',async e=>{const v=e.target.closest('[data-otv]'),x=e.target.closest('[data-otx]');
+  if(v){const d=otDocs.find(z=>z.id===v.dataset.otv);if(!d)return;if(d.type==='application/pdf'){try{await dl.save({filename:((d.kind||'Document')+' '+(($('#ot-nom').value)||'outil')).replace(/[^\p{L}\p{N} _.-]/gu,'').slice(0,60)+'.pdf',data:otBlob(d.data)})}catch(er){}}else{otView=d;$('#ot-img').src=d.data;$('#ot-view').hidden=false}}
+  if(x){if(!x.dataset.arm){x.dataset.arm=1;x.textContent='Sûr ?';setTimeout(()=>{delete x.dataset.arm;x.textContent='✕'},3000);return}try{await db.doc('outils/'+otEdit+'/docs/'+x.dataset.otx).delete();toast('Document supprimé')}catch(er){toast('Suppression impossible')}}});
+$('#ot-vclose').addEventListener('click',()=>{$('#ot-view').hidden=true;otView=null});
+$('#ot-vshare').addEventListener('click',async()=>{if(!otView)return;try{await dl.save({filename:((otView.kind||'Document')+' '+(($('#ot-nom').value)||'outil')).replace(/[^\p{L}\p{N} _.-]/gu,'').slice(0,60)+'.jpg',data:otBlob(otView.data)})}catch(er){}});
+$('#ot-list').addEventListener('click',e=>{const b=e.target.closest('[data-ot]');if(b)otOpen(b.dataset.ot)});
+
+/* ---------- connexion aux données ---------- */
+route();
+(async()=>{
+  const st=$('#st');const tm=setTimeout(()=>{st.textContent='Données injoignables pour l\'instant'},10000);
+  try{db=await claude.use('db');dl=await claude.use('downloads');smp=await claude.use('sample');if(smp){const lim=await smp.limits().catch(()=>null);if(!lim||!lim.images)smp=null}const u=await claude.use('user');owner=u?((await u.isOwner())??false):false;uid=u?await u.id():null;document.body.classList.toggle('emp',!owner);if(u&&!owner){const cw=await u.can('data.write').catch(()=>null);if(cw===false){const b=$('#ban');b.textContent='Lecture seule : ton accès ne permet pas d\'enregistrer de fiche. Demande au gérant de t\'inviter par e-mail avec un accès qui permet de modifier.';b.style.display='block'}}}catch(e){}
+  $('#hf').hidden=!owner;$('#h-lock').hidden=owner;$('#hlf').hidden=!owner;renderHot();
+  if(!db){clearTimeout(tm);st.textContent='Hors ligne';const b=$('#ban');b.textContent='Connexion impossible : vérifie ta connexion internet.';b.style.display='block';return}
+  let got=0;const done=()=>{if(++got>=2){clearTimeout(tm);st.textContent='Synchronisé'}};
+  db.collection('interventions').orderBy('date','desc').limit(1000).onSnapshot(s=>{inter=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache)done();render()},()=>{clearTimeout(tm);st.textContent='Fiches indisponibles'});
+  db.collection('bouteilles').limit(500).onSnapshot(s=>{bout=s.docs.map(d=>({id:d.id,...d.data()}));renderBt();if(cur&&!$('#ed').hidden){readEd();renderFlRows()}},()=>{});
+  db.collection('hotlines').orderBy('marque').limit(200).onSnapshot(s=>{hot=s.docs.map(d=>({id:d.id,...d.data()}));renderHot()},()=>{});
+  if(owner)db.collection('outils').limit(500).onSnapshot(s=>{outils=s.docs.map(d=>({id:d.id,...d.data()}));renderOt();renderEch()},()=>{});
+  db.collection('heures').orderBy('date','desc').limit(1000).onSnapshot(s=>{heures=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache)done();render()},()=>{clearTimeout(tm);st.textContent='Heures indisponibles'});
+})();
+}
+</script>
+</body>
+</html>

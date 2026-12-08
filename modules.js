@@ -1,0 +1,518 @@
+/* Onglet « Plus » de l'appli AS CLIMVENTIL : clients, matériel, stock, frais, véhicules,
+   contrats d'entretien, heures par chantier, documents, messages, congés, devis, statistiques, réglages. */
+(() => {
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const iso = (d) => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  const today = () => iso(new Date());
+  const fmtD = (s) => { const p = String(s || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : String(s || ''); };
+  const num = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : 0; };
+  const eur = (n) => (Math.round(n * 100) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  const days = (d) => Math.round((new Date(d + 'T12:00') - new Date(today() + 'T12:00')) / 864e5);
+  const addM = (d, m) => { const x = new Date(d + 'T12:00'); x.setMonth(x.getMonth() + (+m || 12)); return iso(x); };
+  const toast = (m) => { const t = $('#toast'); if (!t) return; t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2800); };
+  const telHref = (t) => { let d = String(t || '').replace(/[^\d+]/g, ''); if (d.startsWith('0')) d = '+33' + d.slice(1); return /^\+?\d{6,15}$/.test(d) ? 'tel:' + d : ''; };
+  const waNum = (t) => { let d = String(t || '').replace(/[^\d]/g, ''); if (d.startsWith('0')) d = '33' + d.slice(1); return d.length >= 9 ? d : ''; };
+  let db = null, dl = null, owner = false, uid = null, email = '', cfg = {};
+  const cache = {}, subs = {};
+  const CAMIONS = ['Renault Master', 'Citroën Jumpy', 'Renault Kangoo'];
+
+  /* ---------- styles ---------- */
+  const css = document.createElement('style');
+  css.textContent = `
+  .px-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .px-tile{display:flex;flex-direction:column;gap:4px;align-items:flex-start;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;min-height:96px;cursor:pointer;color:inherit;font:inherit}
+  .px-tile b{font:700 19px/1.1 "Barlow Condensed",sans-serif}.px-tile small{color:var(--mute);font-size:13px;line-height:1.3}
+  .px-tile .px-ic{font-size:22px}
+  .px-tile .px-badge{background:var(--hp);color:#fff;border-radius:20px;padding:0 8px;font-size:12px;font-weight:700}
+  .px-it{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px}
+  .px-it b{display:block;font-size:17px}.px-it small{display:block;color:var(--mute);font-size:14px}
+  .px-it .row{margin-top:8px;gap:6px}.px-it .row .btn{min-height:40px;padding:0 12px;font-size:14px;text-decoration:none}
+  .px-sum{background:var(--soft);border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:15px}
+  .px-sum b{font-size:20px}
+  .px-msg{background:light-dark(#fff6e0,#2c2410);border:1px solid light-dark(#f0d28a,#5a4a1c);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+  .px-msg small{display:block;color:var(--mute)}
+  .px-ck{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+  .px-ck input{width:24px;height:24px;min-height:0;flex:none;accent-color:var(--ok)}
+  .px-ck.ok span{text-decoration:line-through;color:var(--mute)}
+  .px-bar{height:10px;border-radius:6px;background:var(--bp);display:block;margin-top:3px}
+  .px-l{display:grid;grid-template-columns:1fr 60px 80px 36px;gap:6px;margin-bottom:6px;align-items:center}
+  .px-l input{min-height:42px;padding:8px}
+  .px-q{display:flex;align-items:center;gap:8px}.px-q b{min-width:42px;text-align:center;font-size:20px}
+  #px-view{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px}#px-view[hidden]{display:none}
+  `;
+  document.head.appendChild(css);
+
+  /* ---------- onglet Plus (remplace Heures dans la barre, Heures reste dans Plus et via « Pointer ») ---------- */
+  const nav = $('nav.tabs');
+  if (nav) {
+    const h = $('a[data-t="heures"]', nav); if (h) h.style.display = 'none';
+    const a = document.createElement('a'); a.href = '#plus'; a.dataset.t = 'plus';
+    a.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>Plus';
+    nav.appendChild(a);
+  }
+  const sec = document.createElement('section'); sec.id = 'v-plus'; sec.hidden = true;
+  const main = $('main.wrap') || $('main'); if (main) main.appendChild(sec);
+  const view = document.createElement('div'); view.id = 'px-view'; view.hidden = true;
+  view.innerHTML = '<img alt="Document" style="max-width:100%;max-height:80vh;border-radius:8px"><div class="row" style="margin-top:12px"><button class="btn" type="button" data-pxclose>Fermer</button></div>';
+  document.body.appendChild(view);
+  view.addEventListener('click', (e) => { if (e.target.closest('[data-pxclose]')) view.hidden = true; });
+  const showImg = (src) => { $('img', view).src = src; view.hidden = false; };
+
+  /* ---------- outils fichiers ---------- */
+  const readURL = (f) => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = ko; r.readAsDataURL(f); });
+  const imgURL = (f, max = 1600, lim = 650000) => new Promise((ok, ko) => { const u = URL.createObjectURL(f), im = new Image(); im.onload = () => { let s = Math.min(1, max / Math.max(im.width, im.height)), q = .8, out; for (let n = 0; n < 6; n++) { const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); out = c.toDataURL('image/jpeg', q); if (out.length < lim) break; q = Math.max(.45, q - .1); s *= .85; } URL.revokeObjectURL(u); ok(out); }; im.onerror = (e) => { URL.revokeObjectURL(u); ko(e); }; im.src = u; });
+  const toFile = async (f) => { if (f.type === 'application/pdf') { if (f.size > 650000) throw new Error('PDF trop lourd (650 Ko max) : prends plutôt une photo'); return { data: await readURL(f), type: 'application/pdf', nom: f.name || 'document.pdf' }; } return { data: await imgURL(f), type: 'image/jpeg', nom: f.name || 'photo.jpg' }; };
+  const blobOf = (u) => { const [h, b] = u.split(','); const bin = atob(b), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: h.slice(5).split(';')[0] }); };
+  const safeName = (s) => String(s).replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').slice(0, 70).trim();
+  async function openFile(fi, nom) {
+    if (!fi || !fi.data) return;
+    if (fi.type === 'application/pdf') { if (!owner) return toast('PDF consultable par le gérant'); try { await dl.save({ filename: safeName(nom || fi.nom || 'document') + '.pdf', data: blobOf(fi.data) }); } catch (e) {} }
+    else showImg(fi.data);
+  }
+
+  /* ---------- données ---------- */
+  function watch(coll, mine) {
+    if (subs[coll] || !db) return;
+    let q = db.collection(coll);
+    if (mine && !owner) q = q.where('auteur', '==', uid);
+    subs[coll] = q.limit(800).onSnapshot((s) => { cache[coll] = s.docs.map((d) => ({ id: d.id, ...d.data() })); refresh(); }, () => { cache[coll] = cache[coll] || []; });
+  }
+  const list = (c) => cache[c] || [];
+  const save = async (coll, id, data) => { data.maj = Date.now(); if (id) await db.doc(coll + '/' + id).set(data, { merge: true }); else { data.cree = Date.now(); if (!data.auteur) data.auteur = uid; const r = await db.collection(coll).add(data); return r.id; } return id; };
+  const del = (coll, id) => db.doc(coll + '/' + id).delete();
+
+  /* ---------- formulaire générique ---------- */
+  function fieldHtml(f, v) {
+    const id = 'pxf-' + f.k, lab = `<label for="${id}">${esc(f.l)}</label>`;
+    if (f.t === 'select') return `<div class="f">${lab}<select id="${id}" data-k="${f.k}">${f.o.map((o) => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`;
+    if (f.t === 'area') return `<div class="f">${lab}<textarea id="${id}" data-k="${f.k}" placeholder="${esc(f.ph || '')}">${esc(v || '')}</textarea></div>`;
+    if (f.t === 'file') return `<div class="f">${lab}<input id="${id}" data-k="${f.k}" type="file" accept="${f.pdf === false ? 'image/*' : 'image/*,application/pdf'}">${v && v.data ? `<small class="mute">Fichier joint : ${esc(v.nom || '')} — choisis-en un autre pour le remplacer</small>` : ''}</div>`;
+    const type = { date: 'date', num: 'text', tel: 'tel', mail: 'email' }[f.t] || 'text';
+    return `<div class="f">${lab}<input id="${id}" data-k="${f.k}" type="${type}"${f.t === 'num' ? ' inputmode="decimal"' : ''}${f.list ? ` list="${f.list}"` : ''} value="${esc(v ?? (f.def ? f.def() : ''))}" placeholder="${esc(f.ph || '')}"${f.req ? ' required' : ''}></div>`;
+  }
+  async function readForm(form, fields, old) {
+    const d = {};
+    for (const f of fields) {
+      const el = $(`[data-k="${f.k}"]`, form); if (!el) continue;
+      if (f.t === 'file') { if (el.files && el.files[0]) d[f.k] = await toFile(el.files[0]); else if (old && old[f.k]) d[f.k] = old[f.k]; }
+      else d[f.k] = el.value.trim();
+    }
+    return d;
+  }
+
+  /* ---------- carnets ---------- */
+  const P = {};
+  const tag = (txt, cls = '') => `<span class="tg ${cls}">${esc(txt)}</span>`;
+  const due = (d, label) => { if (!d) return ''; const n = days(d); return n < 0 ? tag(label + ' en retard de ' + -n + ' j', 't-dep') : n <= 30 ? tag(label + ' dans ' + n + ' j', 't-dep') : ''; };
+
+  // 1. Clients
+  P.clients = {
+    t: 'Clients', ic: '👤', d: 'Coordonnées, historique, équipements installés', own: 1, coll: 'clients',
+    fields: [{ k: 'nom', l: 'Nom du client ou de la société', req: 1, list: 'clients' }, { k: 'tel', l: 'Téléphone', t: 'tel' }, { k: 'mail', l: 'E-mail', t: 'mail' }, { k: 'adresse', l: 'Adresse' }, { k: 'note', l: 'Remarques (code, accès, interlocuteur…)', t: 'area' }],
+    sort: (a, b) => String(a.nom).localeCompare(String(b.nom)),
+    card: (c) => {
+      const I = (cache.interventions || []).filter((i) => (i.client || '').toLowerCase() === String(c.nom).toLowerCase()).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      const eq = []; I.forEach((i) => (i.fluides || []).forEach((f) => { if (f.equip && !eq.some((x) => x.equip === f.equip)) eq.push({ equip: f.equip, fluide: f.fluide, charge: f.charge, date: i.date }); }));
+      return `<b>${esc(c.nom)}</b>${c.adresse ? `<small>${esc(c.adresse)}</small>` : ''}<small>${[c.tel, c.mail].filter(Boolean).map(esc).join(' · ')}</small>
+      ${c.note ? `<small>${esc(c.note)}</small>` : ''}
+      <details style="margin-top:6px"><summary class="mute" style="cursor:pointer">${I.length} intervention${I.length > 1 ? 's' : ''} · ${eq.length} équipement${eq.length > 1 ? 's' : ''}</summary>
+      ${eq.map((e) => `<small>• ${esc(e.equip)} — ${esc(e.fluide || '')}${e.charge ? ' · ' + esc(e.charge) + ' kg' : ''}</small>`).join('')}
+      ${I.slice(0, 15).map((i) => `<button class="lk" type="button" data-open="${esc(i.id)}" style="display:block;margin-top:4px">${esc(fmtD(i.date))} — ${esc(i.type || '')}</button>`).join('')}</details>
+      <div class="row">${c.adresse ? `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.adresse)}">Itinéraire</a>` : ''}${telHref(c.tel) ? `<a class="btn" href="${telHref(c.tel)}">Appeler</a>` : ''}<button class="btn" type="button" data-pxedit="${esc(c.id)}">Modifier</button></div>`;
+    },
+    tools: () => `<button class="btn w" type="button" data-pximport style="margin-bottom:10px">Importer les clients déjà présents dans les fiches</button>`,
+  };
+
+  // Chantiers en cours : adresses pour toute l'équipe
+  P.chantiers = {
+    t: 'Chantiers', ic: '🏗️', d: 'Adresses, accès et contacts des chantiers en cours', coll: 'chantiers', addOwnerOnly: 1,
+    fields: [{ k: 'nom', l: 'Nom du chantier', req: 1, ph: 'Ex. : Immeuble Épicure, Caviste Chennevières…' }, { k: 'client', l: 'Client', list: 'clients' }, { k: 'adresse', l: 'Adresse du chantier', req: 1 }, { k: 'acces', l: 'Accès (code, étage, parking, clés…)', t: 'area' }, { k: 'contact', l: 'Contact sur place' }, { k: 'tel', l: 'Téléphone du contact', t: 'tel' }, { k: 'debut', l: 'Début', t: 'date' }, { k: 'fin', l: 'Fin prévue', t: 'date' }, { k: 'statut', l: 'Statut', t: 'select', o: ['En cours', 'À venir', 'Terminé'] }, { k: 'plan', l: 'Plan ou photo de l\'accès (facultatif)', t: 'file', pdf: false }],
+    sort: (a, b) => ['En cours', 'À venir', 'Terminé'].indexOf(a.statut) - ['En cours', 'À venir', 'Terminé'].indexOf(b.statut) || String(a.nom).localeCompare(String(b.nom)),
+    card: (c) => `${tag(c.statut || 'En cours', c.statut === 'Terminé' ? '' : 't-ent')}<b>${esc(c.nom)}</b>${c.client ? `<small>${esc(c.client)}</small>` : ''}<small>📍 ${esc(c.adresse || '')}</small>${c.acces ? `<small>🔑 ${esc(c.acces)}</small>` : ''}${c.contact || c.tel ? `<small>👤 ${esc([c.contact, c.tel].filter(Boolean).join(' · '))}</small>` : ''}${c.debut || c.fin ? `<small>${c.debut ? 'du ' + esc(fmtD(c.debut)) : ''}${c.fin ? ' au ' + esc(fmtD(c.fin)) : ''}</small>` : ''}
+      <div class="row">${c.adresse ? `<a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.adresse)}">Itinéraire</a><a class="btn" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(c.adresse)}&navigate=yes">Waze</a>` : ''}${telHref(c.tel) ? `<a class="btn" href="${telHref(c.tel)}">Appeler</a>` : ''}${c.plan ? `<button class="btn" type="button" data-pxfile="${esc(c.id)}" data-f="plan">Plan</button>` : ''}${owner ? `<button class="btn" type="button" data-pxedit="${esc(c.id)}">Modifier</button>` : ''}</div>`,
+  };
+
+  // 3. Matériel à charger
+  P.materiel = {
+    t: 'Matériel à charger', ic: '🧰', d: 'Liste à cocher avant de partir sur un chantier', coll: 'materiel',
+    fields: [{ k: 'chantier', l: 'Chantier / client', req: 1, list: 'clients' }, { k: 'date', l: 'Date', t: 'date', def: today }, { k: 'liste', l: 'Matériel (un article par ligne)', t: 'area', ph: 'Liaison 1/4 - 3/8 x 15 m\nSupports muraux\nGoulotte 60x45\nR32 bouteille…' }],
+    prep: (d, old) => { const prev = (old && old.items) || []; d.items = String(d.liste || '').split('\n').map((s) => s.trim()).filter(Boolean).map((t) => ({ t, ok: !!(prev.find((p) => p.t === t) || {}).ok })); return d; },
+    sort: (a, b) => String(b.date).localeCompare(String(a.date)),
+    card: (m) => { const it = m.items || [], ok = it.filter((x) => x.ok).length; return `${tag(ok + ' / ' + it.length + ' chargé' + (ok > 1 ? 's' : ''), ok === it.length && it.length ? 't-ent' : '')}<b>${esc(m.chantier)}</b><small>${esc(fmtD(m.date))}</small>
+      <div>${it.map((x, k) => `<label class="px-ck${x.ok ? ' ok' : ''}"><input type="checkbox" data-pxck="${esc(m.id)}" data-i="${k}"${x.ok ? ' checked' : ''}><span>${esc(x.t)}</span></label>`).join('')}</div>
+      <div class="row"><button class="btn" type="button" data-pxedit="${esc(m.id)}">Modifier</button></div>`; },
+  };
+
+  // 4. Stock camions
+  P.stock = {
+    t: 'Stock des camions', ic: '📦', d: 'Quantités par camion, alerte quand il faut racheter', coll: 'stock',
+    fields: [{ k: 'article', l: 'Article', req: 1, ph: 'Ex. : Raccord 3/8, Liaison 1/4-3/8…' }, { k: 'camion', l: 'Camion / lieu', t: 'select', o: [...CAMIONS, 'Dépôt'] }, { k: 'qte', l: 'Quantité', t: 'num', def: () => '0' }, { k: 'mini', l: 'Seuil d\'alerte (racheter en dessous de)', t: 'num', def: () => '1' }, { k: 'unite', l: 'Unité', ph: 'pièces, m, kg…' }],
+    sort: (a, b) => String(a.camion).localeCompare(String(b.camion)) || String(a.article).localeCompare(String(b.article)),
+    card: (s) => { const low = num(s.qte) <= num(s.mini); return `${low ? tag('À racheter', 't-dep') : tag(s.camion || '')}<b>${esc(s.article)}</b><small>${esc(s.camion || '')}${s.unite ? ' · ' + esc(s.unite) : ''} · alerte sous ${esc(s.mini || 0)}</small>
+      <div class="row px-q"><button class="btn" type="button" data-pxqty="${esc(s.id)}" data-d="-1">−</button><b>${esc(s.qte || 0)}</b><button class="btn" type="button" data-pxqty="${esc(s.id)}" data-d="1">+</button><button class="btn" type="button" data-pxedit="${esc(s.id)}" style="margin-left:auto">Modifier</button></div>`; },
+    head: (L) => { const low = L.filter((s) => num(s.qte) <= num(s.mini)); return low.length ? `<div class="px-sum"><b>${low.length}</b> article${low.length > 1 ? 's' : ''} à racheter : ${low.map((s) => esc(s.article) + ' (' + esc(s.camion || '') + ')').join(', ')}<button class="btn w" type="button" data-pxcopylow style="margin-top:8px">Copier la liste de courses</button></div>` : ''; },
+  };
+
+  // 5. Notes de frais
+  const FR = ['Parking', 'Péage', 'Carburant', 'Repas', 'Matériel', 'Autre'];
+  P.frais = {
+    t: 'Notes de frais', ic: '🧾', d: 'Photo du ticket, classée par chantier, récap du mois', coll: 'frais', mine: 1,
+    fields: [{ k: 'date', l: 'Date', t: 'date', def: today }, { k: 'type', l: 'Type', t: 'select', o: FR }, { k: 'montant', l: 'Montant TTC (€)', t: 'num', req: 1 }, { k: 'chantier', l: 'Chantier / client', list: 'clients' }, { k: 'ticket', l: 'Photo du ticket', t: 'file' }, { k: 'note', l: 'Note' }],
+    prep: (d) => { d.qui = email; return d; },
+    sort: (a, b) => String(b.date).localeCompare(String(a.date)),
+    filter: 'month',
+    card: (f) => `${tag(f.type || '')}<b>${eur(num(f.montant))} — ${esc(f.chantier || 'sans chantier')}</b><small>${esc(fmtD(f.date))}${owner && f.qui ? ' · ' + esc(f.qui) : ''}${f.note ? ' · ' + esc(f.note) : ''}</small>
+      <div class="row">${f.ticket ? `<button class="btn" type="button" data-pxfile="${esc(f.id)}" data-f="ticket">Voir le ticket</button>` : ''}<button class="btn" type="button" data-pxedit="${esc(f.id)}">Modifier</button></div>`,
+    head: (L) => { const by = {}; L.forEach((f) => (by[f.type] = (by[f.type] || 0) + num(f.montant))); const tot = L.reduce((s, f) => s + num(f.montant), 0);
+      return `<div class="px-sum">Total du mois : <b>${eur(tot)}</b><br>${Object.keys(by).map((k) => esc(k) + ' ' + eur(by[k])).join(' · ') || 'Aucune dépense'}${owner ? '<button class="btn w" type="button" data-pxcopyfrais style="margin-top:8px">Copier le récap pour le comptable</button>' : ''}</div>`; },
+  };
+
+  // 6. Véhicules
+  P.vehicules = {
+    t: 'Camions', ic: '🚐', d: 'Kilométrage, révision, contrôle technique, assurance', own: 1, coll: 'vehicules',
+    fields: [{ k: 'nom', l: 'Camion', t: 'select', o: [...CAMIONS, 'Autre'] }, { k: 'immat', l: 'Immatriculation' }, { k: 'km', l: 'Kilométrage', t: 'num' }, { k: 'revision', l: 'Prochaine révision / entretien', t: 'date' }, { k: 'ct', l: 'Prochain contrôle technique', t: 'date' }, { k: 'assurance', l: 'Échéance assurance', t: 'date' }, { k: 'leasing', l: 'Fin du leasing', t: 'date' }, { k: 'carte', l: 'Carte grise / contrat (photo ou PDF)', t: 'file' }, { k: 'note', l: 'Remarques', t: 'area' }],
+    sort: (a, b) => String(a.nom).localeCompare(String(b.nom)),
+    card: (v) => `${due(v.revision, 'Révision')}${due(v.ct, 'CT')}${due(v.assurance, 'Assurance')}<b>${esc(v.nom)}${v.immat ? ' · ' + esc(v.immat) : ''}</b><small>${v.km ? esc(Number(num(v.km)).toLocaleString('fr-FR')) + ' km · ' : ''}révision ${esc(fmtD(v.revision) || '—')} · CT ${esc(fmtD(v.ct) || '—')} · assurance ${esc(fmtD(v.assurance) || '—')}${v.leasing ? ' · fin leasing ' + esc(fmtD(v.leasing)) : ''}</small>
+      <div class="row">${v.carte ? `<button class="btn" type="button" data-pxfile="${esc(v.id)}" data-f="carte">Document</button>` : ''}<button class="btn" type="button" data-pxedit="${esc(v.id)}">Modifier</button></div>`,
+    alerts: (L) => L.flatMap((v) => [['revision', 'Révision'], ['ct', 'Contrôle technique'], ['assurance', 'Assurance']].filter(([k]) => v[k] && days(v[k]) <= 30).map(([k, l]) => ({ d: v[k], t: l + ' — ' + v.nom, p: 'vehicules' }))),
+  };
+
+  // 7. Contrats d'entretien
+  P.contrats = {
+    t: 'Contrats d\'entretien', ic: '📋', d: 'Visites à prévoir, planification en un appui', own: 1, coll: 'contrats',
+    fields: [{ k: 'client', l: 'Client', req: 1, list: 'clients' }, { k: 'adresse', l: 'Adresse' }, { k: 'tel', l: 'Téléphone', t: 'tel' }, { k: 'equip', l: 'Équipements sous contrat', t: 'area' }, { k: 'freq', l: 'Fréquence des visites', t: 'select', o: ['12 mois', '6 mois', '3 mois'] }, { k: 'derniere', l: 'Dernière visite', t: 'date' }, { k: 'montant', l: 'Montant annuel HT (€)', t: 'num' }, { k: 'debut', l: 'Début du contrat', t: 'date' }],
+    next: (c) => c.derniere ? addM(c.derniere, parseInt(c.freq) || 12) : '',
+    sort: (a, b) => String(P.contrats.next(a) || '9').localeCompare(String(P.contrats.next(b) || '9')),
+    card: (c) => { const n = P.contrats.next(c); return `${n ? (days(n) <= 30 ? tag(days(n) < 0 ? 'Visite en retard' : 'Visite dans ' + days(n) + ' j', 't-dep') : tag('Prochaine visite ' + fmtD(n), 't-ent')) : tag('Date de dernière visite à saisir', 't-dep')}<b>${esc(c.client)}</b><small>${esc(c.adresse || '')}</small><small>${esc(c.freq || '')}${c.montant ? ' · ' + eur(num(c.montant)) + ' HT / an' : ''}</small>${c.equip ? `<small>${esc(c.equip)}</small>` : ''}
+      <div class="row"><button class="btn p" type="button" data-pxplan="${esc(c.id)}">Planifier la visite</button><button class="btn" type="button" data-pxvisite="${esc(c.id)}">Visite faite aujourd'hui</button><button class="btn" type="button" data-pxedit="${esc(c.id)}">Modifier</button></div>`; },
+    head: (L) => { const tot = L.reduce((s, c) => s + num(c.montant), 0); return L.length ? `<div class="px-sum"><b>${L.length}</b> contrat${L.length > 1 ? 's' : ''} · <b>${eur(tot)}</b> HT par an</div>` : ''; },
+    alerts: (L) => L.filter((c) => P.contrats.next(c) && days(P.contrats.next(c)) <= 30).map((c) => ({ d: P.contrats.next(c), t: 'Visite d\'entretien — ' + c.client, p: 'contrats' })),
+  };
+
+  // 9. Documents de l'entreprise
+  P.documents = {
+    t: 'Documents', ic: '📁', d: 'Attestations, habilitations, notices, schémas', coll: 'documents',
+    fields: [{ k: 'titre', l: 'Titre', req: 1 }, { k: 'cat', l: 'Catégorie', t: 'select', o: ['Attestation / certificat', 'Habilitation / CACES', 'Notice', 'Schéma', 'Procédure', 'Autre'] }, { k: 'fichier', l: 'Fichier (photo ou PDF — les salariés ne voient que les photos)', t: 'file' }, { k: 'fin', l: 'Fin de validité (facultatif)', t: 'date' }],
+    addOwnerOnly: 1,
+    sort: (a, b) => String(a.cat).localeCompare(String(b.cat)) || String(a.titre).localeCompare(String(b.titre)),
+    card: (d) => `${tag(d.cat || '')}${due(d.fin, 'Fin de validité')}<b>${esc(d.titre)}</b>${d.fin ? `<small>Valable jusqu'au ${esc(fmtD(d.fin))}</small>` : ''}<div class="row">${d.fichier ? `<button class="btn p" type="button" data-pxfile="${esc(d.id)}" data-f="fichier">Ouvrir</button>` : ''}${owner ? `<button class="btn" type="button" data-pxedit="${esc(d.id)}">Modifier</button>` : ''}</div>`,
+    alerts: (L) => L.filter((d) => d.fin && days(d.fin) <= 30).map((d) => ({ d: d.fin, t: 'Fin de validité — ' + d.titre, p: 'documents' })),
+  };
+
+  // 10. Messages
+  P.messages = {
+    t: 'Messages à l\'équipe', ic: '📣', d: 'Consignes affichées à l\'ouverture de l\'appli', coll: 'messages', addOwnerOnly: 1,
+    fields: [{ k: 'texte', l: 'Message', t: 'area', req: 1, ph: 'Ex. : demain RDV 7 h au dépôt, prévoir les EPI' }, { k: 'jusqua', l: 'Afficher jusqu\'au', t: 'date', def: () => iso(new Date(Date.now() + 7 * 864e5)) }],
+    sort: (a, b) => (b.cree || 0) - (a.cree || 0),
+    card: (m) => `${tag(m.jusqua && m.jusqua < today() ? 'Expiré' : 'Affiché jusqu\'au ' + fmtD(m.jusqua), m.jusqua && m.jusqua < today() ? '' : 't-ent')}<b style="font-weight:600">${esc(m.texte)}</b><small>${new Date(m.cree || Date.now()).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small>${owner ? `<div class="row"><button class="btn" type="button" data-pxedit="${esc(m.id)}">Modifier</button></div>` : ''}`,
+  };
+
+  // 11. Congés
+  P.conges = {
+    t: 'Congés et absences', ic: '🌴', d: owner ? 'Demandes de tes salariés à valider' : 'Demander un congé au gérant', coll: 'conges', mine: 1,
+    fields: [{ k: 'type', l: 'Type', t: 'select', o: ['Congés payés', 'RTT / récupération', 'Sans solde', 'Absence (rendez-vous, autre)'] }, { k: 'du', l: 'Du', t: 'date', req: 1 }, { k: 'au', l: 'Au (inclus)', t: 'date', req: 1 }, { k: 'motif', l: 'Commentaire', t: 'area' }],
+    prep: (d, old) => { if (!old) { d.statut = 'Demandé'; d.qui = email; } return d; },
+    sort: (a, b) => String(b.du).localeCompare(String(a.du)),
+    card: (c) => `${tag(c.statut || 'Demandé', c.statut === 'Accepté' ? 't-ent' : c.statut === 'Refusé' ? 't-dep' : '')}<b>${esc(c.type)} — du ${esc(fmtD(c.du))} au ${esc(fmtD(c.au))}</b><small>${owner ? esc(c.qui || '') : ''}${c.motif ? ' · ' + esc(c.motif) : ''}</small>
+      ${owner && c.statut === 'Demandé' ? `<div class="row"><button class="btn p" type="button" data-pxcg="${esc(c.id)}" data-s="Accepté">Accepter</button><button class="btn r" type="button" data-pxcg="${esc(c.id)}" data-s="Refusé">Refuser</button></div>` : ''}
+      ${!owner && c.statut === 'Demandé' ? `<div class="row"><button class="btn r" type="button" data-pxdel="${esc(c.id)}">Annuler la demande</button></div>` : ''}`,
+    alerts: (L) => owner ? L.filter((c) => c.statut === 'Demandé').map((c) => ({ d: c.du, t: 'Congé à valider — ' + (c.qui || ''), p: 'conges' })) : [],
+    noEdit: 1,
+  };
+
+  // 12. Devis rapide
+  P.devis = { t: 'Devis rapide', ic: '💶', d: 'Devis sur place dans ta trame, en PDF', own: 1, coll: 'devis', custom: 1 };
+  // 8. Heures par chantier, 13. Statistiques, réglages, pointage
+  P.heurech = { t: 'Heures par chantier', ic: '⏱️', d: 'Temps passé et coût main-d\'œuvre par chantier', own: 1, custom: 1 };
+  P.stats = { t: 'Statistiques', ic: '📊', d: 'Interventions, fluides et heures par mois', own: 1, custom: 1 };
+  P.pointage = { t: 'Pointage', ic: '🕒', d: 'Heures d\'arrivée et de départ', link: 'heures' };
+  P.reglages = { t: 'Réglages', ic: '⚙️', d: 'Lien d\'avis Google, taux horaire, banque', own: 1, custom: 1 };
+
+  const ORDER = ['chantiers', 'clients', 'contrats', 'devis', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'heurech', 'stats', 'reglages'];
+
+  /* ---------- rendu ---------- */
+  let cur = null, editId = null, month = today().slice(0, 7);
+  const visible = (k) => !P[k].own || owner;
+  function badge(k) {
+    const p = P[k]; if (!p.coll || !p.alerts) { if (k === 'stock') { const n = list('stock').filter((s) => num(s.qte) <= num(s.mini)).length; return n ? `<span class="px-badge">${n}</span>` : ''; } return ''; }
+    const n = p.alerts(list(p.coll)).length; return n ? `<span class="px-badge">${n}</span>` : '';
+  }
+  function renderMenu() {
+    sec.innerHTML = `<div class="sec" style="margin-top:0"><h2>Plus</h2></div><div class="px-menu">${ORDER.filter(visible).map((k) => `<button class="px-tile" type="button" data-pxgo="${k}"><span class="px-ic">${P[k].ic}</span><b>${esc(P[k].t)} ${badge(k)}</b><small>${esc(P[k].d)}</small></button>`).join('')}</div>`;
+  }
+  function pageHead(p) { return `<div class="sec" style="margin-top:0"><button class="btn" type="button" data-pxgo="">‹ Plus</button><h2 style="flex:1;margin-left:10px">${esc(p.t)}</h2></div>`; }
+  function renderPage(k) {
+    const p = P[k]; if (!p || !visible(k)) return renderMenu();
+    if (p.custom) return CUSTOM[k]();
+    watch(p.coll, p.mine);
+    let L = [...list(p.coll)].sort(p.sort || (() => 0));
+    if (p.filter === 'month') L = L.filter((f) => String(f.date || '').startsWith(month));
+    const canAdd = !p.addOwnerOnly || owner;
+    const editing = editId !== null;
+    const old = editId ? list(p.coll).find((x) => x.id === editId) : null;
+    sec.innerHTML = pageHead(p)
+      + (p.filter === 'month' ? `<div class="wk"><button class="btn" type="button" data-pxm="-1" aria-label="Mois précédent">‹</button><b>${esc(new Date(month + '-15').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }))}</b><button class="btn" type="button" data-pxm="1" aria-label="Mois suivant">›</button></div>` : '')
+      + (p.head ? p.head(L) : '')
+      + (p.tools && owner ? p.tools() : '')
+      + (canAdd && !editing ? `<button class="btn p w" type="button" data-pxnew style="margin-bottom:12px">+ Ajouter</button>` : '')
+      + (editing ? `<form class="card" id="px-f"><h3 style="font-size:20px;margin-bottom:10px">${old ? 'Modifier' : 'Ajouter'}</h3>${p.fields.map((f) => fieldHtml(f, old ? (f.k === 'liste' ? (old.items || []).map((x) => x.t).join('\n') : old[f.k]) : undefined)).join('')}
+          <div class="row"><button class="btn p" type="submit" style="flex:1">Enregistrer</button><button class="btn" type="button" data-pxcancel>Annuler</button>${old && (owner || old.auteur === uid) ? '<button class="btn r" type="button" data-pxdelform>Supprimer</button>' : ''}</div></form>` : '')
+      + (L.length ? L.map((x) => `<div class="px-it">${p.card(x)}</div>`).join('') : `<div class="empty">Rien pour l'instant.</div>`);
+  }
+  function refresh() {
+    renderHome();
+    if (sec.hidden) return;
+    const k = (location.hash.split('/')[1] || '');
+    if (!k) renderMenu(); else if (!$('#px-f') && !$('#dv-f')) renderPage(k);
+  }
+
+  /* ---------- pages sur mesure ---------- */
+  const CUSTOM = {};
+  CUSTOM.reglages = () => {
+    sec.innerHTML = pageHead(P.reglages) + `<form class="card" id="rg-f">
+      <div class="f"><label for="rg-avis">Lien vers ta page d'avis Google</label><input id="rg-avis" value="${esc(cfg.avis || '')}" placeholder="https://g.page/r/…"></div>
+      <div class="g2"><div class="f"><label for="rg-taux">Taux horaire (€ HT)</label><input id="rg-taux" inputmode="decimal" value="${esc(cfg.taux || '50')}"></div>
+      <div class="f"><label for="rg-coef">Coefficient matériel</label><input id="rg-coef" inputmode="decimal" value="${esc(cfg.coef || '1,30')}"></div></div>
+      <div class="f"><label for="rg-iban">IBAN (affiché sur les devis)</label><input id="rg-iban" value="${esc(cfg.iban || '')}"></div>
+      <div class="f"><label for="rg-bic">BIC</label><input id="rg-bic" value="${esc(cfg.bic || '')}"></div>
+      <div class="f"><label for="rg-cond">Conditions sur les devis</label><textarea id="rg-cond">${esc(cfg.cond || 'Acompte de 40 % à la commande, solde à la fin des travaux. Devis valable 30 jours.')}</textarea></div>
+      <button class="btn p w" type="submit">Enregistrer les réglages</button></form>`;
+  };
+  CUSTOM.heurech = () => {
+    const H = cache.heures || [], taux = num(cfg.taux || 50);
+    const mins = (h) => { const [a, b] = String(h.debut || '0:0').split(':').map(Number), [c, e] = String(h.fin || '0:0').split(':').map(Number); return Math.max(0, (c * 60 + e) - (a * 60 + b) - num(h.pause)); };
+    const by = {}; H.forEach((h) => { const k = h.chantier || '?'; by[k] = by[k] || { m: 0, j: new Set(), t: new Set() }; by[k].m += mins(h); by[k].j.add(h.date); by[k].t.add(h.technicien); });
+    const ks = Object.keys(by).sort((a, b) => by[b].m - by[a].m);
+    sec.innerHTML = pageHead(P.heurech) + `<p class="mute">Calcul à partir du pointage, au taux de ${eur(taux)} HT de l'heure (modifiable dans Réglages).</p>` +
+      (ks.length ? ks.map((k) => `<div class="px-it"><b>${esc(k)}</b><small>${Math.floor(by[k].m / 60)} h ${pad2(by[k].m % 60)} · ${by[k].j.size} jour${by[k].j.size > 1 ? 's' : ''} · ${[...by[k].t].filter(Boolean).map(esc).join(', ')}</small><small>Main-d'œuvre : <b style="display:inline;font-size:15px">${eur(by[k].m / 60 * taux)}</b> HT</small></div>`).join('') : '<div class="empty">Aucune heure pointée pour l\'instant.</div>');
+  };
+  CUSTOM.stats = () => {
+    const I = cache.interventions || [], H = cache.heures || [];
+    const y = String(new Date().getFullYear()), M = Array.from({ length: 12 }, (_, i) => y + '-' + pad2(i + 1));
+    const cnt = M.map((m) => I.filter((i) => String(i.date || '').startsWith(m)).length), mx = Math.max(1, ...cnt);
+    const types = {}; I.filter((i) => String(i.date || '').startsWith(y)).forEach((i) => (types[i.type] = (types[i.type] || 0) + 1));
+    const fl = {}; I.filter((i) => String(i.date || '').startsWith(y)).forEach((i) => (i.fluides || []).forEach((f) => { const k = f.fluide || '?'; fl[k] = fl[k] || [0, 0]; fl[k][0] += num(f.charge_aj); fl[k][1] += num(f.recup); }));
+    const mins = (h) => { const [a, b] = String(h.debut || '0:0').split(':').map(Number), [c, e] = String(h.fin || '0:0').split(':').map(Number); return Math.max(0, (c * 60 + e) - (a * 60 + b) - num(h.pause)); };
+    const hm = M.map((m) => H.filter((h) => String(h.date || '').startsWith(m)).reduce((s, h) => s + mins(h), 0) / 60);
+    const ct = list('contrats').reduce((s, c) => s + num(c.montant), 0);
+    sec.innerHTML = pageHead(P.stats) + `<div class="px-sum"><b>${I.filter((i) => String(i.date || '').startsWith(y)).length}</b> interventions en ${y} · <b>${Math.round(hm.reduce((a, b) => a + b, 0))}</b> h pointées${ct ? ' · contrats ' + eur(ct) + ' HT/an' : ''}</div>
+      <div class="card"><h3>Interventions par mois (${y})</h3>${M.map((m, i) => `<div style="margin-bottom:6px"><small class="mute">${new Date(m + '-15').toLocaleDateString('fr-FR', { month: 'long' })} — ${cnt[i]}</small><span class="px-bar" style="width:${Math.max(2, cnt[i] / mx * 100)}%"></span></div>`).join('')}</div>
+      <div class="card"><h3>Par type</h3>${Object.keys(types).map((k) => `<div class="row" style="justify-content:space-between"><span>${esc(k)}</span><b>${types[k]}</b></div>`).join('') || '<p class="mute">Aucune intervention cette année.</p>'}</div>
+      <div class="card"><h3>Fluides ${y}</h3>${Object.keys(fl).map((k) => `<div class="row" style="justify-content:space-between"><span>${esc(k)}</span><span>chargé ${fl[k][0].toLocaleString('fr-FR')} kg · récupéré ${fl[k][1].toLocaleString('fr-FR')} kg</span></div>`).join('') || '<p class="mute">Aucun mouvement de fluide.</p>'}</div>`;
+  };
+
+  /* devis */
+  let dvLines = null, dvEdit = null;
+  CUSTOM.devis = () => {
+    watch('devis');
+    if (dvLines) return devisForm();
+    const L = [...list('devis')].sort((a, b) => String(b.num).localeCompare(String(a.num)));
+    sec.innerHTML = pageHead(P.devis) + `<button class="btn p w" type="button" data-dvnew style="margin-bottom:12px">+ Nouveau devis</button>` +
+      (L.length ? L.map((d) => { const t = dvTot(d); return `<div class="px-it">${tag(d.statut || 'Envoyé', d.statut === 'Accepté' ? 't-ent' : d.statut === 'Refusé' ? 't-dep' : '')}<b>${esc(d.num)} — ${esc(d.client)}</b><small>${esc(fmtD(d.date))} · ${eur(t.ht)} HT · ${eur(t.ttc)} TTC</small><div class="row"><button class="btn p" type="button" data-dvpdf="${esc(d.id)}">PDF</button><button class="btn" type="button" data-dvedit="${esc(d.id)}">Modifier</button><button class="btn" type="button" data-dvst="${esc(d.id)}" data-s="Accepté">Accepté</button><button class="btn" type="button" data-dvst="${esc(d.id)}" data-s="Refusé">Refusé</button></div></div>`; }).join('') : '<div class="empty">Aucun devis pour l\'instant.</div>');
+  };
+  const TVA = [['autoliq', 'Autoliquidation (sous-traitance BTP)', 0], ['10', 'TVA 10 % (rénovation logement)', 10], ['5.5', 'TVA 5,5 %', 5.5], ['20', 'TVA 20 %', 20]];
+  const dvTot = (d) => { const ht = (d.lignes || []).reduce((s, l) => s + num(l.q) * num(l.pu), 0); const r = (TVA.find((x) => x[0] === d.tva) || TVA[3])[2]; const tva = ht * r / 100; return { ht, tva, ttc: ht + tva, r }; };
+  function nextNum() { const y = String(new Date().getFullYear()); const n = list('devis').filter((d) => String(d.num || '').startsWith('D' + y)).map((d) => parseInt(String(d.num).split('-')[1]) || 0); return 'D' + y + '-' + String((n.length ? Math.max(...n) : 0) + 1).padStart(3, '0'); }
+  function devisForm() {
+    const d = dvEdit ? list('devis').find((x) => x.id === dvEdit) || {} : {};
+    sec.innerHTML = pageHead(P.devis) + `<form class="card" id="dv-f"><h3>${dvEdit ? 'Devis ' + esc(d.num) : 'Nouveau devis ' + nextNum()}</h3>
+      <div class="f"><label for="dv-c">Client</label><input id="dv-c" list="clients" required value="${esc(d.client || '')}"></div>
+      <div class="f"><label for="dv-a">Adresse du client</label><input id="dv-a" value="${esc(d.adresse || '')}"></div>
+      <div class="f"><label for="dv-ch">Adresse des travaux (si différente)</label><input id="dv-ch" value="${esc(d.chantier || '')}"></div>
+      <div class="f"><label for="dv-o">Objet</label><input id="dv-o" value="${esc(d.objet || 'Fourniture et pose de climatisation')}"></div>
+      <label>Lignes (désignation · quantité · prix unitaire HT)</label><div id="dv-l">${dvLines.map((l, i) => `<div class="px-l"><input data-l="${i}" data-c="d" value="${esc(l.d)}" placeholder="Désignation"><input data-l="${i}" data-c="q" inputmode="decimal" value="${esc(l.q)}" placeholder="Qté"><input data-l="${i}" data-c="pu" inputmode="decimal" value="${esc(l.pu)}" placeholder="PU HT"><button class="x" type="button" data-dvrm="${i}" aria-label="Retirer">✕</button></div>`).join('')}</div>
+      <div class="row" style="margin-bottom:12px"><button class="btn" type="button" data-dvadd>+ Ligne</button><button class="btn" type="button" data-dvmo>+ Main-d'œuvre (${eur(num(cfg.taux || 50))}/h)</button></div>
+      <div class="f"><label for="dv-t">TVA</label><select id="dv-t">${TVA.map(([k, l]) => `<option value="${k}"${(d.tva || 'autoliq') === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="px-sum" id="dv-sum"></div>
+      <div class="row"><button class="btn p" type="submit" style="flex:1">Enregistrer et faire le PDF</button><button class="btn" type="button" data-dvcancel>Annuler</button>${dvEdit ? '<button class="btn r" type="button" data-dvdel>Supprimer</button>' : ''}</div></form>`;
+    dvSum();
+  }
+  function dvRead() { $$('#dv-l [data-l]').forEach((el) => { dvLines[+el.dataset.l][el.dataset.c] = el.value; }); }
+  function dvSum() { const el = $('#dv-sum'); if (!el) return; dvRead(); const t = dvTot({ lignes: dvLines, tva: $('#dv-t').value }); el.innerHTML = `Total HT <b>${eur(t.ht)}</b> · ${t.r ? 'TVA ' + eur(t.tva) + ' · TTC <b>' + eur(t.ttc) + '</b>' : 'TVA autoliquidée'} · acompte 40 % : ${eur(t.ttc * .4)}`; }
+  let plP = null; const loadPdfLib = () => plP || (plP = new Promise((ok, ko) => { if (window.PDFLib) return ok(window.PDFLib); const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js'; s.onload = () => ok(window.PDFLib); s.onerror = () => { plP = null; ko(new Error('Module PDF indisponible')); }; document.head.appendChild(s); }));
+  const logoP = () => fetch('logo.png').then((r) => r.arrayBuffer()).catch(() => null);
+  async function devisPdf(d) {
+    if (!dl) return toast('Téléchargement indisponible');
+    toast('Préparation du devis…');
+    const [L, lg] = await Promise.all([loadPdfLib(), logoP()]);
+    const doc = await L.PDFDocument.create(), F = await doc.embedFont(L.StandardFonts.Helvetica), B = await doc.embedFont(L.StandardFonts.HelveticaBold);
+    const blue = L.rgb(.29, .56, .89), ink = L.rgb(.13, .13, .13), grey = L.rgb(.42, .42, .42), line = L.rgb(.86, .88, .9), PW = 595.28, PH = 841.89, M = 34, W = PW - 2 * M;
+    const clean = (s) => String(s ?? '').replace(/[^\n\x20-\x7E\xA0-\xFFŒœ€‘’“”–—…•]/g, '');
+    const wrap = (s, f, sz, w) => { const out = []; clean(s).split('\n').forEach((par) => { let c = ''; par.split(/\s+/).filter(Boolean).forEach((wd) => { const t = c ? c + ' ' + wd : wd; if (f.widthOfTextAtSize(t, sz) <= w) c = t; else { if (c) out.push(c); c = wd; } }); out.push(c); }); return out; };
+    let logo = null; if (lg) { try { logo = await doc.embedPng(lg); } catch (e) {} }
+    let pg, t; const pages = [];
+    const txt = (s, x, top, sz = 9, f = F, c = ink, al) => { s = clean(s); const w = f.widthOfTextAtSize(s, sz); pg.drawText(s, { x: al === 'r' ? x - w : x, y: PH - top - sz * .8, size: sz, font: f, color: c }); };
+    const newPage = () => { pg = doc.addPage([PW, PH]); pages.push(pg); if (logo) { const lw = 330, lh = lw * logo.height / logo.width; pg.drawImage(logo, { x: (PW - lw) / 2, y: (PH - lh) / 2 - 40, width: lw, height: lh, opacity: .07 }); } t = pages.length === 1 ? 0 : 50; };
+    const need = (h) => { if (t + h > 770) newPage(); };
+    newPage();
+    if (logo) pg.drawImage(logo, { x: M, y: PH - 116, width: 86, height: 86 });
+    txt('AS ClimVentil', 134, 52, 13, B, blue);
+    ['3 Rue du Mont Cassin', '94480 Ablon-sur-Seine', 'asclimventil@yahoo.com', '06 99 09 58 97'].forEach((l, k) => txt(l, 134, 70 + k * 12, 9.5));
+    txt('Devis N° ' + d.num, PW - M, 40, 13, B, blue, 'r'); txt('Date : ' + fmtD(d.date), PW - M, 60, 9, F, grey, 'r'); txt('Validité : 30 jours', PW - M, 72, 9, F, grey, 'r');
+    const cl = wrap(d.adresse || '', F, 9.5, 212).slice(0, 3), bx = PW - M - 236, bh = 30 + cl.length * 12;
+    pg.drawRectangle({ x: bx, y: PH - 136 - bh, width: 236, height: bh, borderColor: blue, borderWidth: .9, color: L.rgb(1, 1, 1), opacity: .85, borderOpacity: 1 });
+    txt(d.client, bx + 12, 148, 10, B); cl.forEach((l, k) => txt(l, bx + 12, 164 + k * 12, 9.5));
+    t = 136 + bh + 22; txt(d.objet || 'Devis', M, t, 12, B, blue); t += 16;
+    if (d.chantier) { txt('Adresse des travaux : ' + d.chantier, M, t, 9.5); t += 14; }
+    t += 6;
+    const head = () => { pg.drawRectangle({ x: M, y: PH - t - 20, width: W, height: 20, color: blue }); txt('Désignation', M + 8, t + 6, 9.5, B, L.rgb(1, 1, 1)); txt('Qté', M + W - 170, t + 6, 9.5, B, L.rgb(1, 1, 1), 'r'); txt('PU HT', M + W - 95, t + 6, 9.5, B, L.rgb(1, 1, 1), 'r'); txt('Total HT', M + W - 8, t + 6, 9.5, B, L.rgb(1, 1, 1), 'r'); t += 26; };
+    head();
+    (d.lignes || []).filter((l) => l.d || num(l.pu)).forEach((l) => { const ls = wrap(l.d, F, 9.5, W - 210); need(ls.length * 12 + 8); if (t < 60) head(); ls.forEach((s, k) => txt(s, M + 8, t + k * 12, 9.5)); txt(String(l.q || ''), M + W - 170, t, 9.5, F, ink, 'r'); txt(eur(num(l.pu)), M + W - 95, t, 9.5, F, ink, 'r'); txt(eur(num(l.q) * num(l.pu)), M + W - 8, t, 9.5, F, ink, 'r'); t += ls.length * 12 + 4; pg.drawLine({ start: { x: M, y: PH - t }, end: { x: M + W, y: PH - t }, thickness: .5, color: line }); t += 6; });
+    const T = dvTot(d); need(110); t += 6;
+    const tr = (a, b, bold) => { txt(a, M + W - 120, t, 10, bold ? B : F, ink, 'r'); txt(b, M + W - 8, t, 10, bold ? B : F, ink, 'r'); t += 15; };
+    tr('Total HT', eur(T.ht), true);
+    if (d.tva === 'autoliq') { tr('TVA', 'Autoliquidation'); txt('Autoliquidation de la TVA – article 283-2 nonies du CGI : TVA due par le preneur.', M, t, 8.5, F, grey); t += 14; }
+    else { tr('TVA ' + String(T.r).replace('.', ',') + ' %', eur(T.tva)); tr('Total TTC', eur(T.ttc), true); }
+    tr('Acompte 40 % à la commande', eur((d.tva === 'autoliq' ? T.ht : T.ttc) * .4));
+    t += 8; need(120);
+    wrap(cfg.cond || 'Acompte de 40 % à la commande, solde à la fin des travaux. Devis valable 30 jours.', F, 9, W).forEach((s) => { txt(s, M, t, 9, F, grey); t += 11; });
+    if (cfg.iban) { t += 4; txt('Règlement par virement : IBAN ' + cfg.iban + (cfg.bic ? ' — BIC ' + cfg.bic : ''), M, t, 9, B); t += 14; }
+    t += 10; const sw = (W - 14) / 2;
+    [['AS ClimVentil', 'Le ' + fmtD(d.date)], ['Bon pour accord du client', 'Date, signature, « bon pour accord »']].forEach(([a, b], k) => { const x = M + k * (sw + 14); pg.drawRectangle({ x, y: PH - t - 20, width: sw, height: 20, color: blue }); txt(a, x + 10, t + 6, 10, B, L.rgb(1, 1, 1)); pg.drawRectangle({ x, y: PH - t - 90, width: sw, height: 70, borderColor: line, borderWidth: .8 }); txt(b, x + 10, t + 28, 8.5, F, grey); });
+    pages.forEach((p, k) => { pg = p; p.drawLine({ start: { x: M, y: PH - 796 }, end: { x: PW - M, y: PH - 796 }, thickness: .8, color: blue }); txt('AS ClimVentil SASU au capital de 30 000€ - SIRET 89511600200018 - N° de TVA : FR18895116002', M, 802, 7); txt('3 Rue du Mont Cassin 94480 Ablon-sur-Seine - asclimventil@yahoo.com - 06 99 09 58 97', M, 811, 7); txt((k + 1) + ' / ' + pages.length, PW - M, 806, 7.5, F, grey, 'r'); });
+    const out = await doc.save();
+    await dl.save({ filename: safeName('Devis ' + d.num + ' ' + d.client) + '.pdf', data: new Blob([out], { type: 'application/pdf' }) });
+  }
+
+  /* ---------- accueil : messages et alertes ---------- */
+  const homeBox = document.createElement('div'); homeBox.id = 'px-home';
+  const acc = $('#v-accueil'); if (acc) acc.insertBefore(homeBox, acc.querySelector('.hero'));
+  function renderHome() {
+    const now = today();
+    const msgs = list('messages').filter((m) => !m.jusqua || m.jusqua >= now).sort((a, b) => (b.cree || 0) - (a.cree || 0)).slice(0, 3);
+    const ch = list('chantiers').filter((c) => (c.statut || 'En cours') === 'En cours');
+    let chH = ch.length ? `<div class="px-msg" style="background:var(--card);border-color:var(--line)"><b>🏗️ Chantiers en cours</b>${ch.slice(0, 5).map((c) => `<a class="lk" style="display:block;margin-top:6px" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.adresse || '')}">${esc(c.nom)} — ${esc(c.adresse || '')}</a>`).join('')}${ch.length > 5 ? `<button class="lk" type="button" data-pxgo="chantiers" style="display:block;margin-top:6px">Voir les ${ch.length} chantiers</button>` : ''}</div>` : '';
+    let h = msgs.map((m) => `<div class="px-msg">📣 ${esc(m.texte)}<small>Message du gérant</small></div>`).join('');
+    if (owner) {
+      const al = ['vehicules', 'contrats', 'documents', 'conges'].flatMap((k) => P[k].alerts(list(P[k].coll)));
+      const low = list('stock').filter((s) => num(s.qte) <= num(s.mini));
+      if (low.length) al.push({ d: now, t: low.length + ' article' + (low.length > 1 ? 's' : '') + ' à racheter pour les camions', p: 'stock' });
+      if (al.length) h += `<div class="px-msg" style="background:var(--soft);border-color:var(--line)"><b>À surveiller</b>${al.sort((a, b) => String(a.d).localeCompare(String(b.d))).slice(0, 6).map((a) => `<button class="lk" type="button" data-pxgo="${a.p}" style="display:block;margin-top:4px">${esc(a.t)}${a.d && a.d !== now ? ' — ' + esc(fmtD(a.d)) : ''}</button>`).join('')}</div>`;
+    }
+    homeBox.innerHTML = h + chH;
+  }
+
+  /* ---------- fiche : envoyer le compte rendu au client ---------- */
+  function addSendButton() {
+    const ed = $('#ed .wrap:not(.edh .wrap)') || $('#ed > .wrap');
+    const del = $('#ed-del'); if (!del || $('#px-send')) return;
+    const b = document.createElement('button'); b.id = 'px-send'; b.type = 'button'; b.className = 'btn w own'; b.style.marginBottom = '10px';
+    b.textContent = 'Envoyer le compte rendu au client (WhatsApp)';
+    del.parentNode.insertBefore(b, del);
+    b.addEventListener('click', () => {
+      const v = (id) => ($('#' + id) || {}).value || '';
+      const tel = (v('f-contact').match(/(\+?\d[\d .-]{8,})/) || [])[1] || '';
+      const txt = `Bonjour,\n\nVoici le compte rendu de notre intervention du ${fmtD(v('f-date'))}${v('f-adr') ? ' au ' + v('f-adr') : ''} (${v('f-type')}).\n${v('f-trav') ? '\nTravaux réalisés :\n' + v('f-trav') + '\n' : ''}${v('f-obs') ? '\nObservations :\n' + v('f-obs') + '\n' : ''}\nLa fiche d'intervention en PDF suit ce message.\n${cfg.avis ? '\nVotre avis compte beaucoup pour nous : ' + cfg.avis + '\n' : ''}\nMerci de votre confiance,\nAS CLIMVENTIL — 06 99 09 58 97`;
+      const n = waNum(tel);
+      location.href = 'https://wa.me/' + (n || '') + '?text=' + encodeURIComponent(txt);
+    });
+  }
+
+  /* ---------- navigation ---------- */
+  function show() {
+    const on = location.hash.startsWith('#plus');
+    if (on) {
+      $$('main section').forEach((s) => (s.hidden = s !== sec));
+      $$('nav.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.t === 'plus'));
+      editId = null; dvLines = null; dvEdit = null;
+      const k = location.hash.split('/')[1] || '';
+      if (k && P[k] && P[k].link) { location.hash = P[k].link; return; }
+      if (k) renderPage(k); else renderMenu();
+      window.scrollTo(0, 0);
+    } else sec.hidden = true;
+    if (location.hash === '#heures') $$('nav.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.t === 'plus'));
+  }
+  addEventListener('hashchange', () => setTimeout(show, 0));
+
+  /* ---------- clics ---------- */
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-pxgo],[data-pxnew],[data-pxedit],[data-pxcancel],[data-pxdelform],[data-pxfile],[data-pxqty],[data-pxm],[data-pxcg],[data-pxdel],[data-pxplan],[data-pxvisite],[data-pximport],[data-pxcopylow],[data-pxcopyfrais],[data-dvnew],[data-dvedit],[data-dvpdf],[data-dvst],[data-dvadd],[data-dvmo],[data-dvrm],[data-dvcancel],[data-dvdel]');
+    if (!t) return;
+    const k = location.hash.split('/')[1] || '', p = P[k];
+    try {
+      if (t.dataset.pxgo !== undefined) { location.hash = t.dataset.pxgo ? 'plus/' + t.dataset.pxgo : 'plus'; return; }
+      if (t.dataset.pxnew !== undefined) { editId = ''; renderPage(k); $('#px-f').scrollIntoView({ block: 'start' }); return; }
+      if (t.dataset.pxedit) { editId = t.dataset.pxedit; renderPage(k); $('#px-f').scrollIntoView({ block: 'start' }); return; }
+      if (t.dataset.pxcancel !== undefined) { editId = null; renderPage(k); return; }
+      if (t.dataset.pxdelform !== undefined) { if (!t.dataset.arm) { t.dataset.arm = 1; t.textContent = 'Appuie encore'; return; } await del(p.coll, editId); editId = null; renderPage(k); toast('Supprimé'); return; }
+      if (t.dataset.pxdel) { await del(p.coll, t.dataset.pxdel); toast('Supprimé'); return; }
+      if (t.dataset.pxfile) { const x = list(p.coll).find((z) => z.id === t.dataset.pxfile); if (x) openFile(x[t.dataset.f], (x.titre || x.nom || x.type || 'document')); return; }
+      if (t.dataset.pxqty) { const s = list('stock').find((z) => z.id === t.dataset.pxqty); if (s) await db.doc('stock/' + s.id).update({ qte: String(Math.max(0, num(s.qte) + (+t.dataset.d))), maj: Date.now() }); return; }
+      if (t.dataset.pxm) { const d = new Date(month + '-15'); d.setMonth(d.getMonth() + (+t.dataset.pxm)); month = d.toISOString().slice(0, 7); renderPage(k); return; }
+      if (t.dataset.pxcg) { await db.doc('conges/' + t.dataset.pxcg).update({ statut: t.dataset.s, maj: Date.now() }); toast('Demande ' + t.dataset.s.toLowerCase()); return; }
+      if (t.dataset.pxvisite) { await db.doc('contrats/' + t.dataset.pxvisite).update({ derniere: today(), maj: Date.now() }); toast('Visite notée : prochaine date recalculée'); return; }
+      if (t.dataset.pxplan) {
+        const c = list('contrats').find((z) => z.id === t.dataset.pxplan); if (!c) return;
+        const n = P.contrats.next(c); const d = n && n > today() ? n : today();
+        await db.collection('rdv').add({ date: d, heure: '08:30', duree: 120, client: c.client, adresse: c.adresse || '', tel: c.tel || '', objet: 'Entretien', tech: uid, techNom: 'Gérant', note: 'Contrat d\'entretien' + (c.equip ? ' — ' + c.equip : ''), statut: 'prevu', cree: Date.now(), maj: Date.now() });
+        toast('Visite ajoutée au Planning le ' + fmtD(d) + ' à 8 h 30 : modifie-la dans Planning si besoin'); return;
+      }
+      if (t.dataset.pximport !== undefined) {
+        const have = new Set(list('clients').map((c) => String(c.nom).toLowerCase())); const seen = {};
+        (cache.interventions || []).forEach((i) => { const n = (i.client || '').trim(); if (n && !have.has(n.toLowerCase()) && !seen[n.toLowerCase()]) seen[n.toLowerCase()] = { nom: n, adresse: i.adresse || '', tel: ((i.contact || '').match(/(\+?\d[\d .-]{8,})/) || [])[1] || '', note: i.contact || '' }; });
+        const L = Object.values(seen); for (const c of L) await save('clients', null, c); toast(L.length ? L.length + ' client(s) importé(s)' : 'Tous les clients des fiches sont déjà là'); return;
+      }
+      if (t.dataset.pxcopylow !== undefined) { const low = list('stock').filter((s) => num(s.qte) <= num(s.mini)); await navigator.clipboard.writeText('À racheter :\n' + low.map((s) => '- ' + s.article + ' (' + (s.camion || '') + ', reste ' + (s.qte || 0) + ' ' + (s.unite || '') + ')').join('\n')); toast('Liste copiée'); return; }
+      if (t.dataset.pxcopyfrais !== undefined) { const L = list('frais').filter((f) => String(f.date || '').startsWith(month)).sort((a, b) => String(a.date).localeCompare(String(b.date))); const tot = L.reduce((s, f) => s + num(f.montant), 0); await navigator.clipboard.writeText('AS CLIMVENTIL — notes de frais ' + month + '\n\n' + L.map((f) => fmtD(f.date) + ' · ' + f.type + ' · ' + eur(num(f.montant)) + ' · ' + (f.chantier || '') + (f.qui ? ' · ' + f.qui : '')).join('\n') + '\n\nTotal : ' + eur(tot)); toast('Récap copié'); return; }
+      // devis
+      if (t.dataset.dvnew !== undefined) { dvEdit = null; dvLines = [{ d: '', q: '1', pu: '' }]; devisForm(); return; }
+      if (t.dataset.dvedit) { const d = list('devis').find((z) => z.id === t.dataset.dvedit); dvEdit = d.id; dvLines = JSON.parse(JSON.stringify(d.lignes || [])); devisForm(); return; }
+      if (t.dataset.dvpdf) { const d = list('devis').find((z) => z.id === t.dataset.dvpdf); if (d) await devisPdf(d); return; }
+      if (t.dataset.dvst) { await db.doc('devis/' + t.dataset.dvst).update({ statut: t.dataset.s, maj: Date.now() }); toast('Devis ' + t.dataset.s.toLowerCase()); return; }
+      if (t.dataset.dvadd !== undefined) { dvRead(); dvLines.push({ d: '', q: '1', pu: '' }); devisForm(); return; }
+      if (t.dataset.dvmo !== undefined) { dvRead(); dvLines.push({ d: 'Main-d\'œuvre (heure)', q: '8', pu: String(num(cfg.taux || 50)).replace('.', ',') }); devisForm(); return; }
+      if (t.dataset.dvrm) { dvRead(); dvLines.splice(+t.dataset.dvrm, 1); if (!dvLines.length) dvLines.push({ d: '', q: '1', pu: '' }); devisForm(); return; }
+      if (t.dataset.dvcancel !== undefined) { dvLines = null; dvEdit = null; CUSTOM.devis(); return; }
+      if (t.dataset.dvdel !== undefined) { if (!t.dataset.arm) { t.dataset.arm = 1; t.textContent = 'Appuie encore'; return; } await del('devis', dvEdit); dvLines = null; dvEdit = null; CUSTOM.devis(); toast('Devis supprimé'); return; }
+    } catch (er) { toast(er && er.message && er.message.length < 90 ? er.message : 'Action impossible, réessaie'); }
+  });
+  document.addEventListener('change', async (e) => {
+    const c = e.target.closest('[data-pxck]');
+    if (c) { const m = list('materiel').find((z) => z.id === c.dataset.pxck); if (!m) return; const it = (m.items || []).map((x) => ({ ...x })); it[+c.dataset.i].ok = c.checked; try { await db.doc('materiel/' + m.id).update({ items: it, maj: Date.now() }); } catch (er) { toast('Impossible pour l\'instant'); } }
+    if (e.target.closest('#dv-f')) dvSum();
+  });
+  document.addEventListener('input', (e) => { if (e.target.closest('#dv-l')) dvSum(); });
+  document.addEventListener('submit', async (e) => {
+    const f = e.target;
+    if (f.id === 'px-f') {
+      e.preventDefault(); const k = location.hash.split('/')[1], p = P[k];
+      const old = editId ? list(p.coll).find((x) => x.id === editId) : null;
+      try { let d = await readForm(f, p.fields, old); if (p.prep) d = p.prep(d, old); if (!old) d.auteur = uid; await save(p.coll, editId || null, d); editId = null; renderPage(k); toast('Enregistré'); }
+      catch (er) { toast(er && er.message && er.message.length < 90 ? er.message : 'Enregistrement impossible, réessaie'); }
+    }
+    if (f.id === 'rg-f') {
+      e.preventDefault(); const v = (id) => $('#' + id).value.trim();
+      cfg = { avis: v('rg-avis'), taux: v('rg-taux'), coef: v('rg-coef'), iban: v('rg-iban'), bic: v('rg-bic'), cond: v('rg-cond') };
+      try { await db.doc('config/app').set(cfg, { merge: true }); toast('Réglages enregistrés'); } catch (er) { toast('Enregistrement impossible'); }
+    }
+    if (f.id === 'dv-f') {
+      e.preventDefault(); dvRead();
+      const old = dvEdit ? list('devis').find((x) => x.id === dvEdit) : null;
+      const d = { client: $('#dv-c').value.trim(), adresse: $('#dv-a').value.trim(), chantier: $('#dv-ch').value.trim(), objet: $('#dv-o').value.trim(), tva: $('#dv-t').value, lignes: dvLines.filter((l) => l.d || num(l.pu)), num: old ? old.num : nextNum(), date: old ? old.date : today(), statut: old ? old.statut || 'Envoyé' : 'Envoyé' };
+      try { const id = await save('devis', dvEdit, d); dvLines = null; dvEdit = null; CUSTOM.devis(); await devisPdf({ ...d, id }); } catch (er) { toast(er && er.message && er.message.length < 90 ? er.message : 'Devis non enregistré'); }
+    }
+  });
+
+  /* ---------- démarrage ---------- */
+  (async () => {
+    try {
+      db = await window.claude.use('db'); dl = await window.claude.use('downloads');
+      const u = await window.claude.use('user'); owner = await u.isOwner(); uid = await u.id(); email = (u.email && await u.email()) || '';
+    } catch (e) { return; }
+    if (!db) return;
+    watch('messages'); watch('chantiers');
+    if (owner) {
+      ['vehicules', 'contrats', 'documents', 'stock', 'clients'].forEach((c) => watch(c));
+      watch('conges', 1);
+      db.doc('config/app').onSnapshot((d) => { cfg = d.exists ? d.data() : {}; }, () => {});
+      db.collection('interventions').orderBy('date', 'desc').limit(1000).onSnapshot((s) => { cache.interventions = s.docs.map((d) => ({ id: d.id, ...d.data() })); refresh(); }, () => {});
+      db.collection('heures').orderBy('date', 'desc').limit(2000).onSnapshot((s) => { cache.heures = s.docs.map((d) => ({ id: d.id, ...d.data() })); }, () => {});
+    }
+    const mo = new MutationObserver(() => { if (!$('#ed').hidden && owner) addSendButton(); });
+    const ed = $('#ed'); if (ed) mo.observe(ed, { attributes: true, attributeFilter: ['hidden'] });
+    refresh(); show();
+  })();
+  show();
+})();

@@ -1,0 +1,16 @@
+{
+ "name": "Terrain AS CLIMVENTIL",
+ "short_name": "AS CLIMVENTIL",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#ffffff",
+ "theme_color": "#ffffff",
+ "icons": [
+  {
+   "src": "logo.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  }
+ ]
+}
