@@ -31,7 +31,7 @@
   #ot-view video{display:block;max-width:100%;max-height:85vh;margin:auto}
   #ot-view .bar{display:flex;gap:8px;padding:10px;background:#111;justify-content:center}
   .ot-res{background:var(--soft,#eef3f7);border-radius:12px;padding:14px;margin:10px 0;font-size:16px}.ot-res b{font-size:30px;display:block}
-  .ot-ln{display:grid;grid-template-columns:1fr 1fr 40px;gap:6px;margin-bottom:6px}
+  .ot-ln{display:grid;grid-template-columns:1fr 1fr 1fr 40px;gap:6px;margin-bottom:6px;align-items:center}.ot-ln output{font-weight:700;text-align:right;white-space:nowrap}.ot-lh{display:grid;grid-template-columns:1fr 1fr 1fr 40px;gap:6px;font-size:12px;color:var(--mute,#667);margin-bottom:4px}.ot-tt{width:100%;border-collapse:collapse;font-size:15px;margin-top:8px}.ot-tt td{padding:3px 0}.ot-tt td:last-child{text-align:right;font-weight:700}.ot-tt tr.t td{border-top:2px solid currentColor;padding-top:6px;font-size:17px}
   .ot-tbl{width:100%;border-collapse:collapse;font-size:14px}.ot-tbl td,.ot-tbl th{border-bottom:1px solid var(--line,#dde3e8);padding:5px 4px;text-align:left}.ot-tbl input{min-height:36px;padding:4px 6px;width:100%}
   #ot-qr,#ot-qr2{position:fixed;inset:0;z-index:75;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:18px}#ot-qr[hidden]{display:none}
   #ot-qr .card,#ot-qr2 .card{max-width:360px;text-align:center}#ot-qr svg,#ot-qr2 svg{width:100%;height:auto;background:#fff;border-radius:10px}
@@ -77,7 +77,7 @@
   };
   const DIAM = ['1/4', '3/8', '1/2', '5/8', '3/4', '7/8'];
   const tab = () => CH || DEF;
-  let cMode = 'split', cLines = [{ d: '3/8', l: '' }], cEdit = false;
+  let cMode = 'split', cLines = [{ d: '3/8', l: '' }], cEdit = false, cBrand = { split: 0, vrv: 0 };
 
   function calcHtml() {
     const T = tab();
@@ -85,12 +85,12 @@
     const brands = T[cMode];
     return `<div class="row" style="margin-bottom:10px"><button class="btn ${cMode === 'split' ? 'p' : ''}" type="button" data-cmode="split" style="flex:1">Split / multi-split</button><button class="btn ${cMode === 'vrv' ? 'p' : ''}" type="button" data-cmode="vrv" style="flex:1">VRV / DRV</button></div>
     <form class="card" id="ot-cf" onsubmit="return false">
-      <div class="f"><label for="ot-m">Marque</label><select id="ot-m">${brands.map((b, i) => `<option value="${i}">${esc(b.m)}</option>`).join('')}</select></div>
+      <div class="f"><label for="ot-m">Marque</label><select id="ot-m">${brands.map((b, i) => `<option value="${i}"${i === cBrand[cMode] ? ' selected' : ''}>${esc(b.m)}</option>`).join('')}</select></div>
       ${cMode === 'split' ? `
       <div class="f"><label for="ot-l">Longueur de la ligne liquide (m)</label><input id="ot-l" inputmode="decimal" placeholder="Ex. 18"></div>
       <div class="g2"><div class="f"><label for="ot-g">g par mètre</label><input id="ot-g" inputmode="decimal"></div><div class="f"><label for="ot-p">Déjà préchargé (m)</label><input id="ot-p" inputmode="decimal"></div></div>`
-      : `<p class="mute" style="margin:0 0 6px">Une ligne par diamètre de ligne liquide :</p><div id="ot-lines">${cLines.map((x, i) => `<div class="ot-ln"><select data-cd="${i}">${DIAM.map((d) => `<option${d === x.d ? ' selected' : ''}>${d}"</option>`).join('')}</select><input data-cl="${i}" inputmode="decimal" placeholder="mètres" value="${esc(x.l)}"><button class="btn" type="button" data-crm="${i}" aria-label="Retirer">✕</button></div>`).join('')}</div>
-      <button class="btn w" type="button" data-cadd>+ Ajouter un diamètre</button>`}
+      : `<p class="mute" style="margin:0 0 6px">Une ligne par diamètre de ligne liquide (ajoute autant de diamètres que nécessaire) :</p><div class="ot-lh"><span>Diamètre</span><span>Mètres</span><span style="text-align:right">Gaz</span><span></span></div><div id="ot-lines">${cLines.map((x, i) => `<div class="ot-ln"><select data-cd="${i}">${DIAM.map((d) => `<option value="${d}"${d === x.d ? ' selected' : ''}>${d}"</option>`).join('')}</select><input data-cl="${i}" inputmode="decimal" placeholder="mètres" value="${esc(x.l)}"><output data-co="${i}">–</output><button class="btn" type="button" data-crm="${i}" aria-label="Retirer">✕</button></div>`).join('')}</div>
+      <button class="btn w p" type="button" data-cadd>+ Ajouter un diamètre</button>`}
       <div class="ot-res" id="ot-r">Choisis la marque et indique la longueur.</div>
       <p class="mute" style="font-size:13px">Valeurs indicatives : vérifie toujours la notice ou l'étiquette du groupe extérieur avant de charger.${cMode === 'vrv' ? ' Pour un VRV, ajoute aussi la charge propre aux unités si la notice le demande.' : ''}</p>
     </form>
@@ -113,9 +113,9 @@
       const add = Math.max(0, L - p) * g;
       r.innerHTML = add > 0 ? `<b>${fr(add, 0)} g</b>soit ${fr(add / 1000, 3)} kg à ajouter<br><small>(${fr(L, 1)} m − ${fr(p, 1)} m préchargés) × ${fr(g, 1)} g/m</small>` : `<b>0 g</b>Rien à ajouter : la longueur est couverte par la précharge (${fr(p, 1)} m).`;
     } else {
-      let tot = 0; const det = [];
-      cLines.forEach((x) => { const L = num(x.l), g = num(b.d[x.d]); if (L) { tot += L * g; det.push(`${fr(L, 1)} m × ${fr(g, 0)} g (${x.d}")`); } });
-      r.innerHTML = tot ? `<b>${fr(tot / 1000, 2)} kg</b>de charge additionnelle pour les liaisons<br><small>${det.join(' + ')}</small>` : 'Indique les longueurs par diamètre.';
+      let tot = 0; const rows = [];
+      cLines.forEach((x, i) => { const L = num(x.l), g = num(b.d[x.d]), kg = L * g / 1000, o = $(`[data-co="${i}"]`); if (o) o.textContent = L ? `${fr(kg, 2)} kg` : '–'; if (L) { tot += kg; rows.push(`<tr><td>${x.d}" : ${fr(L, 1)} m × ${fr(g, 0)} g/m</td><td>${fr(kg, 2)} kg</td></tr>`); } });
+      r.innerHTML = tot ? `<b>${fr(tot, 2)} kg</b>charge additionnelle totale pour les liaisons<table class="ot-tt">${rows.join('')}<tr class="t"><td>TOTAL (${rows.length} diamètre${rows.length > 1 ? 's' : ''})</td><td>${fr(tot, 2)} kg</td></tr></table>` : 'Indique les longueurs par diamètre.';
     }
   }
   function calcFill() {
@@ -304,6 +304,7 @@
     const b = document.createElement('button'); b.id = 'ot-bsff'; b.type = 'button'; b.className = 'btn w'; b.style.marginBottom = '10px'; b.textContent = '♻️ Créer le BSFF sur Trackdéchets';
     del.parentNode.insertBefore(b, del);
   }
+  let bsD = null;
   function openBsff() {
     const C = (typeof cur !== 'undefined') ? cur : null;
     if (!C || C.isNew) return toast('Enregistre d\'abord la fiche');
@@ -311,31 +312,79 @@
     if (!rec.length) return toast('Aucun fluide récupéré sur cette fiche');
     if (C.bsff && C.bsff.id && !confirm('Un BSFF existe déjà pour cette fiche (' + C.bsff.id + '). En créer un autre ?')) return;
     const B = (typeof bout !== 'undefined' ? bout : []), bt = rec.map((x) => (B.find((y) => y.id === x.bout_rec) || {}).numero).filter(Boolean)[0] || '';
-    const kg = rec.reduce((a, x) => a + num(x.recup), 0);
+    const ad = String(C.adresse || ''), m = ad.match(/^(.*?)[,\s]*(\d{5})\s*(.*)$/);
+    bsD = {
+      kg: rec.reduce((a, x) => a + num(x.recup), 0), fl: [...new Set(rec.map((x) => x.fluide).filter(Boolean))].join(', '),
+      det: { type: 'societe', nom: C.client || '', prenom: '', siret: '', adresse: m ? m[1].trim() : ad, cp: m ? m[2] : '', ville: m ? m[3].trim() : '', tel: C.tel || '', mail: C.mail || '', contact: C.contact || '' },
+      bt: { numero: bt, volume: '', fabricant: '' },
+      dest: { siret: (tdCfg && tdCfg.destSiret) || '', nom: (tdCfg && tdCfg.destNom) || 'ROLESCO', adresse: (tdCfg && tdCfg.destAdresse) || 'Fresnes (94)' },
+    };
+    bsForm(C);
+  }
+  function bsForm(C) {
+    const D = bsD, d = D.det, so = d.type === 'societe', I = (id, lab, val, x = '') => `<div class="f"><label for="${id}">${lab}</label><input id="${id}" value="${esc(val)}" ${x}></div>`;
     ov.innerHTML = `<div class="ot-hd"><button class="btn" type="button" data-otclose>‹ Retour</button><h2>BSFF Trackdéchets</h2></div>
       <form class="card" id="ot-bf" onsubmit="return false">
-      <p>Fiche <b>${esc(C.client || '')}</b> — ${esc(rec.map((x) => (x.fluide || '?') + ' ' + String(x.recup).replace('.', ',') + ' kg').join(', '))} récupéré(s), total <b>${fr(kg, 3)} kg</b>.</p>
-      <div class="f"><label for="ot-bd">SIRET du client détenteur (laisser vide si particulier)</label><input id="ot-bd" inputmode="numeric" placeholder="14 chiffres"></div>
-      <div class="f"><label for="ot-bb">N° de la bouteille de récupération</label><input id="ot-bb" value="${esc(bt)}"></div>
-      <h3>Installation de destination</h3>
-      <div class="f"><label for="ot-ds">SIRET</label><input id="ot-ds" inputmode="numeric" value="${esc((tdCfg && tdCfg.destSiret) || '')}"></div>
-      <div class="f"><label for="ot-dn">Nom</label><input id="ot-dn" value="${esc((tdCfg && tdCfg.destNom) || 'ROLESCO')}"></div>
-      <div class="f"><label for="ot-da">Adresse</label><input id="ot-da" value="${esc((tdCfg && tdCfg.destAdresse) || 'Fresnes (94)')}"></div>
-      <button class="btn p w" type="button" data-bsffgo>Créer le bordereau en brouillon</button>
-      <p class="mute" id="ot-bst" style="margin-top:8px">Le BSFF est créé en <b>brouillon</b> dans ton compte Trackdéchets : tu le vérifies et tu le signes là-bas.</p></form>`;
+      <p>Fiche <b>${esc(C.client || '')}</b> — ${esc(D.fl || '?')} récupéré, total <b>${fr(D.kg, 3)} kg</b>.</p>
+      <h3 style="margin-top:4px">1. Bouteille de récupération</h3>
+      <label class="btn p w file" style="margin-bottom:8px">📷 Photographier la plaque de la bouteille<input type="file" accept="image/*" capture="environment" data-bsph></label>
+      <p class="mute" id="ot-bph" style="margin:0 0 8px;font-size:13px">Le n° et le volume se remplissent seuls. Vérifie-les.</p>
+      <div class="g2">${I('ot-bb', 'N° de la bouteille', D.bt.numero)}${I('ot-bv', 'Volume (litres)', D.bt.volume, 'inputmode="decimal"')}</div>
+      <h3>2. Client détenteur</h3>
+      <div class="row" style="margin-bottom:8px"><button class="btn ${so ? 'p' : ''}" type="button" data-bstype="societe" style="flex:1">Société</button><button class="btn ${so ? '' : 'p'}" type="button" data-bstype="particulier" style="flex:1">Particulier</button></div>
+      ${so ? I('ot-dn2', 'Raison sociale', d.nom) + I('ot-dsi', 'SIRET (14 chiffres)', d.siret, 'inputmode="numeric"') + I('ot-dct', 'Nom du contact', d.contact)
+        : `<div class="g2">${I('ot-dn2', 'Nom', d.nom)}${I('ot-dpr', 'Prénom', d.prenom)}</div>`}
+      ${I('ot-dad', 'Adresse (n° et rue)', d.adresse)}
+      <div class="g2">${I('ot-dcp', 'Code postal', d.cp, 'inputmode="numeric"')}${I('ot-dvi', 'Ville', d.ville)}</div>
+      <div class="g2">${I('ot-dte', 'Téléphone', d.tel, 'inputmode="tel"')}${I('ot-dml', 'E-mail', d.mail, 'inputmode="email"')}</div>
+      <details><summary class="mute">3. Installation de destination (${esc(D.dest.nom)})</summary>
+      ${I('ot-ds', 'SIRET', D.dest.siret, 'inputmode="numeric"')}${I('ot-dn', 'Nom', D.dest.nom)}${I('ot-da', 'Adresse', D.dest.adresse)}</details>
+      <button class="btn p w" type="button" data-bscheck style="margin-top:10px">Vérifier avant l'envoi</button></form>`;
     ov.hidden = false;
   }
-  async function goBsff(btn) {
-    const C = cur, v = (id) => $('#' + id).value.trim(), st = $('#ot-bst');
-    const ds = v('ot-ds').replace(/\s/g, ''); if (!/^\d{14}$/.test(ds)) return toast('SIRET de destination : 14 chiffres');
-    const det = v('ot-bd').replace(/\s/g, ''); if (det && !/^\d{14}$/.test(det)) return toast('SIRET du détenteur : 14 chiffres, ou vide');
-    btn.disabled = true; st.textContent = 'Création du bordereau…';
+  function bsRead() {
+    const v = (id) => { const e = $('#' + id); return e ? e.value.trim() : ''; }, d = bsD.det;
+    bsD.bt.numero = v('ot-bb'); bsD.bt.volume = v('ot-bv');
+    d.nom = v('ot-dn2'); d.adresse = v('ot-dad'); d.cp = v('ot-dcp'); d.ville = v('ot-dvi'); d.tel = v('ot-dte'); d.mail = v('ot-dml');
+    if (d.type === 'societe') { d.siret = v('ot-dsi').replace(/\s/g, ''); d.contact = v('ot-dct'); } else d.prenom = v('ot-dpr');
+    if ($('#ot-ds')) bsD.dest = { siret: v('ot-ds').replace(/\s/g, ''), nom: v('ot-dn'), adresse: v('ot-da') };
+  }
+  function bsCheck() {
+    bsRead(); const D = bsD, d = D.det, so = d.type === 'societe';
+    const err = !D.bt.numero ? 'Indique le n° de la bouteille' : !d.nom ? 'Indique le nom du client' : (so && !/^\d{14}$/.test(d.siret)) ? 'SIRET du client : 14 chiffres' : !/^\d{5}$/.test(d.cp) ? 'Code postal du client : 5 chiffres' : !/^\d{14}$/.test(D.dest.siret) ? 'SIRET de destination : ouvre la partie 3 et mets 14 chiffres' : '';
+    if (err) return toast(err);
+    const L = (k, v) => v ? `<tr><td class="mute">${k}</td><td><b>${esc(v)}</b></td></tr>` : '';
+    ov.innerHTML = `<div class="ot-hd"><button class="btn" type="button" data-bsback>‹ Modifier</button><h2>Vérifie le BSFF</h2></div>
+      <div class="card"><table class="ot-tt">
+      ${L('Déchet', '14 06 01* — ' + (D.fl || 'fluide frigorigène'))}${L('Quantité', fr(D.kg, 3) + ' kg')}
+      ${L('Bouteille', D.bt.numero + (D.bt.volume ? ' (' + D.bt.volume + ' L)' : ''))}
+      ${L('Détenteur', so ? d.nom : (d.nom + ' ' + d.prenom).trim() + ' (particulier)')}${L('SIRET', so ? d.siret : '')}${L('Contact', d.contact)}
+      ${L('Adresse', d.adresse + ', ' + d.cp + ' ' + d.ville)}${L('Téléphone', d.tel)}${L('E-mail', d.mail)}
+      ${L('Opérateur', 'AS CLIMVENTIL')}${L('Destination', D.dest.nom + ' — ' + D.dest.siret)}${L('Opération prévue', 'R2')}</table>
+      <button class="btn p w" type="button" data-bsffgo style="margin-top:12px">✅ Confirmer et envoyer à Trackdéchets</button>
+      <p class="mute" id="ot-bst" style="margin-top:8px">Rien n'est envoyé tant que tu n'as pas confirmé. Le BSFF arrive en <b>brouillon</b> dans ton compte Trackdéchets, où tu le signes.</p></div>`;
+  }
+  async function bsPhoto(f) {
+    const st = $('#ot-bph'); if (!f) return; st.textContent = 'Lecture de la plaque de la bouteille…';
     try {
-      await fs.doc('config/trackdechets').set({ destSiret: ds, destNom: v('ot-dn'), destAdresse: v('ot-da') }, { merge: true });
-      const r = await firebase.app().functions('europe-west1').httpsCallable('bsff', { timeout: 60000 })({ ficheId: C.id, detSiret: det, bouteille: v('ot-bb') });
+      const smp = await window.claude.use('sample'); if (!smp) throw new Error('x');
+      const r = await smp.json('Voici la photo de la plaque ou de l\'étiquette d\'une bouteille de récupération de fluide frigorigène. Réponds uniquement avec un objet JSON : {"numero":"","volume_l":null,"fabricant":"","tare_kg":null,"lisible":true}. numero = le numéro d\'identification ou de série de la bouteille ; volume_l = la capacité en litres ; tare_kg = la tare en kg. Laisse "" ou null si illisible : n\'invente rien.', { images: [f] });
+      if (!r || r.lisible === false && !r.numero) throw new Error('x');
+      bsRead(); if (r.numero) bsD.bt.numero = String(r.numero); if (r.volume_l) bsD.bt.volume = String(r.volume_l).replace('.', ',');
+      bsForm(cur); $('#ot-bph').textContent = '✅ Plaque lue' + (r.tare_kg ? ' (tare ' + String(r.tare_kg).replace('.', ',') + ' kg)' : '') + ' : vérifie le n° et le volume.';
+    } catch (e) { st.textContent = 'Lecture impossible : reprends la photo de plus près, ou tape le n° à la main.'; }
+  }
+  async function goBsff(btn) {
+    const C = cur, D = bsD, st = $('#ot-bst');
+    btn.disabled = true; st.textContent = 'Envoi à Trackdéchets…';
+    try {
+      await fs.doc('config/trackdechets').set({ destSiret: D.dest.siret, destNom: D.dest.nom, destAdresse: D.dest.adresse }, { merge: true });
+      tdCfg = Object.assign(tdCfg || {}, { destSiret: D.dest.siret, destNom: D.dest.nom, destAdresse: D.dest.adresse });
+      const r = await firebase.app().functions('europe-west1').httpsCallable('bsff', { timeout: 60000 })({ ficheId: C.id, det: D.det, bouteille: D.bt.numero, volume: num(D.bt.volume) || null });
       C.bsff = { id: r.data.id, t: Date.now(), kg: r.data.kg };
-      st.innerHTML = `✅ BSFF <b>${esc(r.data.id)}</b> créé en brouillon (${fr(r.data.kg, 3)} kg). Ouvre Trackdéchets pour le vérifier et le signer.`;
-    } catch (er) { st.textContent = '❌ ' + ((er && er.message) || 'Création impossible'); btn.disabled = false; }
+      st.innerHTML = `✅ BSFF <b>${esc(r.data.id)}</b> envoyé en brouillon (${fr(r.data.kg, 3)} kg). Ouvre Trackdéchets pour le signer.`;
+      btn.hidden = true;
+    } catch (er) { st.textContent = '❌ ' + ((er && er.message) || 'Envoi impossible'); btn.disabled = false; }
   }
   setInterval(addBsffBtn, 2000);
 
@@ -555,6 +604,9 @@
     if (t.matches('[data-aiimx]')) { aiImgs.splice(+t.dataset.aiimx, 1); return aiRender(); }
     if (t.matches('#ot-bsff')) return openBsff();
     if (t.matches('[data-bsffgo]')) return goBsff(t);
+    if (t.matches('[data-bscheck]')) return bsCheck();
+    if (t.matches('[data-bsback]')) return bsForm(cur);
+    if (t.matches('[data-bstype]')) { bsRead(); bsD.det.type = t.dataset.bstype; return bsForm(cur); }
     if (t.matches('[data-otvx]')) { vw.hidden = true; vw.innerHTML = ''; return; }
     if (t.matches('[data-otz]')) { const im = $('img', vw); im.className = im.className === '' ? 'z2' : im.className === 'z2' ? 'z3' : ''; return; }
     if (t.matches('[data-qrx]')) { $('#ot-qr').hidden = true; return; }
@@ -565,7 +617,7 @@
     }
     if (t.matches('[data-otv]')) { const m = medias.find((x) => x.id === t.dataset.otv); if (m) view(m); return; }
     if (t.matches('[data-cmode]')) { cMode = t.dataset.cmode; return calcRedraw(); }
-    if (t.matches('[data-cadd]')) { cLines.push({ d: '1/2', l: '' }); return calcRedraw(); }
+    if (t.matches('[data-cadd]')) { const used = cLines.map((x) => x.d); cLines.push({ d: DIAM.find((d) => !used.includes(d)) || '1/2', l: '' }); return calcRedraw(); }
     if (t.matches('[data-crm]')) { cLines.splice(+t.dataset.crm, 1); if (!cLines.length) cLines.push({ d: '3/8', l: '' }); return calcRedraw(); }
     if (t.matches('[data-cedit]')) { cEdit = true; return calcRedraw(); }
     if (t.matches('[data-ccancel]')) { cEdit = false; return calcRedraw(); }
@@ -582,7 +634,8 @@
     if (t.matches('[data-aiph]')) { const f = t.files[0]; t.value = ''; if (!f) return; fileURL(f).then((u) => jpeg(u, 1400, 700000)).then((d) => { if (aiImgs.length < 3) aiImgs.push({ type: 'image/jpeg', data: d.split(',')[1] }); aiRender(); }).catch(() => toast('Photo illisible')); return; }
     if (t.matches('[data-scanin]')) { const f = t.files[0]; t.value = ''; if (!f) return; const m0 = $('#sc-m'); m0.textContent = 'Lecture du QR code…'; decodeQR(f).then((v) => { const m = String(v || '').match(/#eq\/([a-z0-9]+)/); if (m) showEq(m[1]); else m0.textContent = 'QR code non reconnu : reprends la photo de plus près, bien nette.'; }).catch(() => { m0.textContent = 'Lecture impossible : vérifie la connexion internet.'; }); return; }
     if (t.matches('[data-otin]')) { const fl = [...t.files]; t.value = ''; if (!fl.length) return; if (t.dataset.otin === 'galerie') { (async () => { const im = fl.filter((f) => !/^video\//.test(f.type)), vi = fl.filter((f) => /^video\//.test(f.type)); if (im.length) await addMedia('photo', im, $('#ot-st')); if (vi.length) await addMedia('video', vi, $('#ot-st')); })(); } else addMedia(t.dataset.otin, fl, $('#ot-st')); return; }
-    if (t.id === 'ot-m') return calcFill();
+    if (t.matches('[data-bsph]')) { const f = t.files[0]; t.value = ''; return bsPhoto(f); }
+    if (t.id === 'ot-m') { cBrand[cMode] = +t.value || 0; return calcFill(); }
     if (t.matches('[data-cd]')) { cLines[+t.dataset.cd].d = t.value.replace('"', ''); return calcRun(); }
   });
   document.addEventListener('input', (e) => {
