@@ -392,41 +392,48 @@
      8. Assistant Claude (dépannage, liaisons, réglementation…)
      ========================================================= */
   let aiMsgs = [], aiImgs = [], aiBusy = false;
-  const md = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^#{1,4}\s*(.+)$/gm, '<b>$1</b>').replace(/\n/g, '<br>');
+  const md = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^#{1,4}\s*(.+)$/gm, '<b>$1</b>').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/(^|[^\d\/=])((?:\+33\s?|0)\s?[1-9](?:[\s.-]?\d){8})(?!\d)/g, (x, p0, m) => `${p0}<a class="btn" style="display:inline-block;margin:2px 0;padding:2px 10px;min-height:0" href="tel:${m.replace(/[^\d+]/g, '')}">📞 ${m}</a>`).replace(/\n/g, '<br>');
+  const isBoss = () => { try { return ((firebase.auth().currentUser || {}).email || '').toLowerCase() === 'asclimventil@gmail.com'; } catch (e) { return false; } };
+  const AI_Q = {
+    mes: "Je dois faire une mise en service d'un système VRV/DRV/VRF. Guide-moi étape par étape, de la vérification avant mise sous tension jusqu'au test run et aux relevés pour le PV. Demande-moi d'abord ce qu'il te manque (marque, modèle du groupe, nombre et modèles des unités intérieures, longueurs et diamètres des liaisons).",
+    hot: "Prépare-moi la fiche d'appel pour la hotline à partir de ce qu'on vient de voir : marque et modèles, code erreur, ce qui a été vérifié avec les mesures, et les questions précises à poser. Donne-moi le numéro de la hotline de la marque.",
+    dep: "J'ai une panne. Pose-moi les bonnes questions une par une pour trouver la cause (marque, modèle, code erreur, symptômes), puis guide-moi dans les mesures à faire.",
+  };
   function aiRender() {
     const L = $('#ai-l'); if (!L) return;
-    L.innerHTML = (aiMsgs.length ? '' : `<div class="ai-m a">Salut ! Je suis Claude, l'assistant technique AS CLIMVENTIL. Pose-moi ta question : un code erreur, une panne, une longueur de liaison, un diamètre, une charge… Tu peux aussi m'envoyer une <b>photo</b> (plaque, afficheur, carte électronique, manifold).<br><br><small>Je peux me tromper : vérifie toujours sur la notice du modèle.</small></div>`)
+    L.innerHTML = (aiMsgs.length ? '' : `<div class="ai-m a">Salut André ! Je suis <b>Claude Terrain</b>, ton assistant technique. Code erreur, panne, mise en service VRV/DRV/VRF, liaisons, charge… Envoie aussi des <b>photos</b> (plaque, afficheur, carte, manifold). Je cherche dans les notices constructeur si besoin, et je te prépare l'appel à la hotline.<br><br><small>Je peux me tromper : vérifie toujours sur la notice du modèle. Visible par toi seul.</small></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" type="button" data-aiq="dep">🔧 Dépannage guidé</button><button class="btn" type="button" data-aiq="mes">🏗️ Mise en service VRV/DRV</button></div>`)
       + aiMsgs.map((m) => `<div class="ai-m ${m.role === 'assistant' ? 'a' : 'u'}">${(m.images || []).map((im) => `<img src="data:${esc(im.type)};base64,${esc(im.data)}" alt="">`).join('')}${m.role === 'assistant' ? md(m.text) : esc(m.text).replace(/\n/g, '<br>')}</div>`).join('')
       + (aiBusy ? '<div class="ai-m a">Claude réfléchit…</div>' : '');
     const pv = $('#ai-pv'); if (pv) pv.innerHTML = aiImgs.map((im, i) => `<span style="position:relative"><img src="data:${esc(im.type)};base64,${esc(im.data)}" alt=""><button type="button" data-aiimx="${i}" style="position:absolute;top:-6px;right:-6px;width:24px;height:24px;min-height:0;padding:0;border-radius:50%">✕</button></span>`).join('');
     ov.scrollTop = ov.scrollHeight;
   }
   function openAI() {
-    ov.innerHTML = `<div class="ot-hd"><button class="btn" type="button" data-otclose>‹ Retour</button><h2>🤖 Assistant Claude</h2><button class="btn" type="button" data-ainew>Nouvelle</button></div><div class="ai-l" id="ai-l"></div>
+    ov.innerHTML = `<div class="ot-hd"><button class="btn" type="button" data-otclose>‹ Retour</button><h2>🤖 Claude Terrain</h2><button class="btn" type="button" data-ainew>Nouvelle</button></div><div class="ai-l" id="ai-l"></div>
       <div class="ai-in"><div class="ai-pv" id="ai-pv"></div><textarea id="ai-t" placeholder="Ex. : Daikin RXM35R code U4, ou longueur maxi de liaison Mitsubishi MUZ-LN35…"></textarea>
-      <div class="row"><label class="btn" style="position:relative;overflow:hidden;display:flex;align-items:center">📷<input type="file" accept="image/*" capture="environment" data-aiph style="position:absolute;inset:0;opacity:0"></label><button class="btn p" type="button" data-aisend style="flex:1">Envoyer</button></div></div>`;
+      <div class="row"><label class="btn" style="position:relative;overflow:hidden;display:flex;align-items:center">📷<input type="file" accept="image/*" capture="environment" data-aiph style="position:absolute;inset:0;opacity:0"></label><button class="btn" type="button" data-aiq="hot" title="Préparer l'appel hotline">📞 Hotline</button><button class="btn p" type="button" data-aisend style="flex:1">Envoyer</button></div></div>`;
     ov.hidden = false; aiRender();
   }
-  async function aiSend() {
-    const ta = $('#ai-t'), text = ta.value.trim();
+  async function aiSend(q) {
+    if (!isBoss()) return;
+    const ta = $('#ai-t'); if (q) ta.value = q; const text = ta.value.trim();
     if (aiBusy || (!text && !aiImgs.length)) return;
     aiMsgs.push({ role: 'user', text: text || 'Que vois-tu sur cette photo ?', images: aiImgs }); aiImgs = []; ta.value = ''; aiBusy = true; aiRender();
     try {
-      const r = await firebase.app().functions('europe-west1').httpsCallable('assistant', { timeout: 120000 })({ messages: aiMsgs.map((m, i) => ({ role: m.role, text: m.text, images: i === aiMsgs.length - 1 ? m.images : [] })) });
+      const r = await firebase.app().functions('europe-west1').httpsCallable('assistant', { timeout: 300000 })({ messages: aiMsgs.map((m, i) => ({ role: m.role, text: m.text, images: i === aiMsgs.length - 1 ? m.images : [] })) });
       aiMsgs.push({ role: 'assistant', text: (r.data && r.data.text) || '…' });
     } catch (er) {
       const m = String(er && er.message || ''), c = String(er && er.code || '');
-      aiMsgs.push({ role: 'assistant', text: /exhausted/.test(c) ? 'Limite de questions du jour atteinte. Réessaie demain.' : /not-found|internal|unavailable/.test(c) && !m.includes('Claude') ? "L'assistant n'est pas encore activé (le gérant doit finir le réglage). Réessaie plus tard." : 'Je n\'ai pas pu répondre : ' + (m || 'vérifie ta connexion internet.') });
+      aiMsgs.push({ role: 'assistant', text: /exhausted/.test(c) ? 'Limite de questions du jour atteinte. Réessaie demain.' : /deadline/.test(c) ? 'La recherche a pris trop de temps : renvoie ta question.' : /not-found|internal|unavailable/.test(c) && !m.includes('Claude') ? "Claude Terrain n'est pas encore activé sur le serveur. Réessaie plus tard." : 'Je n\'ai pas pu répondre : ' + (m || 'vérifie ta connexion internet.') });
     }
     aiBusy = false; aiRender();
   }
   function addAIBtn() {
-    const r = document.getElementById('v-hotlines'); if (!r || r.querySelector('[data-otai]')) return;
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn p w'; b.dataset.otai = '1'; b.style.cssText = 'margin-bottom:12px;min-height:56px;font-size:17px'; b.textContent = '🤖 Demander à Claude (panne, code erreur, liaisons…)';
+    const r = document.getElementById('v-hotlines'); if (!r || !isBoss() || r.querySelector('[data-otai]')) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn p w'; b.dataset.otai = '1'; b.style.cssText = 'margin-bottom:12px;min-height:56px;font-size:17px'; b.textContent = '🤖 Claude Terrain : dépannage, mise en service, hotline';
     r.insertBefore(b, r.firstChild);
   }
-  const AI_ON = false; // assistant désactivé (le gérant ne veut pas payer par question)
-  if (AI_ON) { addAIBtn(); setTimeout(addAIBtn, 1500); }
+  setInterval(addAIBtn, 2000); // Claude Terrain : visible uniquement pour le patron (asclimventil@gmail.com)
 
   /* =========================================================
      9. Cotes sur les plans : étalonnage, mesures automatiques, repères
@@ -627,7 +634,8 @@
     if (t.matches('[data-plm]')) { pv.mode = pv.mode === t.dataset.plm ? '' : t.dataset.plm; pv.p1 = null; planDraw(); return planHint(); }
     if (t.matches('[data-plu]')) { pv.an.pop(); if (!pv.an.some((x) => x.t === 'cal')) pv.mpp = 0; planDraw(); return planHint(); }
     if (t.matches('[data-pls]')) { try { await fs.doc('chantiers/' + curCh.id + '/medias/' + pv.m.id).update({ annots: pv.an, mpp: pv.mpp || 0 }); pv.m.annots = pv.an; pv.m.mpp = pv.mpp; toast('Cotes enregistrées : toute l\'équipe les voit'); } catch (er) { toast('Enregistrement impossible'); } return; }
-    if (t.matches('[data-otai]')) { e.preventDefault(); return openAI(); }
+    if (t.matches('[data-otai]')) { e.preventDefault(); if (isBoss()) openAI(); return; }
+    if (t.matches('[data-aiq]')) { e.preventDefault(); return aiSend(AI_Q[t.dataset.aiq]); }
     if (t.matches('[data-aisend]')) return aiSend();
     if (t.matches('[data-ainew]')) { aiMsgs = []; aiImgs = []; return aiRender(); }
     if (t.matches('[data-aiimx]')) { aiImgs.splice(+t.dataset.aiimx, 1); return aiRender(); }
