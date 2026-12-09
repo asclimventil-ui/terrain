@@ -394,10 +394,10 @@
   let aiMsgs = [], aiImgs = [], aiBusy = false;
   const md = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^#{1,4}\s*(.+)$/gm, '<b>$1</b>').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/(^|[^\d\/=])((?:\+33\s?|0)\s?[1-9](?:[\s.-]?\d){8})(?!\d)/g, (x, p0, m) => `${p0}<a class="btn" style="display:inline-block;margin:2px 0;padding:2px 10px;min-height:0" href="tel:${m.replace(/[^\d+]/g, '')}">📞 ${m}</a>`).replace(/\n/g, '<br>');
   const isBoss = () => { try { return ((firebase.auth().currentUser || {}).email || '').toLowerCase() === 'asclimventil@gmail.com'; } catch (e) { return false; } };
-  const AI_NOM = 'André ton technicien';
+  let AI_NOM = 'Tiago ton technicien dépanneur';
   let aiPhoto = null; // photo choisie par le patron (config/assistant)
   const aiAv = (sz) => aiPhoto ? `<img src="${esc(aiPhoto)}" alt="" style="width:${sz}px;height:${sz}px;border-radius:50%;object-fit:cover;vertical-align:middle;flex:none">` : `<span style="display:inline-flex;align-items:center;justify-content:center;width:${sz}px;height:${sz}px;border-radius:50%;background:#1565c0;color:#fff;font-size:${Math.round(sz * .55)}px;vertical-align:middle;flex:none">🧑‍🔧</span>`;
-  function aiLoadPhoto() { if (aiPhoto !== null || !fs || !isBoss()) return; aiPhoto = ''; fs.doc('config/assistant').get().then((d) => { aiPhoto = (d.exists && d.data().photo) || ''; const b = $('[data-otai]'); if (b) b.innerHTML = aiAv(30) + ' <span>' + esc(AI_NOM) + ' : dépannage, mise en service, hotline</span>'; if ($('#ai-l')) { const h = $('#ai-hd'); if (h) h.innerHTML = aiAv(34) + ' ' + esc(AI_NOM); aiRender(); } }).catch(() => {}); }
+  function aiLoadPhoto() { if (aiPhoto !== null || !fs || !isBoss()) return; aiPhoto = ''; fs.doc('config/assistant').get().then((d) => { aiPhoto = (d.exists && d.data().photo) || ''; if (d.exists && d.data().nom) AI_NOM = d.data().nom; const b = $('[data-otai]'); if (b) b.innerHTML = aiAv(30) + ' <span>' + esc(AI_NOM) + '</span>'; if ($('#ai-l')) { const h = $('#ai-hd'); if (h) h.innerHTML = aiAv(34) + ' ' + esc(AI_NOM); aiRender(); } }).catch(() => {}); }
   const AI_Q = {
     mes: "Je dois faire une mise en service d'un système VRV/DRV/VRF. Guide-moi étape par étape, de la vérification avant mise sous tension jusqu'au test run et aux relevés pour le PV. Demande-moi d'abord ce qu'il te manque (marque, modèle du groupe, nombre et modèles des unités intérieures, longueurs et diamètres des liaisons).",
     hot: "Prépare-moi la fiche d'appel pour la hotline à partir de ce qu'on vient de voir : marque et modèles, code erreur, ce qui a été vérifié avec les mesures, et les questions précises à poser. Donne-moi le numéro de la hotline de la marque.",
@@ -434,10 +434,10 @@
   }
   function addAIBtn() {
     const r = document.getElementById('v-hotlines'); if (!r || !isBoss() || r.querySelector('[data-otai]')) return;
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn p w'; b.dataset.otai = '1'; b.style.cssText = 'margin-bottom:12px;min-height:56px;font-size:17px'; b.style.cssText += ';display:flex;align-items:center;gap:10px;justify-content:center'; b.innerHTML = aiAv(30) + ' <span>' + esc(AI_NOM) + ' : dépannage, mise en service, hotline</span>'; aiLoadPhoto();
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn p w'; b.dataset.otai = '1'; b.style.cssText = 'margin-bottom:12px;min-height:56px;font-size:17px'; b.style.cssText += ';display:flex;align-items:center;gap:10px;justify-content:center'; b.innerHTML = aiAv(30) + ' <span>' + esc(AI_NOM) + '</span>'; aiLoadPhoto();
     r.insertBefore(b, r.firstChild);
   }
-  setInterval(addAIBtn, 2000); // André ton technicien : visible uniquement pour le patron (asclimventil@gmail.com)
+  setInterval(addAIBtn, 2000); // Tiago ton technicien dépanneur : visible uniquement pour le patron (asclimventil@gmail.com)
 
   /* =========================================================
      9. Cotes sur les plans : étalonnage, mesures automatiques, repères
@@ -672,7 +672,7 @@
   });
   document.addEventListener('change', (e) => {
     const t = e.target;
-    if (t.matches('[data-aiav]')) { const f = t.files[0]; t.value = ''; if (!f || !isBoss()) return; fileURL(f).then((u) => jpeg(u, 240, 60000)).then(async (d) => { aiPhoto = d; try { await fs.doc('config/assistant').set({ photo: d, maj: Date.now() }, { merge: true }); toast('Photo enregistrée'); } catch (er) { toast('Photo non enregistrée'); } const h = $('#ai-hd'); if (h) h.innerHTML = aiAv(34) + ' ' + esc(AI_NOM); const b = $('[data-otai]'); if (b) b.innerHTML = aiAv(30) + ' <span>' + esc(AI_NOM) + ' : dépannage, mise en service, hotline</span>'; aiRender(); }).catch(() => toast('Photo illisible')); return; }
+    if (t.matches('[data-aiav]')) { const f = t.files[0]; t.value = ''; if (!f || !isBoss()) return; fileURL(f).then((u) => jpeg(u, 240, 60000)).then(async (d) => { aiPhoto = d; try { await fs.doc('config/assistant').set({ photo: d, maj: Date.now() }, { merge: true }); toast('Photo enregistrée'); } catch (er) { toast('Photo non enregistrée'); } const h = $('#ai-hd'); if (h) h.innerHTML = aiAv(34) + ' ' + esc(AI_NOM); const b = $('[data-otai]'); if (b) b.innerHTML = aiAv(30) + ' <span>' + esc(AI_NOM) + '</span>'; aiRender(); }).catch(() => toast('Photo illisible')); return; }
     if (t.matches('[data-aiph]')) { const f = t.files[0]; t.value = ''; if (!f) return; fileURL(f).then((u) => jpeg(u, 1400, 700000)).then((d) => { if (aiImgs.length < 3) aiImgs.push({ type: 'image/jpeg', data: d.split(',')[1] }); aiRender(); }).catch(() => toast('Photo illisible')); return; }
     if (t.matches('[data-scanin]')) { const f = t.files[0]; t.value = ''; if (!f) return; const m0 = $('#sc-m'); m0.textContent = 'Lecture du QR code…'; decodeQR(f).then((v) => { const m = String(v || '').match(/#eq\/([a-z0-9]+)/); if (m) showEq(m[1]); else m0.textContent = 'QR code non reconnu : reprends la photo de plus près, bien nette.'; }).catch(() => { m0.textContent = 'Lecture impossible : vérifie la connexion internet.'; }); return; }
     if (t.matches('[data-otin]')) { const fl = [...t.files]; t.value = ''; if (!fl.length) return; if (t.dataset.otin === 'galerie') { (async () => { const im = fl.filter((f) => !/^video\//.test(f.type)), vi = fl.filter((f) => /^video\//.test(f.type)); if (im.length) await addMedia('photo', im, $('#ot-st')); if (vi.length) await addMedia('video', vi, $('#ot-st')); })(); } else addMedia(t.dataset.otin, fl, $('#ot-st')); return; }
