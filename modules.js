@@ -290,7 +290,7 @@
   P.pointage = { t: 'Pointage', ic: '🕒', d: 'Heures d\'arrivée et de départ', link: 'heures' };
   P.reglages = { t: 'Réglages', ic: '⚙️', d: 'Lien d\'avis Google, taux horaire, banque', own: 1, custom: 1 };
 
-  const ORDER = ['taches', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'clients', 'contrats', 'devis', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'heurech', 'rappels', 'bilan', 'stats', 'reglages'];
+  const ORDER = ['taches', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'clients', 'contrats', 'devis', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'apprentis', 'heurech', 'rappels', 'bilan', 'stats', 'reglages'];
 
   /* ---------- rendu ---------- */
   let cur = null, editId = null, month = today().slice(0, 7);
@@ -341,6 +341,47 @@
       <div class="f"><label for="rg-cond">Conditions sur les devis</label><textarea id="rg-cond">${esc(cfg.cond || 'Acompte de 40 % à la commande, solde à la fin des travaux. Devis valable 30 jours.')}</textarea></div>
       <button class="btn p w" type="submit">Enregistrer les réglages</button></form>`;
   };
+  /* ---------- calendrier des apprentis : semaine école / semaine entreprise ---------- */
+  const apCfg = () => cache.apcfg || {};
+  const apMon = (d) => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return iso(x); };
+  const apAdd = (d, n) => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() + n); return iso(x); };
+  function apDay(cal, d) {
+    const c = (apCfg().cal || {})[cal]; if (!c) return '';
+    const wd = new Date(d + 'T12:00').getDay(); if (wd === 0 || wd === 6) return 'we';
+    if (d < c.debut || d > c.fin) return 'hors';
+    if ((apCfg().feries || []).includes(d)) return 'ferie';
+    return (c.ecole || []).some((r) => r.a <= d && d <= r.b) ? 'ecole' : 'entreprise';
+  }
+  function apRatio(cal) {
+    const c = (apCfg().cal || {})[cal]; if (!c) return 1; let e = 0, n = 0;
+    for (let d = c.debut; d <= c.fin; d = apAdd(d, 1)) { const s = apDay(cal, d); if (s === 'ecole') n++; else if (s === 'entreprise') e++; }
+    return e + n ? e / (e + n) : 1;
+  }
+  function apWeek(cal, mon) {
+    const st = [0, 1, 2, 3, 4].map((i) => apDay(cal, apAdd(mon, i))), ec = st.filter((x) => x === 'ecole').length, en = st.filter((x) => x === 'entreprise').length;
+    const c = (apCfg().cal || {})[cal] || {}, J = ['lun', 'mar', 'mer', 'jeu', 'ven'];
+    if (!ec && !en) return { t: st.includes('hors') ? 'hors contrat' : 'pas de cours ni de travail prévu', k: '' };
+    if (!ec) return { t: 'en entreprise toute la semaine', k: 'pro' };
+    if (!en) return { t: 'à l\'école toute la semaine (' + (c.nom || '') + ')', k: 'ecole' };
+    return { t: 'école ' + st.map((x, i) => x === 'ecole' ? J[i] : '').filter(Boolean).join(', ') + ' · entreprise ' + st.map((x, i) => x === 'entreprise' ? J[i] : '').filter(Boolean).join(', '), k: 'mix' };
+  }
+  const apPers = () => apCfg().pers || [];
+  function apHome() {
+    if (!apPers().length) return '';
+    const m = apMon(today()), n = apAdd(m, 7);
+    const line = (p, mon) => { const w = apWeek(p.cal, mon); return `<small style="display:block;margin-top:4px">${w.k === 'ecole' ? '🎓' : w.k === 'mix' ? '🔀' : '🔧'} <b style="display:inline;font-size:inherit">${esc(p.nom)}</b> : ${esc(w.t)}</small>`; };
+    return `<div class="px-msg" style="background:var(--card);border-color:var(--line)"><b>🎓 Apprentis — semaine du ${esc(fmtD(m))}</b>${apPers().map((p) => line(p, m)).join('')}<small class="mute" style="display:block;margin-top:6px">Semaine prochaine :</small>${apPers().map((p) => line(p, n)).join('')}<button class="lk" type="button" data-pxgo="apprentis" style="display:block;margin-top:6px">Voir le calendrier complet</button></div>`;
+  }
+  P.apprentis = { t: 'Calendrier des apprentis', ic: '🎓', d: 'Semaines à l\'école et en entreprise de chaque apprenti', own: 1, custom: 1 };
+  CUSTOM.apprentis = () => {
+    const m0 = apMon(today());
+    sec.innerHTML = pageHead(P.apprentis) + (apPers().length ? apPers().map((p) => { const c = (apCfg().cal || {})[p.cal] || {};
+      const W = Array.from({ length: 16 }, (_, i) => apAdd(m0, 7 * i));
+      return `<div class="card"><h3 style="margin-top:0">${esc(p.nom)}</h3><small class="mute">${esc(c.nom || '')} · contrat du ${esc(fmtD(c.debut))} au ${esc(fmtD(c.fin))} · ${Math.round(apRatio(p.cal) * 100)} % du temps en entreprise</small>
+        ${W.map((w) => { const x = apWeek(p.cal, w); return `<div class="row" style="justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)${w === m0 ? ';font-weight:700' : ''}"><span>${w === m0 ? 'Cette semaine' : 'Sem. du ' + esc(fmtD(w))}</span>${tag(x.k === 'ecole' ? 'École' : x.k === 'mix' ? 'École + entreprise' : x.k === 'pro' ? 'Entreprise' : x.t, x.k === 'ecole' ? 't-dep' : x.k === 'pro' ? 't-ent' : '')}</div>${x.k === 'mix' ? `<small class="mute">${esc(x.t)}</small>` : ''}`; }).join('')}</div>`; }).join('')
+      : '<div class="empty">Aucun calendrier enregistré.</div>');
+  };
+
   /* ---------- rentabilité des chantiers (gérant seulement) ----------
      coût horaire réel de chaque personne (coût employeur ÷ heures payées), heures pointées,
      achats, sous-traitance, notes de frais, part des frais fixes → bénéfice net du chantier */
@@ -348,7 +389,7 @@
   const rtN = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
   const rtMins = (h) => { const [a, b] = String(h.debut || '0:0').split(':').map(Number), [c, e] = String(h.fin || '0:0').split(':').map(Number); return Math.max(0, (c * 60 + e) - (a * 60 + b) - num(h.pause)); };
   const rtCfg = () => cache.rtcfg || {};
-  const rtTaux = (tech) => { const s = (rtCfg().sal || {})[rtN(tech)]; if (!s || !num(s.cout)) return null; return num(s.cout) / (num(s.h) || 151.67); };
+  const rtTaux = (tech) => { const s = (rtCfg().sal || {})[rtN(tech)]; if (!s || !num(s.cout)) return null; return Math.max(0, num(s.cout) - num(s.aide)) / ((num(s.h) || 151.67) * (s.cal ? apRatio(s.cal) : 1)); };
   const rtFixeH = () => { const c = rtCfg(); return num(c.hprod) ? num(c.fixes) / num(c.hprod) : 0; };
   const rtFr = (n) => (Math.round(n * 100) / 100).toLocaleString('fr-FR');
   function rtCalc(key) {
@@ -389,8 +430,10 @@
       <p class="mute" style="margin-top:0">Sur la fiche de paie, prends la ligne <b>« Coût total employeur »</b> (salaire + toutes les charges patronales). Pour toi, mets ce que ta rémunération coûte à la société (net + cotisations).</p>
       ${P2.map((n, i) => { const s = sal[rtN(n)] || {}, tx = rtTaux(n); return `<div class="card" style="padding:10px;margin-bottom:8px"><b>${esc(n)}</b>
         <div class="g2"><div class="f"><label for="rt-c${i}">Coût total employeur / mois (€)</label><input id="rt-c${i}" data-rtc="${esc(n)}" inputmode="decimal" value="${esc(s.cout || '')}" placeholder="Ex. 2 950"></div>
-        <div class="f"><label for="rt-h${i}">Heures payées / mois</label><input id="rt-h${i}" data-rth="${esc(n)}" inputmode="decimal" value="${esc(s.h || '151,67')}"></div></div>
-        <small class="mute">${tx != null ? 'Coût réel de l\'heure : <b style="display:inline;font-size:15px;color:var(--ink)">' + eur(tx) + '</b>' : 'Coût de l\'heure : à calculer'}</small></div>`; }).join('')}
+        <div class="f"><label for="rt-h${i}">Heures payées / mois</label><input id="rt-h${i}" data-rth="${esc(n)}" inputmode="decimal" value="${esc(s.h || '151,67')}"></div>
+        <div class="f"><label for="rt-a${i}">Aides reçues / mois (€)</label><input id="rt-a${i}" data-rta="${esc(n)}" inputmode="decimal" value="${esc(s.aide || '')}" placeholder="Apprenti : aide de l'État"></div>
+        <div class="f"><label for="rt-k${i}">Calendrier d'école</label><select id="rt-k${i}" data-rtk="${esc(n)}"><option value="">Aucun (salarié)</option>${Object.keys(apCfg().cal || {}).map((k) => `<option value="${esc(k)}"${s.cal === k ? ' selected' : ''}>${esc(apCfg().cal[k].nom)}</option>`).join('')}</select></div></div>
+        <small class="mute">${tx != null ? 'Coût réel de l\'heure sur le chantier : <b style="display:inline;font-size:15px;color:var(--ink)">' + eur(tx) + '</b>' + (s.cal ? ' (' + Math.round(apRatio(s.cal) * 100) + ' % du temps en entreprise, le reste à l\'école)' : '') + (num(s.aide) ? ' · aides déduites' : '') : 'Coût de l\'heure : à calculer'}</small></div>`; }).join('')}
       <div class="f"><label for="rt-nv">Ajouter une personne</label><input id="rt-nv" placeholder="Prénom Nom (comme dans le pointage)"></div>
       <h3 style="margin:14px 0 4px">Frais fixes de la société</h3>
       <p class="mute" style="margin-top:0">Loyer local + bureau, leasing des camions, assurances, comptable, téléphone, logiciels… Ils sont répartis sur chaque heure travaillée pour obtenir le vrai bénéfice net.</p>
@@ -458,7 +501,7 @@
     try {
       if (f.id === 'rt-f') {
         const sal = { ...(rtCfg().sal || {}) };
-        $$('[data-rtc]', f).forEach((i) => { const n = i.dataset.rtc, h = $(`[data-rth="${CSS.escape(n)}"]`, f).value.trim(); if (i.value.trim()) sal[rtN(n)] = { nom: n, cout: i.value.trim(), h: h || '151,67' }; else delete sal[rtN(n)]; });
+        $$('[data-rtc]', f).forEach((i) => { const n = i.dataset.rtc, q = (a) => $(`[data-${a}="${CSS.escape(n)}"]`, f).value.trim(); if (i.value.trim()) sal[rtN(n)] = { nom: n, cout: i.value.trim(), h: q('rth') || '151,67', aide: q('rta'), cal: q('rtk') }; else delete sal[rtN(n)]; });
         const nv = $('#rt-nv').value.trim(); if (nv && !sal[rtN(nv)]) sal[rtN(nv)] = { nom: nv, cout: '', h: '151,67' };
         const c = { sal, fixes: $('#rt-fx').value.trim(), hprod: $('#rt-hp').value.trim(), maj: Date.now() };
         await db.doc('config/couts').set(c); cache.rtcfg = c; rtSal = true; CUSTOM.heurech(); toast('Coûts enregistrés'); return;
@@ -742,6 +785,7 @@
       if (low.length) al.push({ d: now, t: low.length + ' article' + (low.length > 1 ? 's' : '') + ' à racheter pour les camions', p: 'stock' });
       if (al.length) h += `<div class="px-msg" style="background:var(--soft);border-color:var(--line)"><b>À surveiller</b>${al.sort((a, b) => String(a.d).localeCompare(String(b.d))).slice(0, 6).map((a) => `<button class="lk" type="button" data-pxgo="${a.p}" style="display:block;margin-top:4px">${esc(a.t)}${a.d && a.d !== now ? ' — ' + esc(fmtD(a.d)) : ''}</button>`).join('')}</div>`;
     }
+    if (owner) h += apHome();
     homeBox.innerHTML = h + chH;
   }
 
@@ -870,6 +914,7 @@
       db.collection('heures').orderBy('date', 'desc').limit(2000).onSnapshot((s) => { cache.heures = s.docs.map((d) => ({ id: d.id, ...d.data() })); }, () => {});
       watch('rentab'); watch('frais', 1); watch('devis'); watch('bouteilles');
       db.doc('config/rappels').onSnapshot((d) => { cache.rpcfg = d.exists ? d.data() : {}; }, () => {});
+      db.doc('config/apprentis').onSnapshot((d) => { cache.apcfg = d.exists ? d.data() : {}; refresh(); }, () => {});
       db.doc('config/couts').onSnapshot((d) => { cache.rtcfg = d.exists ? d.data() : {}; }, () => {});
       db.collection('membres').onSnapshot((s) => { cache.rtmembres = s.docs.map((d) => d.data()).filter((m) => m.actif && !/test google/i.test(m.nom || '')); }, () => {});
     }
