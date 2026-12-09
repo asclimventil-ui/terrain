@@ -251,7 +251,7 @@
   P.assistant = { t: 'Assistant Claude', ic: '🤖', d: 'Panne, code erreur, liaisons frigo, réglementation : pose ta question', ot: 'ai' };
   // Attachements : travaux supplémentaires signés par le donneur d'ordre
   P.attach = {
-    t: 'Attachements', ic: '✍️', d: "Travaux en plus signés par le donneur d'ordre sur place", coll: 'attach', mine: 1,
+    t: 'Attachements', ic: '✍️', d: "Travaux en plus signés par le donneur d'ordre sur place", coll: 'attach', mine: 1, own: 1,
     fields: [{ k: 'date', l: 'Date', t: 'date', def: today }, { k: 'chantier', l: 'Chantier', req: 1, list: 'clients' }, { k: 'do', l: "Donneur d'ordre (société)" },
       { k: 'travaux', l: 'Travaux supplémentaires réalisés', t: 'area', req: 1 }, { k: 'heures', l: 'Heures passées', t: 'num' }, { k: 'nb', l: 'Nombre de techniciens', t: 'num' },
       { k: 'mat', l: 'Matériel fourni', t: 'area' }, { k: 'photo', l: 'Photo', t: 'file', pdf: false },
@@ -283,20 +283,21 @@
   };
   P.scan = { t: 'Scanner une machine', ic: '🏷️', d: "Photo de l'étiquette QR : historique de l'équipement", ot: 'scan' };
   P.taches = { t: 'Messages et tâches', ic: '📋', d: 'Envoie une tâche ou un message : notification et « Vu » / « Fait »', ot: 'tk' };
-  P.visites = { t: 'Visite de chantier', ic: '🔎', d: 'Photos, coordonnées du client, rappel du devis à faire', ot: 'vi' };
+  P.visites = { t: 'Visite de chantier', ic: '🔎', d: 'Photos, coordonnées du client, rappel du devis à faire', ot: 'vi', own: 1 };
   P.gaz = { t: 'Bouteilles de gaz', ic: '🧪', d: 'Sortie et retour au dépôt : photo de la plaque et pesée', ot: 'gaz' };
   P.calculs = { t: 'Charge additionnelle', ic: '🧮', d: 'Fluide à ajouter selon la marque et la longueur de ligne liquide', ot: 1 };
   P.stats = { t: 'Statistiques', ic: '📊', d: 'Interventions, fluides et heures par mois', own: 1, custom: 1 };
   P.pointage = { t: 'Pointage', ic: '🕒', d: 'Heures d\'arrivée et de départ', link: 'heures' };
   P.reglages = { t: 'Réglages', ic: '⚙️', d: 'Lien d\'avis Google, taux horaire, banque', own: 1, custom: 1 };
 
-  const ORDER = ['taches', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'clients', 'contrats', 'devis', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'arrivees', 'apprentis', 'heurech', 'rappels', 'bilan', 'stats', 'reglages'];
+  const ORDER = ['chat', 'taches', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'clients', 'contrats', 'devis', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'arrivees', 'apprentis', 'heurech', 'rappels', 'bilan', 'stats', 'reglages'];
 
   /* ---------- rendu ---------- */
   let cur = null, editId = null, month = today().slice(0, 7);
   const visible = (k) => !P[k].own || owner;
   function badge(k) {
-    const p = P[k]; if (!p.coll || !p.alerts) { if (k === 'stock') { const n = list('stock').filter((s) => num(s.qte) <= num(s.mini)).length; return n ? `<span class="px-badge">${n}</span>` : ''; } return ''; }
+    const p = P[k]; if (k === 'chat') { const n = chTotal(); return `<span class="px-badge" data-chbadge${n ? '' : ' style="display:none"'}>${n || ''}</span>`; }
+    if (!p.coll || !p.alerts) { if (k === 'stock') { const n = list('stock').filter((s) => num(s.qte) <= num(s.mini)).length; return n ? `<span class="px-badge">${n}</span>` : ''; } return ''; }
     const n = p.alerts(list(p.coll)).length; return n ? `<span class="px-badge">${n}</span>` : '';
   }
   function renderMenu() {
@@ -410,6 +411,63 @@
     if (t.dataset.ar) { arPoint(t.dataset.ar, t); return; }
     if (t.dataset.arday) { const d = new Date(arDay + 'T12:00'); d.setDate(d.getDate() + (+t.dataset.arday)); arDay = iso(d); CUSTOM.arrivees(); }
   });
+  /* ---------- messagerie salarié ↔ gérant (une discussion par salarié) ---------- */
+  let chCur = null, chUnsub = {}, chNom = '';
+  const chMsgs = {};
+  const chSeenKey = (u) => 'chSeen_' + uid + '_' + u;
+  const chSeen = (u) => { try { return +localStorage.getItem(chSeenKey(u)) || 0; } catch (e) { return 0; } };
+  const chSetSeen = (u) => { try { localStorage.setItem(chSeenKey(u), String(Date.now())); } catch (e) {} };
+  const chT = (m) => (m.t && m.t.toMillis ? m.t.toMillis() : m.ms || 0);
+  const chUnread = (u) => (chMsgs[u] || []).filter((m) => m.auteur !== uid && chT(m) > chSeen(u)).length;
+  const chTotal = () => Object.keys(chMsgs).reduce((s, u) => s + chUnread(u), 0);
+  function chListen(u) {
+    const f = arFs(); if (!f || chUnsub[u]) return;
+    chUnsub[u] = f.collection('discussions/' + u + '/msgs').orderBy('t', 'desc').limit(150).onSnapshot((s) => {
+      chMsgs[u] = s.docs.map((d) => ({ id: d.id, ...d.data() })).reverse();
+      if (location.hash.startsWith('#plus/chat') && !sec.hidden && !$('#ch-in:focus')) CUSTOM.chat(); else refresh();
+    }, () => {});
+  }
+  function chWatch() {
+    if (!uid) return;
+    if (!owner) { chListen(uid); return; }
+    (cache.rtmembres || []).forEach((m) => m.uid && chListen(m.uid));
+  }
+  P.chat = { t: 'Messagerie', ic: '💬', d: 'Discuter avec le patron / avec chaque salarié', custom: 1 };
+  CUSTOM.chat = () => {
+    chWatch();
+    if (owner && !chCur) {
+      const M = (cache.rtmembres || []).filter((m) => m.uid);
+      sec.innerHTML = pageHead(P.chat) + (M.length ? M.map((m) => { const L = chMsgs[m.uid] || [], last = L[L.length - 1], n = chUnread(m.uid);
+        return `<button class="px-it" type="button" data-chopen="${esc(m.uid)}" style="display:block;width:100%;text-align:left;cursor:pointer">${n ? `<span class="px-badge" style="float:right;background:var(--hp);color:#fff;border-radius:20px;padding:0 8px">${n}</span>` : ''}<b>${esc(m.nom || m.email || 'Salarié')}</b><small>${last ? esc((last.auteur === uid ? 'Toi : ' : '') + String(last.texte || '').slice(0, 70)) : 'Aucun message'}</small></button>`; }).join('') : '<div class="empty">Aucun salarié actif.</div>');
+      return;
+    }
+    const u = owner ? chCur : uid, L = chMsgs[u] || [];
+    const who = owner ? (((cache.rtmembres || []).find((m) => m.uid === u) || {}).nom || 'Salarié') : 'Le patron';
+    sec.innerHTML = (owner ? `<div class="sec" style="margin-top:0"><button class="btn" type="button" data-chback>‹ Messagerie</button><h2 style="flex:1;margin-left:10px">${esc(who)}</h2></div>` : pageHead({ t: '💬 Discussion avec le patron' })) +
+      `<div id="ch-list" style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px">${L.length ? L.map((m) => { const me = m.auteur === uid, d = chT(m) ? new Date(chT(m)) : null;
+        return `<div style="align-self:${me ? 'flex-end' : 'flex-start'};max-width:82%;background:${me ? '#1565c0' : 'var(--card)'};color:${me ? '#fff' : 'inherit'};border:1px solid ${me ? '#1565c0' : 'var(--line)'};border-radius:14px;padding:8px 12px;white-space:pre-wrap;word-break:break-word">${esc(m.texte)}<small style="display:block;opacity:.75;font-size:11px;margin-top:2px;color:inherit">${d ? esc(d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })) : 'envoi…'}</small></div>`; }).join('') : `<div class="empty">Aucun message. Écris ${owner ? 'à ' + esc(who) : 'au patron'} ci-dessous.</div>`}</div>
+      <form id="ch-f" class="card" style="position:sticky;bottom:70px;display:flex;gap:8px;align-items:flex-end;padding:8px"><textarea id="ch-in" rows="2" placeholder="Écris ton message…" style="flex:1;resize:vertical"></textarea><button class="btn p" type="submit">Envoyer</button></form>`;
+    chSetSeen(u); refreshBadge();
+    setTimeout(() => { const b = $('#ch-f'); if (b) b.scrollIntoView({ block: 'end' }); }, 50);
+  };
+  function refreshBadge() { const n = chTotal(); document.querySelectorAll('[data-chbadge]').forEach((x) => { x.textContent = n || ''; x.style.display = n ? '' : 'none'; }); }
+  async function chSend() {
+    const i = $('#ch-in'), txt = (i && i.value || '').trim(); if (!txt) return;
+    const f = arFs(), u = owner ? chCur : uid; if (!f || !u) return;
+    if (!chNom) { if (owner) chNom = 'Le patron'; else { try { const m = await f.doc('membres/' + uid).get(); chNom = (m.exists && m.data().nom) || email || 'Salarié'; } catch (e) { chNom = email || 'Salarié'; } } }
+    i.value = '';
+    try {
+      await f.collection('discussions/' + u + '/msgs').add({ auteur: uid, nom: chNom, texte: txt.slice(0, 2000), t: firebase.firestore.FieldValue.serverTimestamp() });
+      if (window.__nfPush) window.__nfPush(owner ? u : 'owner', '💬 ' + chNom + ' : ' + txt.slice(0, 120), '#plus/chat');
+    } catch (e) { i.value = txt; toast('Message non envoyé : vérifie la connexion'); }
+  }
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-chopen],[data-chback]'); if (!t) return;
+    if (t.dataset.chopen) { chCur = t.dataset.chopen; CUSTOM.chat(); scrollTo(0, 0); return; }
+    if (t.dataset.chback !== undefined) { chCur = null; CUSTOM.chat(); }
+  });
+  document.addEventListener('submit', (e) => { if (e.target.id === 'ch-f') { e.preventDefault(); chSend(); } });
+  document.addEventListener('keydown', (e) => { if (e.target.id === 'ch-in' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); chSend(); } });
   /* ---------- calendrier des apprentis : semaine école / semaine entreprise ---------- */
   const apCfg = () => cache.apcfg || {};
   const apMon = (d) => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return iso(x); };
@@ -1028,7 +1086,7 @@
       const u = await window.claude.use('user'); owner = await u.isOwner(); uid = await u.id(); email = (u.email && await u.email()) || '';
     } catch (e) { return; }
     if (!db) return;
-    watch('messages'); watch('chantiers'); arWatch();
+    watch('messages'); watch('chantiers'); arWatch(); chWatch();
     if (owner) {
       ['vehicules', 'contrats', 'documents', 'stock', 'clients', 'outillage'].forEach((c) => watch(c));
       watch('conges', 1);
@@ -1039,7 +1097,7 @@
       db.doc('config/rappels').onSnapshot((d) => { cache.rpcfg = d.exists ? d.data() : {}; }, () => {});
       db.doc('config/apprentis').onSnapshot((d) => { cache.apcfg = d.exists ? d.data() : {}; refresh(); }, () => {});
       db.doc('config/couts').onSnapshot((d) => { cache.rtcfg = d.exists ? d.data() : {}; refresh(); }, () => {});
-      db.collection('membres').onSnapshot((s) => { cache.rtmembres = s.docs.map((d) => d.data()).filter((m) => m.actif && !/test google/i.test(m.nom || '')); }, () => {});
+      db.collection('membres').onSnapshot((s) => { cache.rtmembres = s.docs.map((d) => ({ uid: d.id, ...d.data() })).filter((m) => m.actif && !/test google/i.test(m.nom || '')); chWatch(); }, () => {});
     }
     const mo = new MutationObserver(() => { if (!$('#ed').hidden && owner) addSendButton(); });
     const ed = $('#ed'); if (ed) mo.observe(ed, { attributes: true, attributeFilter: ['hidden'] });
