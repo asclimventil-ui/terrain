@@ -970,17 +970,18 @@
      12. Notifications sur le téléphone, même appli fermée
      ========================================================= */
   const VAPID = 'BDVe1JVeSc2aVJaWl-jbdo9BHiGwh2LgNGaL1Eb3Rsl4IYLyt2uq8R-NVeL9QFM7KRl_JKKQccSykoTgnljItsM';
-  const sendTok = async (t) => { try { await firebase.app().functions('europe-west1').httpsCallable('pushToken')({ token: t }); try { localStorage.setItem('pushTok', t); } catch (e) {} } catch (e) {} };
+  const sendTok = async (t) => { try { await firebase.app().functions('europe-west1').httpsCallable('pushToken')({ token: t }); try { localStorage.setItem('pushTok', t); } catch (e) {} } catch (e) { toast('Notifications : inscription impossible (' + String(e && (e.code || e.message)).slice(0, 80) + ')'); throw e; } };
   const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent), standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
   async function pushInit() {
     const Cap = window.Capacitor, PN = Cap && Cap.Plugins && Cap.Plugins.PushNotifications;
     if (PN && Cap.isNativePlatform && Cap.isNativePlatform()) {
       try {
         let p = await PN.checkPermissions(); if (p.receive !== 'granted') p = await PN.requestPermissions(); if (p.receive !== 'granted') return;
-        PN.addListener('registration', (t) => { window.__pushOn = true; sendTok(t.value); });
+        PN.addListener('registration', (t) => { window.__pushOn = true; sendTok(t.value).then(() => { try { if (localStorage.getItem('pushOk') !== t.value) { localStorage.setItem('pushOk', t.value); toast('🔔 Notifications activées sur ce téléphone'); } } catch (e) {} }); });
+        PN.addListener('registrationError', (er) => { toast('Notifications : erreur ' + String((er && (er.error || er.message)) || er).slice(0, 120)); });
         PN.addListener('pushNotificationActionPerformed', (a) => { const l = a && a.notification && a.notification.data && a.notification.data.lien; if (l) location.hash = l; });
         await PN.register();
-      } catch (e) {}
+      } catch (e) { toast('Notifications : ' + String((e && e.message) || e).slice(0, 120)); }
       return;
     }
     if (!('serviceWorker' in navigator) || !('PushManager' in window) || !window.Notification) { if (isIOS && !standalone) pushBan('ios'); return; }
