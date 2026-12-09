@@ -534,7 +534,8 @@
       ${st === 'Terminé' ? `<div class="card" style="background:${r.net >= 0 ? '#e8f5e9' : '#ffebee'};border:2px solid ${r.net >= 0 ? '#2e7d32' : '#c62828'};color:#111"><b style="font-size:18px">🏁 Chantier terminé le ${esc(fmtD(d.fin))}</b><div style="font:700 28px/1.2 'Barlow Condensed',sans-serif;color:${r.net >= 0 ? '#2e7d32' : '#c62828'}">${r.vendu ? (r.net >= 0 ? 'Gagné : ' : 'Perdu : ') + eur(Math.abs(r.net)) : 'Prix vendu à saisir'}</div></div>` : ''}
       <div class="card"><div class="row" style="justify-content:space-between;align-items:center"><span>État : <b style="display:inline">${st === 'En pause' ? '⏸ En pause depuis le ' + esc(fmtD(d.pause)) : st === 'Terminé' ? '🏁 Terminé' : '🔨 En cours'}</b></span></div>
         <div class="row" style="margin-top:8px">${st === 'En cours' ? `<button class="btn" type="button" data-rtst="En pause" style="flex:1">⏸ Mettre en pause</button><button class="btn p" type="button" data-rtst="Terminé" style="flex:1">🏁 Fin de chantier</button>` : st === 'En pause' ? `<button class="btn p" type="button" data-rtst="En cours" style="flex:1">▶ Reprendre le chantier</button><button class="btn" type="button" data-rtst="Terminé" style="flex:1">🏁 Fin de chantier</button>` : `<button class="btn" type="button" data-rtst="En cours" style="flex:1">Rouvrir le chantier</button>`}</div>
-        ${st === 'En pause' ? '<small class="mute">Pendant la pause, le chantier disparaît de la liste des salariés pour le pointage.</small>' : ''}</div>
+        ${st === 'En pause' ? '<small class="mute">Pendant la pause, le chantier disparaît de la liste des salariés pour le pointage.</small>' : ''}
+        <button class="btn w" type="button" data-rtxls style="margin-top:8px">📥 Télécharger pour Excel</button></div>
       <div class="card" style="border:2px solid ${r.vendu ? (r.net >= 0 ? '#2e7d32' : '#c62828') : 'var(--line)'}">
         <div class="mute">Bénéfice du chantier (HT, avant ta rémunération et l'impôt)</div>
         <div style="font:700 34px/1.1 'Barlow Condensed',sans-serif;color:${r.net >= 0 ? '#2e7d32' : '#c62828'}">${r.vendu ? eur(r.net) : '—'}</div>
@@ -561,14 +562,31 @@
       <button class="btn r w" type="button" data-rtdel>${d.id ? 'Retirer ce chantier du suivi' : ''}</button>`;
     if (!d.id) $('[data-rtdel]').remove();
   }
+  async function rtXls(r) {
+    const n = (x) => (Math.round(x * 100) / 100).toFixed(2).replace('.', ','), q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+    const L = [];
+    const row = (...a) => L.push(a.map((v) => typeof v === 'number' ? n(v) : q(v)).join(';'));
+    row('AS CLIMVENTIL — Rentabilité du chantier'); row('Chantier', r.nom); row('État', rtSt(r) + (r.doc.fin ? ' le ' + fmtD(r.doc.fin) : '')); row('Exporté le', fmtD(today())); row('');
+    row('Prix vendu HT (€)', r.vendu); row('Main-d\'œuvre (€)', r.mo); row('Matériel et achats (€)', r.achT - r.st); row('Sous-traitance (€)', r.st); row('Notes de frais HT (€)', r.frT);
+    row('Part des frais fixes, sans ta rémunération (€)', r.fixes); row('Coût total du chantier (€)', r.cout); row('Bénéfice du chantier (€)', r.net); row('Marge (%)', r.vendu ? r.net / r.vendu * 100 : 0);
+    row('Part de ta rémunération au prorata (€)', r.ger); row('Résultat après ta rémunération (€)', r.net - r.ger); row('');
+    row('Personne', 'Heures', 'Coût de l\'heure (€)', 'Coût (€)');
+    Object.keys(r.per).forEach((t) => { const x = r.per[t], tx = rtTaux(t); row(t, x.m / 60, tx == null ? '' : tx, tx == null ? '' : x.c); }); row('');
+    if (r.ach.length) { row('Achat', 'Type', 'Date', 'Montant HT (€)'); r.ach.forEach((a) => row(a.d || '', a.t || 'Matériel', fmtD(a.date), num(a.m))); row(''); }
+    row('Date', 'Personne', 'Début', 'Fin', 'Pause (min)', 'Heures');
+    [...r.H].sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.technicien).localeCompare(String(b.technicien))).forEach((h) => row(fmtD(h.date), h.technicien || '', h.debut || '', h.fin || '', num(h.pause), rtMins(h) / 60));
+    const name = ('Rentabilite ' + r.nom).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9 _-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60) + '.csv';
+    await dl.save({ filename: name, data: new Blob(['﻿' + L.join('\r\n')], { type: 'text/csv;charset=utf-8' }) });
+  }
   async function rtSave(key, patch) {
     const d = list('rentab').find((x) => x.key === key), nom = (d && d.nom) || rtKeys()[key] || key;
     if (d) await db.doc('rentab/' + d.id).set({ ...patch, maj: Date.now() }, { merge: true });
     else await db.collection('rentab').add({ key, nom, vendu: '', achats: [], ...patch, cree: Date.now(), maj: Date.now() });
   }
   document.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-rtopen],[data-rtback],[data-rtnew],[data-rtrm],[data-rtdv],[data-rtdel],[data-rtst],[data-rthome]'); if (!t) return;
+    const t = e.target.closest('[data-rtopen],[data-rtback],[data-rtnew],[data-rtrm],[data-rtdv],[data-rtdel],[data-rtst],[data-rthome],[data-rtxls]'); if (!t) return;
     try {
+      if (t.dataset.rtxls !== undefined) { await rtXls(rtCalc(rtCur)); return; }
       if (t.dataset.rthome) { rtCur = t.dataset.rthome; location.hash = 'plus/heurech'; return; }
       if (t.dataset.rtst) {
         const ns = t.dataset.rtst;
