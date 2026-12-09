@@ -363,18 +363,27 @@
       ${mine.length ? mine.map((x) => `<small>${x.type === 'depart' ? '🏁 Départ' : '✅ Arrivée'} à ${esc(arTime(x))} — ${esc(x.chantier)}</small>`).join('') : '<small>Appuie quand tu arrives sur le chantier, puis quand tu pars.</small>'}
       <div class="f" style="margin-top:8px"><label>Chantier</label><select data-arch>${ch.map((c) => `<option${last && last.chantier === c.nom ? ' selected' : ''}>${esc(c.nom)}</option>`).join('')}<option value="Autre">Autre / dépannage</option></select></div>
       <div class="row"><button class="btn p" type="button" data-ar="arrivee" style="flex:1">✅ J'arrive</button><button class="btn" type="button" data-ar="depart" style="flex:1">🏁 Je pars</button></div>
-      <small style="margin-top:6px">L'heure vient du serveur. Ta position est relevée une seule fois, au moment où tu appuies, pour le pointage.</small></div>`;
+      <small style="margin-top:6px">📍 Localisation obligatoire pour pointer : elle est relevée seulement au moment où tu appuies. La première fois, choisis « Autoriser lorsque l'appli est utilisée » : le téléphone ne redemandera plus.</small></div>`;
   }
   async function arPoint(type, btn) {
     if (arBusy) return; const f = arFs(); if (!f) return toast('Connexion requise');
     arBusy = true; toast('Localisation…');
-    const pos = await new Promise((ok) => { if (!navigator.geolocation) return ok(null); navigator.geolocation.getCurrentPosition((p) => ok(p), () => ok(null), { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }); });
+    let why = '';
+    const pos = await new Promise((ok) => { if (!navigator.geolocation) { why = 'nogeo'; return ok(null); } navigator.geolocation.getCurrentPosition((p) => ok(p), (er) => { why = er && er.code === 1 ? 'refus' : 'signal'; ok(null); }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 }); });
+    if (!pos) {
+      arBusy = false;
+      const box = btn && btn.closest('.px-msg'), msg = why === 'refus'
+        ? '📍 La localisation est obligatoire pour pointer. Va dans les Réglages du téléphone › Applis › AS CLIMVENTIL › Localisation, et choisis « Autoriser lorsque l\'appli est utilisée » (sur iPhone : Réglages › Safari › Localisation › Autoriser). Le téléphone ne le redemandera plus.'
+        : '📍 Position introuvable : active la localisation (GPS) du téléphone, attends quelques secondes et réessaie.';
+      if (box) { let m = box.querySelector('[data-armsg]'); if (!m) { m = document.createElement('small'); m.setAttribute('data-armsg', ''); m.style.cssText = 'display:block;margin-top:8px;color:#c62828'; box.appendChild(m); } m.textContent = msg; }
+      return toast('Pointage refusé : localisation obligatoire');
+    }
     try {
       if (!arNom) { try { const m = await f.doc('membres/' + uid).get(); arNom = (m.exists && m.data().nom) || email || 'Salarié'; } catch (e) { arNom = email || 'Salarié'; } }
       const d = { uid, nom: arNom, chantier: ((btn && btn.closest('.px-msg') && btn.closest('.px-msg').querySelector('[data-arch]')) || {}).value || '', type, jour: today(), t: firebase.firestore.FieldValue.serverTimestamp() };
-      if (pos) { d.lat = Math.round(pos.coords.latitude * 1e6) / 1e6; d.lng = Math.round(pos.coords.longitude * 1e6) / 1e6; d.acc = Math.round(pos.coords.accuracy || 0); } else d.sansPos = true;
+      d.lat = Math.round(pos.coords.latitude * 1e6) / 1e6; d.lng = Math.round(pos.coords.longitude * 1e6) / 1e6; d.acc = Math.round(pos.coords.accuracy || 0);
       await f.collection('arrivees').add(d);
-      toast((type === 'depart' ? 'Départ' : 'Arrivée') + ' enregistrée' + (pos ? '' : ' (position refusée : le gérant le verra)'));
+      toast((type === 'depart' ? 'Départ' : 'Arrivée') + ' enregistrée');
     } catch (e) { toast('Pointage impossible : vérifie la connexion'); }
     arBusy = false;
   }
