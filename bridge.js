@@ -31,6 +31,7 @@
   #lg .er{color:var(--hp,#f0675c);font-weight:600;min-height:1.4em}
   #lg .mute,#eq .mute{color:var(--mute,#93a4af);font-size:14px}
   .tb{display:flex;gap:6px;margin-left:8px}
+  .tb button[hidden]{display:none!important}
   .tb button{min-height:38px;min-width:38px;padding:0;display:grid;place-items:center;border-radius:9px;border:1.5px solid var(--line,#25343f);background:var(--card,#15212a);color:var(--ink,#e8eef2);font:600 13px Barlow,system-ui,sans-serif;cursor:pointer}
   #eq{position:fixed;inset:0;z-index:9000;background:var(--bg,#0c1419);overflow:auto;padding:calc(16px + env(safe-area-inset-top)) 16px 40px}
   #eq .in{max-width:640px;margin:0 auto;display:grid;gap:14px}
@@ -168,6 +169,7 @@
   let unsubTeam = null;
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function openTeam() {
+    if (!isOwner) return;
     if (!eq.isConnected) document.body.appendChild(eq);
     eq.hidden = false;
     if (unsubTeam) return;
@@ -177,8 +179,15 @@
       s.docs.forEach((d) => {
         const m = d.data();
         const r = el(`<div class="row ${m.actif ? '' : 'off'}"><div><b>${esc(m.nom)}</b><span class="mute">${esc(m.email)} — ${m.actif ? 'accès ouvert' : 'accès fermé'}</span></div>
-          <button class="btn ${m.actif ? 'r' : ''}" type="button">${m.actif ? 'Fermer l\'accès' : 'Rouvrir'}</button></div>`);
-        r.querySelector('button').addEventListener('click', async (ev) => {
+          <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="btn ${m.actif ? 'r' : ''}" type="button" data-tg>${m.actif ? 'Fermer l\'accès' : 'Rouvrir'}</button>${m.actif ? '' : '<button class="btn r" type="button" data-del>Supprimer</button>'}</div></div>`);
+        const del = r.querySelector('[data-del]');
+        if (del) del.addEventListener('click', async () => {
+          if (!confirm('Supprimer définitivement ' + m.nom + ' (' + m.email + ') de la liste ? Ses fiches déjà enregistrées restent.')) return;
+          del.disabled = true;
+          try { await fs.doc('membres/' + d.id).delete(); }
+          catch (e) { alert('Impossible : ' + (e.message || e)); del.disabled = false; }
+        });
+        r.querySelector('[data-tg]').addEventListener('click', async (ev) => {
           const b = ev.target;
           if (m.actif && !confirm('Fermer l\'accès de ' + m.nom + ' ?')) return;
           b.disabled = true;
@@ -422,13 +431,21 @@
       }
       return null;
     }
-    function fire(coll, kind, d, old) {
+    function fire(coll, kind, d, old, id) {
       if (!me) return;
+      if (coll === 'interventions' && kind === 'set' && id) {
+        /* une seule notification par fiche : à la création, puis à la signature */
+        const k = 'nfFi_' + id, st = (d && d.signature) ? 's' : 'e';
+        let prev = null; try { prev = localStorage.getItem(k); } catch (x) {}
+        if (prev === 's' || prev === st) return;
+        try { localStorage.setItem(k, st); } catch (x) {}
+      }
       let e = null; try { e = evt(coll, kind, d, old); } catch (er) {}
       if (!e) return;
       box(e[0]).add({ texte: String(e[1]).slice(0, 240), lien: e[2] || '', auteur: me.uid, nom: nom || (isOwner ? 'Le gérant' : me.email || ''), t: Date.now() }).catch(() => {});
     }
 
+    window.__nfPush = (b, t, l) => { if (!me) return; box(b).add({ texte: String(t).slice(0, 240), lien: l || '', auteur: me.uid, nom: nom || (isOwner ? 'Le gérant' : me.email || ''), t: Date.now() }).catch(() => {}); };
     /* on écoute les enregistrements de toute l'appli */
     const CR = FSN.CollectionReference && FSN.CollectionReference.prototype, DR = FSN.DocumentReference && FSN.DocumentReference.prototype;
     if (CR && DR) {
@@ -440,7 +457,7 @@
     };
     DR.set = function (data) {
       const r = oSet.apply(this, arguments), p = this.path.split('/');
-      if (p.length === 2) r.then(() => fire(p[0], 'set', data)).catch(() => {});
+      if (p.length === 2) r.then(() => fire(p[0], 'set', data, null, p[1])).catch(() => {});
       return r;
     };
     DR.update = function (data) {
@@ -527,7 +544,7 @@
 
   // modules ajoutés à l'appli (planning…)
   document.addEventListener('DOMContentLoaded', () => {
-    ['planning.js', 'modules.js'].forEach((f) => { const s = document.createElement('script'); s.src = f; document.body.appendChild(s); });
+    ['planning.js', 'modules.js', 'outils.js'].forEach((f) => { const s = document.createElement('script'); s.src = f; document.body.appendChild(s); });
   });
 
   window.claude = {

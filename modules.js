@@ -88,6 +88,7 @@
     const id = 'pxf-' + f.k, lab = `<label for="${id}">${esc(f.l)}</label>`;
     if (f.t === 'select') return `<div class="f">${lab}<select id="${id}" data-k="${f.k}">${f.o.map((o) => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`;
     if (f.t === 'area') return `<div class="f">${lab}<textarea id="${id}" data-k="${f.k}" placeholder="${esc(f.ph || '')}">${esc(v || '')}</textarea></div>`;
+    if (f.t === 'sig') return `<div class="f">${lab}<canvas id="${id}" data-k="${f.k}" data-sig="${v && String(v).startsWith('data:image/') ? 'old' : ''}" width="600" height="200" style="width:100%;height:150px;background:#fff;border:1.5px solid var(--line);border-radius:10px;touch-action:none"></canvas>${v && String(v).startsWith('data:image/') ? `<small class="mute">Déjà signé : <img src="${esc(v)}" alt="" style="height:40px;vertical-align:middle;background:#fff"> — signe à nouveau pour remplacer.</small>` : ''}<button class="btn" type="button" data-sigx="${id}" style="margin-top:6px">Effacer la signature</button></div>`;
     if (f.t === 'file') return `<div class="f">${lab}<input id="${id}" data-k="${f.k}" type="file" accept="${f.pdf === false ? 'image/*' : 'image/*,application/pdf'}">${v && v.data ? `<small class="mute">Fichier joint : ${esc(v.nom || '')} — choisis-en un autre pour le remplacer</small>` : ''}</div>`;
     const type = { date: 'date', num: 'text', tel: 'tel', mail: 'email' }[f.t] || 'text';
     return `<div class="f">${lab}<input id="${id}" data-k="${f.k}" type="${type}"${f.t === 'num' ? ' inputmode="decimal"' : ''}${f.list ? ` list="${f.list}"` : ''} value="${esc(v ?? (f.def ? f.def() : ''))}" placeholder="${esc(f.ph || '')}"${f.req ? ' required' : ''}></div>`;
@@ -96,6 +97,7 @@
     const d = {};
     for (const f of fields) {
       const el = $(`[data-k="${f.k}"]`, form); if (!el) continue;
+      if (f.t === 'sig') { d[f.k] = el.dataset.drawn ? el.toDataURL('image/png') : (el.dataset.sig === 'old' && old ? old[f.k] || '' : ''); continue; }
       if (f.t === 'file') { if (el.files && el.files[0]) d[f.k] = await toFile(el.files[0]); else if (old && old[f.k]) d[f.k] = old[f.k]; }
       else d[f.k] = el.value.trim();
     }
@@ -118,7 +120,7 @@
       return `<b>${esc(c.nom)}</b>${c.adresse ? `<small>${esc(c.adresse)}</small>` : ''}<small>${[c.tel, c.mail].filter(Boolean).map(esc).join(' · ')}</small>
       ${c.note ? `<small>${esc(c.note)}</small>` : ''}
       <details style="margin-top:6px"><summary class="mute" style="cursor:pointer">${I.length} intervention${I.length > 1 ? 's' : ''} · ${eq.length} équipement${eq.length > 1 ? 's' : ''}</summary>
-      ${eq.map((e) => `<small>• ${esc(e.equip)} — ${esc(e.fluide || '')}${e.charge ? ' · ' + esc(e.charge) + ' kg' : ''}</small>`).join('')}
+      ${eq.map((e) => { const tq = window.__teq ? window.__teq(e.fluide, e.charge) : null, mo = window.__ctrlMois ? window.__ctrlMois(tq) : null, nx = mo && e.date ? addM(e.date, mo) : ''; return `<small>• ${esc(e.equip)} — ${esc(e.fluide || '')}${e.charge ? ' · ' + esc(e.charge) + ' kg' : ''}${tq != null && num(e.charge) ? ' · ' + esc((Math.round(tq * 100) / 100).toLocaleString('fr-FR')) + ' t éq. CO₂' : ''}${nx ? ' · contrôle d\'étanchéité ' + (days(nx) < 0 ? '<b style="display:inline;font-size:inherit;color:var(--hp)">en retard (' + esc(fmtD(nx)) + ')</b>' : 'avant le ' + esc(fmtD(nx))) : mo === 0 ? ' · pas de contrôle périodique (< 5 t éq. CO₂)' : ''} <button class="lk" type="button" data-eqqrc="${esc(c.nom)}|${esc(e.equip)}">🏷️ Étiquette QR</button></small>`; }).join('')}
       ${I.slice(0, 15).map((i) => `<button class="lk" type="button" data-open="${esc(i.id)}" style="display:block;margin-top:4px">${esc(fmtD(i.date))} — ${esc(i.type || '')}</button>`).join('')}</details>
       <div class="row">${c.adresse ? `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.adresse)}">Itinéraire</a>` : ''}${telHref(c.tel) ? `<a class="btn" href="${telHref(c.tel)}">Appeler</a>` : ''}<button class="btn" type="button" data-pxedit="${esc(c.id)}">Modifier</button></div>`;
     },
@@ -131,7 +133,7 @@
     fields: [{ k: 'nom', l: 'Nom du chantier', req: 1, ph: 'Ex. : Immeuble Épicure, Caviste Chennevières…' }, { k: 'client', l: 'Client', list: 'clients' }, { k: 'adresse', l: 'Adresse du chantier', req: 1 }, { k: 'acces', l: 'Accès (code, étage, parking, clés…)', t: 'area' }, { k: 'contact', l: 'Contact sur place' }, { k: 'tel', l: 'Téléphone du contact', t: 'tel' }, { k: 'debut', l: 'Début', t: 'date' }, { k: 'fin', l: 'Fin prévue', t: 'date' }, { k: 'statut', l: 'Statut', t: 'select', o: ['En cours', 'À venir', 'Terminé'] }, { k: 'plan', l: 'Plan ou photo de l\'accès (facultatif)', t: 'file', pdf: false }],
     sort: (a, b) => ['En cours', 'À venir', 'Terminé'].indexOf(a.statut) - ['En cours', 'À venir', 'Terminé'].indexOf(b.statut) || String(a.nom).localeCompare(String(b.nom)),
     card: (c) => `${tag(c.statut || 'En cours', c.statut === 'Terminé' ? '' : 't-ent')}<b>${esc(c.nom)}</b>${c.client ? `<small>${esc(c.client)}</small>` : ''}<small>📍 ${esc(c.adresse || '')}</small>${c.acces ? `<small>🔑 ${esc(c.acces)}</small>` : ''}${c.contact || c.tel ? `<small>👤 ${esc([c.contact, c.tel].filter(Boolean).join(' · '))}</small>` : ''}${c.debut || c.fin ? `<small>${c.debut ? 'du ' + esc(fmtD(c.debut)) : ''}${c.fin ? ' au ' + esc(fmtD(c.fin)) : ''}</small>` : ''}
-      <div class="row">${c.adresse ? `<a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.adresse)}">Itinéraire</a><a class="btn" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(c.adresse)}&navigate=yes">Waze</a>` : ''}${telHref(c.tel) ? `<a class="btn" href="${telHref(c.tel)}">Appeler</a>` : ''}${c.plan ? `<button class="btn" type="button" data-pxfile="${esc(c.id)}" data-f="plan">Plan</button>` : ''}${owner ? `<button class="btn" type="button" data-pxedit="${esc(c.id)}">Modifier</button>` : ''}</div>`,
+      <div class="row">${c.adresse ? `<a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.adresse)}">Itinéraire</a><a class="btn" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(c.adresse)}&navigate=yes">Waze</a>` : ''}${telHref(c.tel) ? `<a class="btn" href="${telHref(c.tel)}">Appeler</a>` : ''}${c.plan ? `<button class="btn" type="button" data-pxfile="${esc(c.id)}" data-f="plan">Plan</button>` : ''}<button class="btn p" type="button" data-otdos="${esc(c.id)}">📁 Dossier</button>${owner ? `<button class="btn" type="button" data-pxedit="${esc(c.id)}">Modifier</button>` : ''}</div>`,
   };
 
   // 3. Matériel à charger
@@ -226,11 +228,66 @@
   P.devis = { t: 'Devis rapide', ic: '💶', d: 'Devis sur place dans ta trame, en PDF', own: 1, coll: 'devis', custom: 1 };
   // 8. Heures par chantier, 13. Statistiques, réglages, pointage
   P.heurech = { t: 'Heures par chantier', ic: '⏱️', d: 'Temps passé et coût main-d\'œuvre par chantier', own: 1, custom: 1 };
+  // PV d'essais : épreuve azote + tirage au vide, signé sur place
+  const pvOk = ['Conforme', 'Non conforme'];
+  P.pv = {
+    t: "PV d'essais", ic: '🧪', d: 'Épreuve azote et tirage au vide, signés sur place', coll: 'pv', mine: 1,
+    fields: [{ k: 'date', l: 'Date', t: 'date', def: today }, { k: 'client', l: 'Client', req: 1, list: 'clients' }, { k: 'adresse', l: 'Adresse du chantier' },
+      { k: 'install', l: 'Installation (marque, modèles, n° de série)', t: 'area' }, { k: 'fluide', l: 'Fluide', t: 'select', o: ['R32', 'R410A', 'R454B', 'R407C', 'R134a', 'R290', 'Autre'] },
+      { k: 'az_p', l: "Épreuve azote — pression d'épreuve (bar)", t: 'num' }, { k: 'az_d', l: 'Durée de maintien (h)', t: 'num' },
+      { k: 'az_p1', l: 'Pression au début (bar)', t: 'num' }, { k: 'az_p2', l: 'Pression à la fin (bar)', t: 'num' },
+      { k: 'az_t1', l: 'Température au début (°C)', t: 'num' }, { k: 'az_t2', l: 'Température à la fin (°C)', t: 'num' },
+      { k: 'az_r', l: 'Résultat épreuve azote', t: 'select', o: pvOk },
+      { k: 'v_d', l: 'Tirage au vide — durée (min)', t: 'num' }, { k: 'v_v', l: 'Vide atteint (microns)', t: 'num' },
+      { k: 'v_m', l: 'Temps de maintien (min)', t: 'num' }, { k: 'v_r', l: 'Vide après maintien (microns)', t: 'num' },
+      { k: 'v_res', l: 'Résultat tirage au vide', t: 'select', o: pvOk },
+      { k: 'ch_u', l: 'Charge usine (kg)', t: 'num' }, { k: 'ch_a', l: 'Charge complémentaire ajoutée (kg)', t: 'num' },
+      { k: 'obs', l: 'Observations', t: 'area' }, { k: 'tech', l: 'Technicien' }, { k: 'sig_t', l: 'Signature du technicien', t: 'sig' },
+      { k: 'cl_nom', l: 'Nom du représentant du client' }, { k: 'sig_c', l: 'Signature du client', t: 'sig' }],
+    sort: (a, b) => String(b.date).localeCompare(String(a.date)),
+    card: (x) => `${tag(x.az_r === 'Non conforme' || x.v_res === 'Non conforme' ? 'Non conforme' : 'Conforme', x.az_r === 'Non conforme' || x.v_res === 'Non conforme' ? 't-dep' : 't-ent')}<b>${esc(x.client)}</b><small>${esc(fmtD(x.date))}${x.adresse ? ' · ' + esc(x.adresse) : ''}</small><small>Azote ${esc(x.az_p || '?')} bar / ${esc(x.az_d || '?')} h · Vide ${esc(x.v_v || '?')} µ${x.tech ? ' · ' + esc(x.tech) : ''}${x.sig_c ? ' · signé ✔' : ''}</small>
+      <div class="row">${owner ? `<button class="btn p" type="button" data-pvpdf="${esc(x.id)}">PDF</button>` : ''}<button class="btn" type="button" data-pxedit="${esc(x.id)}">Modifier</button></div>`,
+  };
+  P.assistant = { t: 'Assistant Claude', ic: '🤖', d: 'Panne, code erreur, liaisons frigo, réglementation : pose ta question', ot: 'ai' };
+  // Attachements : travaux supplémentaires signés par le donneur d'ordre
+  P.attach = {
+    t: 'Attachements', ic: '✍️', d: "Travaux en plus signés par le donneur d'ordre sur place", coll: 'attach', mine: 1,
+    fields: [{ k: 'date', l: 'Date', t: 'date', def: today }, { k: 'chantier', l: 'Chantier', req: 1, list: 'clients' }, { k: 'do', l: "Donneur d'ordre (société)" },
+      { k: 'travaux', l: 'Travaux supplémentaires réalisés', t: 'area', req: 1 }, { k: 'heures', l: 'Heures passées', t: 'num' }, { k: 'nb', l: 'Nombre de techniciens', t: 'num' },
+      { k: 'mat', l: 'Matériel fourni', t: 'area' }, { k: 'photo', l: 'Photo', t: 'file', pdf: false },
+      { k: 'tech', l: 'Technicien' }, { k: 'sig_nom', l: "Nom et fonction du signataire (chef de chantier…)" }, { k: 'sig_c', l: "Signature du donneur d'ordre", t: 'sig' }],
+    sort: (a, b) => String(b.date).localeCompare(String(a.date)),
+    card: (x) => `${tag(x.sig_c ? 'Signé' : 'Non signé', x.sig_c ? 't-ent' : 't-dep')}<b>${esc(x.chantier)}</b><small>${esc(fmtD(x.date))}${x.do ? ' · ' + esc(x.do) : ''}${x.heures ? ' · ' + esc(x.heures) + ' h' : ''}${x.nb ? ' × ' + esc(x.nb) + ' tech.' : ''}</small><small>${esc(String(x.travaux || '').slice(0, 140))}</small>
+      <div class="row">${owner ? `<button class="btn p" type="button" data-fpdf="attach|${esc(x.id)}">PDF</button>` : ''}${x.photo ? `<button class="btn" type="button" data-pxfile="${esc(x.id)}" data-f="photo">Photo</button>` : ''}<button class="btn" type="button" data-pxedit="${esc(x.id)}">Modifier</button></div>`,
+  };
+  // Réserves de fin de chantier et PV de levée
+  P.reserves = {
+    t: 'Réserves', ic: '📝', d: 'Réserves de fin de chantier et PV de levée signé', coll: 'reserves', mine: 1,
+    fields: [{ k: 'date', l: 'Date', t: 'date', def: today }, { k: 'chantier', l: 'Chantier', req: 1, list: 'clients' }, { k: 'client', l: 'Client / maître d\'ouvrage' },
+      { k: 'liste', l: 'Réserves (une par ligne)', t: 'area', ph: 'Goulotte salon à reprendre\nÉtiquetage des unités\n…' }, { k: 'faites', l: 'Réserves levées (une par ligne)', t: 'area' },
+      { k: 'statut', l: 'Statut', t: 'select', o: ['Réserves en cours', 'Toutes les réserves levées'] }, { k: 'photo', l: 'Photo', t: 'file', pdf: false },
+      { k: 'tech', l: 'Technicien' }, { k: 'cl_nom', l: 'Nom du client signataire' }, { k: 'sig_c', l: 'Signature du client', t: 'sig' }],
+    sort: (a, b) => String(b.date).localeCompare(String(a.date)),
+    card: (x) => `${tag(x.statut || 'Réserves en cours', x.statut === 'Toutes les réserves levées' ? 't-ent' : 't-dep')}<b>${esc(x.chantier)}</b><small>${esc(fmtD(x.date))}${x.client ? ' · ' + esc(x.client) : ''} · ${String(x.liste || '').split('\n').filter((l) => l.trim()).length} réserve(s)${x.sig_c ? ' · signé ✔' : ''}</small>
+      <div class="row">${owner ? `<button class="btn p" type="button" data-fpdf="reserves|${esc(x.id)}">PDF</button>` : ''}${x.photo ? `<button class="btn" type="button" data-pxfile="${esc(x.id)}" data-f="photo">Photo</button>` : ''}<button class="btn" type="button" data-pxedit="${esc(x.id)}">Modifier</button></div>`,
+  };
+  // Outillage : qui a quoi, et contrôles / étalonnages
+  P.outillage = {
+    t: 'Outillage', ic: '🔧', d: 'Qui a quel outil, dans quel camion, contrôles annuels', coll: 'outillage', addOwnerOnly: 1,
+    fields: [{ k: 'nom', l: 'Outil', req: 1, ph: 'Détecteur de fuite Bosch, pompe à vide, balance…' }, { k: 'serie', l: 'N° de série' }, { k: 'lieu', l: 'Où ?', t: 'select', o: ['Dépôt', ...CAMIONS] },
+      { k: 'qui', l: 'Technicien qui l\'a' }, { k: 'ctrl', l: 'Prochain contrôle / étalonnage', t: 'date' }, { k: 'note', l: 'Note' }],
+    sort: (a, b) => String(a.nom).localeCompare(String(b.nom)),
+    alerts: (L) => L.filter((o) => o.ctrl && days(o.ctrl) <= 30),
+    card: (o) => `${due(o.ctrl, 'Contrôle')}<b>${esc(o.nom)}</b><small>${esc(o.lieu || 'Dépôt')}${o.qui ? ' · ' + esc(o.qui) : ''}${o.serie ? ' · n° ' + esc(o.serie) : ''}</small>${o.ctrl ? `<small>Prochain contrôle : ${esc(fmtD(o.ctrl))}</small>` : ''}${o.note ? `<small>${esc(o.note)}</small>` : ''}
+      ${owner ? `<div class="row"><button class="btn" type="button" data-pxedit="${esc(o.id)}">Modifier</button></div>` : ''}`,
+  };
+  P.scan = { t: 'Scanner une machine', ic: '🏷️', d: "Photo de l'étiquette QR : historique de l'équipement", ot: 'scan' };
+  P.calculs = { t: 'Charge additionnelle', ic: '🧮', d: 'Fluide à ajouter selon la marque et la longueur de ligne liquide', ot: 1 };
   P.stats = { t: 'Statistiques', ic: '📊', d: 'Interventions, fluides et heures par mois', own: 1, custom: 1 };
   P.pointage = { t: 'Pointage', ic: '🕒', d: 'Heures d\'arrivée et de départ', link: 'heures' };
   P.reglages = { t: 'Réglages', ic: '⚙️', d: 'Lien d\'avis Google, taux horaire, banque', own: 1, custom: 1 };
 
-  const ORDER = ['chantiers', 'clients', 'contrats', 'devis', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'heurech', 'stats', 'reglages'];
+  const ORDER = ['chantiers', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'clients', 'contrats', 'devis', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'heurech', 'stats', 'reglages'];
 
   /* ---------- rendu ---------- */
   let cur = null, editId = null, month = today().slice(0, 7);
@@ -240,7 +297,7 @@
     const n = p.alerts(list(p.coll)).length; return n ? `<span class="px-badge">${n}</span>` : '';
   }
   function renderMenu() {
-    sec.innerHTML = `<div class="sec" style="margin-top:0"><h2>Plus</h2></div><div class="px-menu">${ORDER.filter(visible).map((k) => `<button class="px-tile" type="button" data-pxgo="${k}"><span class="px-ic">${P[k].ic}</span><b>${esc(P[k].t)} ${badge(k)}</b><small>${esc(P[k].d)}</small></button>`).join('')}</div>`;
+    sec.innerHTML = `<div class="sec" style="margin-top:0"><h2>Plus</h2></div><div class="px-menu">${ORDER.filter(visible).map((k) => `<button class="px-tile" type="button" ${P[k].ot === 'ai' ? 'data-otai' : P[k].ot === 'scan' ? 'data-otscan' : P[k].ot ? 'data-otcalc' : `data-pxgo="${k}"`}><span class="px-ic">${P[k].ic}</span><b>${esc(P[k].t)} ${badge(k)}</b><small>${esc(P[k].d)}</small></button>`).join('')}</div>`;
   }
   function pageHead(p) { return `<div class="sec" style="margin-top:0"><button class="btn" type="button" data-pxgo="">‹ Plus</button><h2 style="flex:1;margin-left:10px">${esc(p.t)}</h2></div>`; }
   function renderPage(k) {
@@ -333,6 +390,89 @@
   function dvSum() { const el = $('#dv-sum'); if (!el) return; dvRead(); const t = dvTot({ lignes: dvLines, tva: $('#dv-t').value }); el.innerHTML = `Total HT <b>${eur(t.ht)}</b> · ${t.r ? 'TVA ' + eur(t.tva) + ' · TTC <b>' + eur(t.ttc) + '</b>' : 'TVA autoliquidée'} · acompte 40 % : ${eur(t.ttc * .4)}`; }
   let plP = null; const loadPdfLib = () => plP || (plP = new Promise((ok, ko) => { if (window.PDFLib) return ok(window.PDFLib); const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js'; s.onload = () => ok(window.PDFLib); s.onerror = () => { plP = null; ko(new Error('Module PDF indisponible')); }; document.head.appendChild(s); }));
   const logoP = () => fetch('logo.png').then((r) => r.arrayBuffer()).catch(() => null);
+  async function pvPdf(d) {
+    if (!dl) return toast('Téléchargement indisponible');
+    toast('Préparation du PV…');
+    const [L, lg] = await Promise.all([loadPdfLib(), logoP()]);
+    const doc = await L.PDFDocument.create(), F = await doc.embedFont(L.StandardFonts.Helvetica), B = await doc.embedFont(L.StandardFonts.HelveticaBold);
+    const blue = L.rgb(.29, .56, .89), ink = L.rgb(.13, .13, .13), grey = L.rgb(.42, .42, .42), PW = 595.28, PH = 841.89, M = 36, W = PW - 2 * M;
+    const clean = (s) => String(s ?? '').replace(/µ/g, 'u').replace(/[^\n\x20-\x7E\xA0-\xFFŒœ€‘’“”–—…•]/g, '');
+    const pg = doc.addPage([PW, PH]); let t = 0;
+    const txt = (s, x, top, sz = 10, f = F, c = ink, al) => { s = clean(s); const w = f.widthOfTextAtSize(s, sz); pg.drawText(s, { x: al === 'r' ? x - w : x, y: PH - top - sz * .8, size: sz, font: f, color: c }); };
+    const wrap = (s, sz, w) => { const out = []; clean(s).split('\n').forEach((par) => { let c = ''; par.split(/\s+/).filter(Boolean).forEach((wd) => { const x = c ? c + ' ' + wd : wd; if (F.widthOfTextAtSize(x, sz) <= w) c = x; else { if (c) out.push(c); c = wd; } }); out.push(c); }); return out; };
+    if (lg) { try { const im = await doc.embedPng(lg); pg.drawImage(im, { x: M, y: PH - 100, width: 70, height: 70 }); } catch (e) {} }
+    txt('AS ClimVentil', 116, 40, 13, B, blue); ['3 Rue du Mont Cassin, 94480 Ablon-sur-Seine', 'asclimventil@yahoo.com — 06 99 09 58 97', 'Attestation de capacité ACO / SQ025651-001'].forEach((l, k) => txt(l, 116, 58 + k * 12, 9));
+    txt("PROCÈS-VERBAL D'ESSAIS", PW - M, 40, 14, B, blue, 'r'); txt('Date : ' + fmtD(d.date), PW - M, 60, 10, F, grey, 'r');
+    t = 120;
+    const sec = (title) => { t += 8; pg.drawRectangle({ x: M, y: PH - t - 18, width: W, height: 18, color: blue }); txt(title, M + 8, t + 5, 10, B, L.rgb(1, 1, 1)); t += 26; };
+    const row = (a, b) => { txt(a, M + 8, t, 10, F, grey); txt(b || '—', M + 230, t, 10, B); t += 15; };
+    sec('Installation'); row('Client', d.client); row('Adresse', d.adresse); wrap(d.install || '', 10, W - 240).slice(0, 4).forEach((l, k) => { if (!k) txt('Équipements', M + 8, t, 10, F, grey); txt(l, M + 230, t, 10, B); t += 14; }); if (!d.install) row('Équipements', ''); row('Fluide frigorigène', d.fluide);
+    sec("Épreuve de résistance à l'azote"); row("Pression d'épreuve", d.az_p ? d.az_p + ' bar' : ''); row('Durée de maintien', d.az_d ? d.az_d + ' h' : '');
+    row('Pression début / fin', (d.az_p1 || '?') + ' bar / ' + (d.az_p2 || '?') + ' bar'); row('Température début / fin', (d.az_t1 || '?') + ' °C / ' + (d.az_t2 || '?') + ' °C'); row('Résultat', d.az_r);
+    sec('Tirage au vide'); row('Durée du tirage', d.v_d ? d.v_d + ' min' : ''); row('Vide atteint', d.v_v ? d.v_v + ' microns' : ''); row('Temps de maintien', d.v_m ? d.v_m + ' min' : ''); row('Vide après maintien', d.v_r ? d.v_r + ' microns' : ''); row('Résultat', d.v_res);
+    sec('Charge en fluide'); row('Charge usine', d.ch_u ? d.ch_u + ' kg' : ''); row('Charge complémentaire', d.ch_a ? d.ch_a + ' kg' : ''); row('Charge totale', (num(d.ch_u) + num(d.ch_a)) ? String(Math.round((num(d.ch_u) + num(d.ch_a)) * 1000) / 1000).replace('.', ',') + ' kg' : '');
+    if (d.obs) { sec('Observations'); wrap(d.obs, 10, W - 16).slice(0, 6).forEach((l) => { txt(l, M + 8, t, 10); t += 13; }); }
+    t += 14; const sw = (W - 16) / 2;
+    for (const [k, [a, b, sg]] of [['Le technicien', d.tech, d.sig_t], ['Le client', d.cl_nom, d.sig_c]].entries()) {
+      const x = M + k * (sw + 16); txt(a, x, t, 10, B, blue); txt(b || '', x, t + 14, 10);
+      pg.drawRectangle({ x, y: PH - t - 110, width: sw, height: 80, borderColor: L.rgb(.8, .82, .85), borderWidth: .8 });
+      if (sg && String(sg).startsWith('data:image/png')) { try { const im = await doc.embedPng(sg); const h = Math.min(74, (sw - 10) * im.height / im.width); pg.drawImage(im, { x: x + 5, y: PH - t - 107, width: h * im.width / im.height, height: h }); } catch (e) {} }
+    }
+    txt('AS ClimVentil SASU au capital de 30 000€ - SIRET 89511600200018 - N° de TVA : FR18895116002', M, 805, 7, F, grey);
+    const out = await doc.save();
+    await dl.save({ filename: safeName('PV essais ' + d.client + ' ' + fmtD(d.date).replace(/\//g, '-')) + '.pdf', data: new Blob([out], { type: 'application/pdf' }) });
+  }
+  async function formPdf(kind, d) {
+    if (!dl) return toast('Téléchargement indisponible');
+    toast('Préparation du PDF…');
+    const [L, lg] = await Promise.all([loadPdfLib(), logoP()]);
+    const doc = await L.PDFDocument.create(), F = await doc.embedFont(L.StandardFonts.Helvetica), B = await doc.embedFont(L.StandardFonts.HelveticaBold);
+    const blue = L.rgb(.29, .56, .89), ink = L.rgb(.13, .13, .13), grey = L.rgb(.42, .42, .42), PW = 595.28, PH = 841.89, M = 36, W = PW - 2 * M;
+    const clean = (s) => String(s ?? '').replace(/[^\n\x20-\x7E\xA0-\xFFŒœ€‘’“”–—…•]/g, '');
+    let pg = doc.addPage([PW, PH]), t = 0;
+    const txt = (s, x, top, sz = 10, f = F, c = ink, al) => { s = clean(s); const w = f.widthOfTextAtSize(s, sz); pg.drawText(s, { x: al === 'r' ? x - w : x, y: PH - top - sz * .8, size: sz, font: f, color: c }); };
+    const wrap = (s, sz, w) => { const out = []; clean(s).split('\n').forEach((par) => { let c = ''; par.split(/\s+/).filter(Boolean).forEach((wd) => { const x = c ? c + ' ' + wd : wd; if (F.widthOfTextAtSize(x, sz) <= w) c = x; else { if (c) out.push(c); c = wd; } }); out.push(c); }); return out; };
+    const need = (h) => { if (t + h > 780) { pg = doc.addPage([PW, PH]); t = 50; } };
+    if (lg) { try { const im = await doc.embedPng(lg); pg.drawImage(im, { x: M, y: PH - 100, width: 70, height: 70 }); } catch (e) {} }
+    txt('AS ClimVentil', 116, 40, 13, B, blue); ['3 Rue du Mont Cassin, 94480 Ablon-sur-Seine', 'asclimventil@yahoo.com — 06 99 09 58 97'].forEach((l, k) => txt(l, 116, 58 + k * 12, 9));
+    const title = kind === 'attach' ? 'ATTACHEMENT — TRAVAUX SUPPLÉMENTAIRES' : (d.statut === 'Toutes les réserves levées' ? 'PV DE LEVÉE DES RÉSERVES' : 'LISTE DES RÉSERVES');
+    txt(title, PW - M, 40, 12, B, blue, 'r'); txt('Date : ' + fmtD(d.date), PW - M, 60, 10, F, grey, 'r');
+    t = 118;
+    const sec = (s) => { need(40); t += 6; pg.drawRectangle({ x: M, y: PH - t - 18, width: W, height: 18, color: blue }); txt(s, M + 8, t + 5, 10, B, L.rgb(1, 1, 1)); t += 26; };
+    const row = (a, b) => { need(16); txt(a, M + 8, t, 10, F, grey); txt(b || '—', M + 200, t, 10, B); t += 15; };
+    const para = (s) => wrap(s || '—', 10, W - 16).forEach((l) => { need(14); txt(l, M + 8, t, 10); t += 13; });
+    const list = (s) => String(s || '').split('\n').map((l) => l.trim()).filter(Boolean).forEach((l) => wrap('• ' + l, 10, W - 16).forEach((x) => { need(14); txt(x, M + 8, t, 10); t += 13; }));
+    if (kind === 'attach') {
+      sec('Chantier'); row('Chantier', d.chantier); row("Donneur d'ordre", d.do); row('Technicien', d.tech);
+      sec('Travaux supplémentaires réalisés'); para(d.travaux);
+      sec('Temps et matériel'); row('Heures passées', d.heures ? d.heures + ' h' : ''); row('Nombre de techniciens', d.nb); if (d.mat) { t += 2; txt('Matériel fourni :', M + 8, t, 10, F, grey); t += 14; list(d.mat); }
+    } else {
+      sec('Chantier'); row('Chantier', d.chantier); row('Client', d.client); row('Technicien', d.tech);
+      sec('Réserves'); list(d.liste || '—');
+      if (d.faites) { sec('Réserves levées'); list(d.faites); }
+      row('Statut', d.statut);
+    }
+    if (d.photo && d.photo.data) { try { const im = await doc.embedJpg(d.photo.data); const h = Math.min(220, (W / 2) * im.height / im.width); need(h + 20); t += 8; pg.drawImage(im, { x: M + 8, y: PH - t - h, width: h * im.width / im.height, height: h }); t += h + 8; } catch (e) {} }
+    need(130); t += 14;
+    txt(kind === 'attach' ? "Bon pour accord du donneur d'ordre" : 'Signature du client', M, t, 10, B, blue); txt((kind === 'attach' ? d.sig_nom : d.cl_nom) || '', M, t + 14, 10);
+    pg.drawRectangle({ x: M, y: PH - t - 110, width: W / 2, height: 80, borderColor: L.rgb(.8, .82, .85), borderWidth: .8 });
+    if (d.sig_c && String(d.sig_c).startsWith('data:image/png')) { try { const im = await doc.embedPng(d.sig_c); const h = Math.min(74, (W / 2 - 10) * im.height / im.width); pg.drawImage(im, { x: M + 5, y: PH - t - 107, width: h * im.width / im.height, height: h }); } catch (e) {} }
+    doc.getPages().forEach((p) => p.drawText(clean('AS ClimVentil SASU au capital de 30 000€ - SIRET 89511600200018 - N° de TVA : FR18895116002'), { x: M, y: PH - 812, size: 7, font: F, color: grey }));
+    const out = await doc.save();
+    await dl.save({ filename: safeName((kind === 'attach' ? 'Attachement ' : 'Reserves ') + d.chantier + ' ' + fmtD(d.date).replace(/\//g, '-')) + '.pdf', data: new Blob([out], { type: 'application/pdf' }) });
+  }
+  // signature au doigt dans les formulaires
+  let sigC = null;
+  const sigPt = (c, e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+  document.addEventListener('pointerdown', (e) => { const c = e.target.closest && e.target.closest('canvas[data-sig]'); if (!c) return; e.preventDefault(); sigC = c; c.setPointerCapture(e.pointerId); const g = c.getContext('2d'); g.lineWidth = 3; g.lineCap = 'round'; g.strokeStyle = '#10202c'; if (!c.dataset.drawn) { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); } c.dataset.drawn = '1'; const [x, y] = sigPt(c, e); g.beginPath(); g.moveTo(x, y); });
+  document.addEventListener('pointermove', (e) => { if (!sigC) return; const g = sigC.getContext('2d'), [x, y] = sigPt(sigC, e); g.lineTo(x, y); g.stroke(); });
+  document.addEventListener('pointerup', () => { sigC = null; });
+  document.addEventListener('click', async (e) => {
+    const x = e.target.closest('[data-sigx],[data-pvpdf],[data-fpdf]'); if (!x) return;
+    if (x.dataset.fpdf) { const [kd, id] = x.dataset.fpdf.split('|'); const d = list(kd).find((z) => z.id === id); if (d) formPdf(kd, d).catch(() => toast('PDF impossible')); return; }
+    if (x.dataset.sigx) { const c = $('#' + x.dataset.sigx); c.getContext('2d').clearRect(0, 0, c.width, c.height); delete c.dataset.drawn; c.dataset.sig = ''; return; }
+    if (x.dataset.pvpdf) { const d = list('pv').find((z) => z.id === x.dataset.pvpdf); if (d) pvPdf(d).catch(() => toast('PDF impossible')); }
+  });
   async function devisPdf(d) {
     if (!dl) return toast('Téléchargement indisponible');
     toast('Préparation du devis…');
@@ -485,7 +625,7 @@
     if (f.id === 'rg-f') {
       e.preventDefault(); const v = (id) => $('#' + id).value.trim();
       cfg = { avis: v('rg-avis'), taux: v('rg-taux'), coef: v('rg-coef'), iban: v('rg-iban'), bic: v('rg-bic'), cond: v('rg-cond') };
-      try { await db.doc('config/app').set(cfg, { merge: true }); toast('Réglages enregistrés'); } catch (er) { toast('Enregistrement impossible'); }
+      try { await db.doc('config/app').set(cfg, { merge: true }); await db.doc('config/avis').set({ url: cfg.avis || '' }); toast('Réglages enregistrés'); } catch (er) { toast('Enregistrement impossible'); }
     }
     if (f.id === 'dv-f') {
       e.preventDefault(); dvRead();
@@ -504,7 +644,7 @@
     if (!db) return;
     watch('messages'); watch('chantiers');
     if (owner) {
-      ['vehicules', 'contrats', 'documents', 'stock', 'clients'].forEach((c) => watch(c));
+      ['vehicules', 'contrats', 'documents', 'stock', 'clients', 'outillage'].forEach((c) => watch(c));
       watch('conges', 1);
       db.doc('config/app').onSnapshot((d) => { cfg = d.exists ? d.data() : {}; }, () => {});
       db.collection('interventions').orderBy('date', 'desc').limit(1000).onSnapshot((s) => { cache.interventions = s.docs.map((d) => ({ id: d.id, ...d.data() })); refresh(); }, () => {});

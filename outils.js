@@ -1,0 +1,589 @@
+/* Outils terrain AS CLIMVENTIL :
+   1. Calcul de la charge additionnelle (marque + longueur de ligne liquide)
+   2. Dossier du chantier (plans du gérant, photos et vidéos des salariés)
+   3. QR code « Avis Google » après la signature d'une fiche
+   4. Tonnes éq. CO2 et prochain contrôle d'étanchéité par équipement */
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const num = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : 0; };
+  const fr = (n, d = 2) => (Math.round(n * 10 ** d) / 10 ** d).toLocaleString('fr-FR', { maximumFractionDigits: d });
+  const toast = (m) => { const t = $('#toast'); if (!t) return; t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 3000); };
+  const when = (t) => new Date(t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+  let fs = null, owner = false, uid = null, nom = '', avis = '', CH = null;
+
+  const css = document.createElement('style');
+  css.textContent = `
+  .ot-ov{position:fixed;inset:0;z-index:55;background:var(--bg,#f4f6f8);overflow:auto;padding:14px 14px 90px}.ot-ov[hidden]{display:none}
+  .ot-hd{display:flex;align-items:center;gap:10px;margin-bottom:12px}.ot-hd h2{flex:1;font:700 24px/1.1 "Barlow Condensed",sans-serif;margin:0}
+  .ot-bt{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:14px}
+  .ot-bt label,.ot-bt button{min-height:52px;font-size:16px;display:flex;align-items:center;justify-content:center;gap:6px;position:relative;overflow:hidden}
+  .ot-bt input[type=file]{position:absolute;inset:0;opacity:0}
+  .ot-sec{font:700 19px "Barlow Condensed",sans-serif;margin:14px 0 8px}
+  .ot-gr{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+  .ot-th{position:relative;background:var(--card,#fff);border:1px solid var(--line,#dde3e8);border-radius:10px;overflow:hidden;cursor:pointer}
+  .ot-th img{width:100%;height:100px;object-fit:cover;display:block}.ot-th .vi{height:100px;display:grid;place-items:center;font-size:34px;background:#1d2a33;color:#fff}
+  .ot-th small{display:block;padding:4px 6px;font-size:11px;color:var(--mute,#667);line-height:1.25}
+  .ot-th button{position:absolute;top:4px;right:4px;width:28px;height:28px;min-height:0;padding:0;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff}
+  #ot-view{position:fixed;inset:0;z-index:70;background:#000;display:flex;flex-direction:column}#ot-view[hidden]{display:none}
+  #ot-view .sc{flex:1;overflow:auto;display:flex;align-items:flex-start;justify-content:center}
+  #ot-view img{max-width:100%;transition:none}#ot-view img.z2{max-width:none;width:220%}#ot-view img.z3{max-width:none;width:400%}
+  #ot-view video{max-width:100%;max-height:85vh;margin:auto}
+  #ot-view .bar{display:flex;gap:8px;padding:10px;background:#111;justify-content:center}
+  .ot-res{background:var(--soft,#eef3f7);border-radius:12px;padding:14px;margin:10px 0;font-size:16px}.ot-res b{font-size:30px;display:block}
+  .ot-ln{display:grid;grid-template-columns:1fr 1fr 40px;gap:6px;margin-bottom:6px}
+  .ot-tbl{width:100%;border-collapse:collapse;font-size:14px}.ot-tbl td,.ot-tbl th{border-bottom:1px solid var(--line,#dde3e8);padding:5px 4px;text-align:left}.ot-tbl input{min-height:36px;padding:4px 6px;width:100%}
+  #ot-qr,#ot-qr2{position:fixed;inset:0;z-index:75;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:18px}#ot-qr[hidden]{display:none}
+  #ot-qr .card,#ot-qr2 .card{max-width:360px;text-align:center}#ot-qr svg,#ot-qr2 svg{width:100%;height:auto;background:#fff;border-radius:10px}
+
+  .ai-l{display:flex;flex-direction:column;gap:10px;margin-bottom:150px}
+  .ai-m{max-width:88%;padding:10px 13px;border-radius:14px;font-size:16px;line-height:1.4;white-space:normal;word-wrap:break-word}
+  .ai-m.u{align-self:flex-end;background:var(--bp,#2f6fd0);color:#fff;border-bottom-right-radius:4px}
+  .ai-m.a{align-self:flex-start;background:var(--card,#fff);border:1px solid var(--line,#dde3e8);border-bottom-left-radius:4px}
+  .ai-m img{max-width:160px;border-radius:8px;display:block;margin-bottom:6px}
+  .ai-in{position:fixed;left:0;right:0;bottom:0;z-index:56;background:var(--bg,#f4f6f8);border-top:1px solid var(--line,#dde3e8);padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+  .ai-in textarea{width:100%;min-height:52px;max-height:140px;font-size:16px}
+  .ai-in .row{display:flex;gap:6px;margin-top:6px}.ai-in .row>*{min-height:46px}
+  .ai-pv{display:flex;gap:6px;margin-bottom:6px}.ai-pv img{height:54px;border-radius:6px}
+  `;
+  document.head.appendChild(css);
+
+  const ov = document.createElement('div'); ov.className = 'ot-ov'; ov.hidden = true; document.body.appendChild(ov);
+  const vw = document.createElement('div'); vw.id = 'ot-view'; vw.hidden = true; document.body.appendChild(vw);
+  const closeOv = () => { ov.hidden = true; ov.innerHTML = ''; if (unsubM) { unsubM(); unsubM = null; } };
+
+  /* =========================================================
+     1. Charge additionnelle
+     ========================================================= */
+  // Valeurs par défaut (g par mètre de ligne liquide, longueur déjà préchargée en m).
+  // Le gérant peut les corriger dans l'appli (« Modifier les valeurs »), elles sont alors partagées avec l'équipe.
+  const DEF = {
+    split: [
+      { m: 'Daikin', g: 20, pre: 10 },
+      { m: 'Mitsubishi Electric', g: 20, pre: 7 },
+      { m: 'Toshiba', g: 20, pre: 15 },
+      { m: 'Atlantic / Fujitsu', g: 20, pre: 15 },
+      { m: 'Panasonic', g: 15, pre: 7.5 },
+      { m: 'LG', g: 20, pre: 7.5 },
+      { m: 'Samsung', g: 15, pre: 5 },
+      { m: 'Autre (saisir)', g: 20, pre: 10 },
+    ],
+    vrv: [
+      { m: 'Daikin VRV', d: { '1/4': 22, '3/8': 59, '1/2': 120, '5/8': 180, '3/4': 260, '7/8': 370 } },
+      { m: 'Mitsubishi City Multi', d: { '1/4': 24, '3/8': 60, '1/2': 120, '5/8': 200, '3/4': 290, '7/8': 400 } },
+      { m: 'Toshiba VRF', d: { '1/4': 25, '3/8': 55, '1/2': 105, '5/8': 160, '3/4': 230, '7/8': 340 } },
+      { m: 'Autre (saisir)', d: { '1/4': 22, '3/8': 59, '1/2': 120, '5/8': 180, '3/4': 260, '7/8': 370 } },
+    ],
+  };
+  const DIAM = ['1/4', '3/8', '1/2', '5/8', '3/4', '7/8'];
+  const tab = () => CH || DEF;
+  let cMode = 'split', cLines = [{ d: '3/8', l: '' }], cEdit = false;
+
+  function calcHtml() {
+    const T = tab();
+    if (cEdit && owner) return calcEditHtml(T);
+    const brands = T[cMode];
+    return `<div class="row" style="margin-bottom:10px"><button class="btn ${cMode === 'split' ? 'p' : ''}" type="button" data-cmode="split" style="flex:1">Split / multi-split</button><button class="btn ${cMode === 'vrv' ? 'p' : ''}" type="button" data-cmode="vrv" style="flex:1">VRV / DRV</button></div>
+    <form class="card" id="ot-cf" onsubmit="return false">
+      <div class="f"><label for="ot-m">Marque</label><select id="ot-m">${brands.map((b, i) => `<option value="${i}">${esc(b.m)}</option>`).join('')}</select></div>
+      ${cMode === 'split' ? `
+      <div class="f"><label for="ot-l">Longueur de la ligne liquide (m)</label><input id="ot-l" inputmode="decimal" placeholder="Ex. 18"></div>
+      <div class="g2"><div class="f"><label for="ot-g">g par mètre</label><input id="ot-g" inputmode="decimal"></div><div class="f"><label for="ot-p">Déjà préchargé (m)</label><input id="ot-p" inputmode="decimal"></div></div>`
+      : `<p class="mute" style="margin:0 0 6px">Une ligne par diamètre de ligne liquide :</p><div id="ot-lines">${cLines.map((x, i) => `<div class="ot-ln"><select data-cd="${i}">${DIAM.map((d) => `<option${d === x.d ? ' selected' : ''}>${d}"</option>`).join('')}</select><input data-cl="${i}" inputmode="decimal" placeholder="mètres" value="${esc(x.l)}"><button class="btn" type="button" data-crm="${i}" aria-label="Retirer">✕</button></div>`).join('')}</div>
+      <button class="btn w" type="button" data-cadd>+ Ajouter un diamètre</button>`}
+      <div class="ot-res" id="ot-r">Choisis la marque et indique la longueur.</div>
+      <p class="mute" style="font-size:13px">Valeurs indicatives : vérifie toujours la notice ou l'étiquette du groupe extérieur avant de charger.${cMode === 'vrv' ? ' Pour un VRV, ajoute aussi la charge propre aux unités si la notice le demande.' : ''}</p>
+    </form>
+    ${owner ? '<button class="btn w" type="button" data-cedit>Modifier les valeurs (gérant)</button>' : ''}`;
+  }
+  function calcEditHtml(T) {
+    return `<form class="card" id="ot-ce" onsubmit="return false"><h3 style="margin-top:0">Split : g/m et longueur préchargée</h3>
+      <table class="ot-tbl"><tr><th>Marque</th><th>g/m</th><th>Préchargé (m)</th></tr>${T.split.map((b, i) => `<tr><td><input data-sm="${i}" value="${esc(b.m)}"></td><td><input data-sg="${i}" inputmode="decimal" value="${esc(b.g)}"></td><td><input data-sp="${i}" inputmode="decimal" value="${esc(b.pre)}"></td></tr>`).join('')}</table>
+      <h3>VRV / DRV : g par mètre selon le diamètre liquide</h3>
+      <div style="overflow:auto"><table class="ot-tbl"><tr><th>Marque</th>${DIAM.map((d) => `<th>${d}"</th>`).join('')}</tr>${T.vrv.map((b, i) => `<tr><td><input data-vm="${i}" value="${esc(b.m)}" style="min-width:120px"></td>${DIAM.map((d) => `<td><input data-vd="${i}|${d}" inputmode="decimal" value="${esc(b.d[d] ?? '')}" style="min-width:52px"></td>`).join('')}</tr>`).join('')}</table></div>
+      <div class="row" style="margin-top:10px"><button class="btn p" type="button" data-csave style="flex:1">Enregistrer pour toute l'équipe</button><button class="btn" type="button" data-ccancel>Annuler</button></div>
+      <button class="btn w" type="button" data-creset style="margin-top:8px">Remettre les valeurs par défaut</button></form>`;
+  }
+  function calcRun() {
+    const r = $('#ot-r'); if (!r) return;
+    const T = tab(), b = T[cMode][+($('#ot-m') || {}).value || 0];
+    if (cMode === 'split') {
+      const L = num($('#ot-l').value), g = num($('#ot-g').value), p = num($('#ot-p').value);
+      if (!L) { r.innerHTML = 'Indique la longueur de la ligne liquide.'; return; }
+      const add = Math.max(0, L - p) * g;
+      r.innerHTML = add > 0 ? `<b>${fr(add, 0)} g</b>soit ${fr(add / 1000, 3)} kg à ajouter<br><small>(${fr(L, 1)} m − ${fr(p, 1)} m préchargés) × ${fr(g, 1)} g/m</small>` : `<b>0 g</b>Rien à ajouter : la longueur est couverte par la précharge (${fr(p, 1)} m).`;
+    } else {
+      let tot = 0; const det = [];
+      cLines.forEach((x) => { const L = num(x.l), g = num(b.d[x.d]); if (L) { tot += L * g; det.push(`${fr(L, 1)} m × ${fr(g, 0)} g (${x.d}")`); } });
+      r.innerHTML = tot ? `<b>${fr(tot / 1000, 2)} kg</b>de charge additionnelle pour les liaisons<br><small>${det.join(' + ')}</small>` : 'Indique les longueurs par diamètre.';
+    }
+  }
+  function calcFill() {
+    if (cMode !== 'split') return calcRun();
+    const b = tab().split[+($('#ot-m') || {}).value || 0]; if (!b) return;
+    $('#ot-g').value = String(b.g).replace('.', ','); $('#ot-p').value = String(b.pre).replace('.', ','); calcRun();
+  }
+  function openCalc() {
+    ov.innerHTML = `<div class="ot-hd"><button class="btn" type="button" data-otclose>‹ Retour</button><h2>Charge additionnelle</h2></div><div id="ot-cb">${calcHtml()}</div>`;
+    ov.hidden = false; calcFill();
+  }
+  const calcRedraw = () => { $('#ot-cb').innerHTML = calcHtml(); calcFill(); };
+
+  /* =========================================================
+     2. Dossier du chantier
+     ========================================================= */
+  let unsubM = null, curCh = null, medias = [];
+  const storage = () => { try { return window.firebase && firebase.storage ? firebase.storage() : null; } catch (e) { return null; } };
+  const jpeg = (src, max, lim) => new Promise((ok, ko) => { const im = new Image(); im.onload = () => { let s = Math.min(1, max / Math.max(im.width, im.height)), q = .82, out; for (let n = 0; n < 7; n++) { const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); out = c.toDataURL('image/jpeg', q); if (out.length < lim) break; if (q > .55) q -= .1; else s *= .82; } ok(out); }; im.onerror = ko; im.src = src; });
+  const fileURL = (f) => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = ko; r.readAsDataURL(f); });
+  const thumb = (src) => jpeg(src, 320, 40000);
+  let pdfP = null;
+  const loadPdf = () => pdfP || (pdfP = new Promise((ok, ko) => { if (window.pdfjsLib) return ok(window.pdfjsLib); const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js'; s.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js'; ok(window.pdfjsLib); }; s.onerror = () => { pdfP = null; ko(new Error('pdf')); }; document.head.appendChild(s); }));
+
+  async function addMedia(type, files, st) {
+    if (!curCh) return;
+    const coll = fs.collection('chantiers/' + curCh.id + '/medias');
+    const base = { type, auteur: uid, nomAuteur: nom || (owner ? 'Le gérant' : ''), t: Date.now() };
+    let n = 0;
+    for (const f of files) {
+      try {
+        if (type === 'video') {
+          const S = storage(); if (!S) { toast('Vidéos pas encore activées : il faut activer le stockage Firebase.'); return; }
+          if (f.size > 300 * 1024 * 1024) { toast('Vidéo trop longue (300 Mo max) : fais plusieurs vidéos plus courtes.'); continue; }
+          const path = 'chantiers/' + curCh.id + '/' + uid + '/' + Date.now() + '.' + ((f.type.split('/')[1] || 'mp4').replace(/[^a-z0-9]/g, '') || 'mp4');
+          const task = S.ref(path).put(f, { contentType: f.type || 'video/mp4' });
+          await new Promise((ok, ko) => task.on('state_changed', (s) => { st.textContent = 'Envoi de la vidéo… ' + Math.round(100 * s.bytesTransferred / Math.max(1, s.totalBytes)) + ' %'; }, ko, ok));
+          const url = await task.snapshot.ref.getDownloadURL();
+          await coll.add({ ...base, url, path, taille: f.size });
+        } else if (type === 'plan' && f.type === 'application/pdf') {
+          st.textContent = 'Lecture du PDF…';
+          const lib = await loadPdf(); const pdf = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
+          for (let p = 1; p <= Math.min(pdf.numPages, 30); p++) {
+            st.textContent = 'Plan : page ' + p + ' / ' + pdf.numPages + '…';
+            const pg = await pdf.getPage(p), vp0 = pg.getViewport({ scale: 1 }), sc = Math.min(3, 2400 / Math.max(vp0.width, vp0.height)), vp = pg.getViewport({ scale: sc });
+            const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+            await pg.render({ canvasContext: g, viewport: vp }).promise;
+            const img = await jpeg(c.toDataURL('image/png'), 2400, 900000);
+            await coll.add({ ...base, img, mini: await thumb(img), nom: (f.name || 'Plan').replace(/\.pdf$/i, '') + (pdf.numPages > 1 ? ' — p. ' + p : ''), t: Date.now() + p });
+          }
+        } else {
+          st.textContent = (type === 'plan' ? 'Ajout du plan' : 'Ajout de la photo') + '…';
+          const src = await fileURL(f), img = await jpeg(src, type === 'plan' ? 2400 : 1600, type === 'plan' ? 900000 : 600000);
+          await coll.add({ ...base, img, mini: await thumb(img), nom: type === 'plan' ? (f.name || 'Plan').replace(/\.[a-z0-9]+$/i, '') : '' });
+        }
+        n++;
+      } catch (e) { toast(type === 'video' ? 'Envoi de la vidéo impossible : vérifie la connexion.' : 'Ajout impossible : ' + (e && e.message ? e.message : 'réessaie')); }
+    }
+    st.textContent = '';
+    if (n && window.__nfPush) {
+      const lbl = type === 'video' ? (n > 1 ? n + ' vidéos' : 'une vidéo') : type === 'plan' ? (n > 1 ? n + ' plans' : 'un plan') : (n > 1 ? n + ' photos' : 'une photo');
+      if (owner) window.__nfPush('all', `📐 Nouveau ${type === 'plan' ? 'plan' : 'document'} sur le chantier ${curCh.nom} (${lbl})`, '#plus/chantiers');
+      else window.__nfPush('owner', `📷 ${nom || 'Un salarié'} a ajouté ${lbl} — chantier ${curCh.nom}`, '#plus/chantiers');
+    }
+    if (n) toast('Ajouté au dossier du chantier');
+  }
+  function renderDos() {
+    const box = $('#ot-dl'); if (!box) return;
+    const P = medias.filter((m) => m.type === 'plan').sort((a, b) => String(a.nom).localeCompare(String(b.nom), 'fr', { numeric: true }));
+    const F = medias.filter((m) => m.type === 'photo').sort((a, b) => b.t - a.t), V = medias.filter((m) => m.type === 'video').sort((a, b) => b.t - a.t);
+    const th = (m) => `<div class="ot-th" data-otv="${esc(m.id)}">${m.type === 'video' ? '<div class="vi">▶</div>' : `<img src="${esc(m.mini || m.img)}" alt="">`}<small>${m.type === 'plan' ? esc(m.nom || 'Plan') + '<br>' : ''}${esc(m.nomAuteur || '')}${m.nomAuteur ? ' · ' : ''}${esc(when(m.t))}</small>${owner ? `<button type="button" data-otdel="${esc(m.id)}" aria-label="Supprimer">✕</button>` : ''}</div>`;
+    box.innerHTML = `<div class="ot-sec">📐 Plans du client (${P.length})</div>${P.length ? `<div class="ot-gr">${P.map(th).join('')}</div>` : '<p class="mute">Aucun plan pour l\'instant.</p>'}
+      <div class="ot-sec">📷 Photos (${F.length})</div>${F.length ? `<div class="ot-gr">${F.map(th).join('')}</div>` : '<p class="mute">Aucune photo pour l\'instant.</p>'}
+      <div class="ot-sec">🎥 Vidéos (${V.length})</div>${V.length ? `<div class="ot-gr">${V.map(th).join('')}</div>` : '<p class="mute">Aucune vidéo pour l\'instant.</p>'}`;
+  }
+  function openDos(c) {
+    curCh = c; medias = [];
+    ov.innerHTML = `<div class="ot-hd"><button class="btn" type="button" data-otclose>‹ Retour</button><h2>📁 ${esc(c.nom || 'Chantier')}</h2></div>
+      ${c.adresse ? `<p class="mute" style="margin-top:-6px">📍 ${esc(c.adresse)}</p>` : ''}
+      <div class="ot-bt"><label class="btn p">📷 Prendre une photo<input type="file" accept="image/*" capture="environment" data-otin="photo"></label>
+      <label class="btn p">🎥 Filmer une vidéo<input type="file" accept="video/*" capture="environment" data-otin="video"></label>
+      ${owner ? '<label class="btn">📐 Ajouter un plan (photo ou PDF)<input type="file" accept="image/*,application/pdf" multiple data-otin="plan"></label>' : ''}</div>
+      <div class="mute" id="ot-st" style="min-height:20px;font-weight:600"></div><div id="ot-dl"><p class="mute">Chargement…</p></div>`;
+    ov.hidden = false;
+    unsubM = fs.collection('chantiers/' + c.id + '/medias').onSnapshot((s) => { medias = s.docs.map((d) => ({ id: d.id, ...d.data() })); renderDos(); }, () => { $('#ot-dl').innerHTML = '<p class="mute">Dossier indisponible (règles en cours de mise à jour).</p>'; });
+  }
+  function view(m) {
+    if (m.type === 'plan') return planView(m);
+    if (m.type === 'video') vw.innerHTML = `<div class="sc" style="align-items:center"><video src="${esc(m.url)}" controls playsinline autoplay controlsList="nodownload noremoteplayback" disablePictureInPicture oncontextmenu="return false"></video></div><div class="bar"><button class="btn" type="button" data-otvx>Fermer</button></div>`;
+    else vw.innerHTML = `<div class="sc"><img src="${esc(m.img)}" alt="" oncontextmenu="return false" draggable="false"></div><div class="bar">${m.type === 'plan' ? '<button class="btn" type="button" data-otz>🔍 Zoom</button>' : ''}<button class="btn" type="button" data-otvx>Fermer</button></div>`;
+    vw.hidden = false;
+  }
+
+  /* =========================================================
+     3. QR code « Avis Google »
+     ========================================================= */
+  let qrP = null;
+  const loadQr = () => qrP || (qrP = new Promise((ok, ko) => { if (window.qrcode) return ok(window.qrcode); const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'; s.onload = () => ok(window.qrcode); s.onerror = () => { qrP = null; ko(new Error('qr')); }; document.head.appendChild(s); }));
+  window.__showAvisQR = async () => {
+    if (!avis) return;
+    try {
+      const Q = await loadQr(), q = Q(0, 'M'); q.addData(avis); q.make();
+      let d = $('#ot-qr'); if (!d) { d = document.createElement('div'); d.id = 'ot-qr'; document.body.appendChild(d); }
+      d.innerHTML = `<div class="card"><h3 style="margin-top:0">Merci pour votre confiance !</h3><p>Scannez ce code avec l'appareil photo de votre téléphone pour laisser un avis sur AS CLIMVENTIL.</p>${q.createSvgTag({ cellSize: 8, margin: 2, scalable: true })}<button class="btn p w" type="button" data-qrx style="margin-top:12px">Fermer</button></div>`;
+      d.hidden = false;
+    } catch (e) {}
+  };
+
+  /* =========================================================
+     4. Tonnes éq. CO2 et contrôle d'étanchéité
+     ========================================================= */
+  const GWP = { R32: 675, R410A: 2088, R407C: 1774, R404A: 3922, R134a: 1430, R22: 1810, R290: 3, R454B: 466, R513A: 631, R448A: 1387, R449A: 1397, R452A: 2140, R1234yf: 4, 'R744 (CO2)': 1, R600a: 3, R417A: 2346, R422D: 2729, R507A: 3985, R507: 3985 };
+  window.__teq = (fluide, kg) => { const g = GWP[fluide] ?? GWP[String(fluide || '').toUpperCase()]; return g == null ? null : num(kg) * g / 1000; };
+  window.__ctrlMois = (teq) => teq == null ? null : teq >= 500 ? 3 : teq >= 50 ? 6 : teq >= 5 ? 12 : 0;
+
+  /* =========================================================
+     5. Dictée vocale (travaux réalisés, observations)
+     ========================================================= */
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const KB = 'Astuce : appuie sur le micro 🎤 du clavier pour dicter.';
+  function addMics() {
+    ['f-trav', 'f-obs'].forEach((id) => {
+      const ta = document.getElementById(id); if (!ta || ta.dataset.mic) return; ta.dataset.mic = '1';
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.style.cssText = 'margin-top:6px;min-height:44px'; b.textContent = '🎤 Dicter';
+      const h = document.createElement('small'); h.className = 'mute'; h.style.cssText = 'display:block;margin-top:4px';
+      if (!SR) { h.textContent = KB; ta.after(h); return; }
+      ta.after(b); b.after(h);
+      let rec = null;
+      b.addEventListener('click', () => {
+        if (rec) { rec.stop(); return; }
+        rec = new SR(); rec.lang = 'fr-FR'; rec.interimResults = false; rec.continuous = true;
+        rec.onresult = (ev) => { let txt = ''; for (let i = ev.resultIndex; i < ev.results.length; i++) if (ev.results[i].isFinal) txt += ev.results[i][0].transcript; if (txt) { ta.value = (ta.value ? ta.value.replace(/\s*$/, '') + ' ' : '') + txt.trim(); ta.dispatchEvent(new Event('input', { bubbles: true })); ta.dispatchEvent(new Event('change', { bubbles: true })); } };
+        rec.onerror = () => { h.textContent = 'Dictée indisponible ici. ' + KB; };
+        rec.onend = () => { rec = null; b.textContent = '🎤 Dicter'; b.classList.remove('r'); };
+        try { rec.start(); b.textContent = '⏹ Arrêter la dictée'; b.classList.add('r'); h.textContent = 'Parle, le texte s\'écrit…'; } catch (er) { rec = null; h.textContent = KB; }
+      });
+    });
+  }
+  addMics(); setTimeout(addMics, 1500);
+
+  /* =========================================================
+     6. Rappel la veille à 19 h (Android : notification même appli fermée)
+     ========================================================= */
+  async function rappels() {
+    const Cap = window.Capacitor, L = Cap && Cap.Plugins && Cap.Plugins.LocalNotifications;
+    if (!L || !(Cap.isNativePlatform && Cap.isNativePlatform()) || owner) return;
+    try { const p = await L.checkPermissions(); if (p.display !== 'granted') await L.requestPermissions(); } catch (e) {}
+    const today = new Date(); const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    fs.collection('rdv').where('tech', '==', uid).onSnapshot(async (s) => {
+      const by = {};
+      s.docs.map((d) => d.data()).filter((r) => r.date > iso(today) && r.statut !== 'fait').forEach((r) => { (by[r.date] = by[r.date] || []).push(r); });
+      try { const pend = await L.getPending(); const old = (pend.notifications || []).filter((n) => n.id >= 900000 && n.id < 999999); if (old.length) await L.cancel({ notifications: old.map((n) => ({ id: n.id })) }); } catch (e) {}
+      const list = [];
+      Object.keys(by).sort().slice(0, 30).forEach((day) => {
+        const at = new Date(day + 'T19:00:00'); at.setDate(at.getDate() - 1); if (at <= new Date()) return;
+        const R = by[day].sort((a, b) => String(a.heure || '').localeCompare(String(b.heure || '')));
+        list.push({ id: 900000 + Number(day.replace(/-/g, '').slice(2)) % 99999, channelId: 'equipe', title: '📅 Demain : ' + R.length + ' rendez-vous', body: R.map((r) => (r.heure ? r.heure + ' — ' : '') + (r.client || '') + (r.adresse ? ', ' + r.adresse : '')).join('\n').slice(0, 400), schedule: { at, allowWhileIdle: true }, extra: { lien: '#planning' } });
+      });
+      if (list.length) { try { await L.schedule({ notifications: list }); } catch (e) {} }
+    }, () => {});
+  }
+
+  /* =========================================================
+     7. Trackdéchets : BSFF en brouillon depuis une fiche (gérant)
+     ========================================================= */
+  let tdCfg = null;
+  function addBsffBtn() {
+    if (!owner) return; const del = $('#ed-del'); if (!del || $('#ot-bsff')) return;
+    const b = document.createElement('button'); b.id = 'ot-bsff'; b.type = 'button'; b.className = 'btn w'; b.style.marginBottom = '10px'; b.textContent = '♻️ Créer le BSFF sur Trackdéchets';
+    del.parentNode.insertBefore(b, del);
+  }
+  function openBsff() {
+    const C = (typeof cur !== 'undefined') ? cur : null;
+    if (!C || C.isNew) return toast('Enregistre d\'abord la fiche');
+    const rec = (C.fluides || []).filter((x) => num(x.recup) > 0);
+    if (!rec.length) return toast('Aucun fluide récupéré sur cette fiche');
+    if (C.bsff && C.bsff.id && !confirm('Un BSFF existe déjà pour cette fiche (' + C.bsff.id + '). En créer un autre ?')) return;
+    const B = (typeof bout !== 'undefined' ? bout : []), bt = rec.map((x) => (B.find((y) => y.id === x.bout_rec) || {}).numero).filter(Boolean)[0] || '';
+    const kg = rec.reduce((a, x) => a + num(x.recup), 0);
+    ov.innerHTML = `<div class="ot-hd"><button class="btn" type="button" data-otclose>‹ Retour</button><h2>BSFF Trackdéchets</h2></div>
+      <form class="card" id="ot-bf" onsubmit="return false">
+      <p>Fiche <b>${esc(C.client || '')}</b> — ${esc(rec.map((x) => (x.fluide || '?') + ' ' + String(x.recup).replace('.', ',') + ' kg').join(', '))} récupéré(s), total <b>${fr(kg, 3)} kg</b>.</p>
+      <div class="f"><label for="ot-bd">SIRET du client détenteur (laisser vide si particulier)</label><input id="ot-bd" inputmode="numeric" placeholder="14 chiffres"></div>
+      <div class="f"><label for="ot-bb">N° de la bouteille de récupération</label><input id="ot-bb" value="${esc(bt)}"></div>
+      <h3>Installation de destination</h3>
+      <div class="f"><label for="ot-ds">SIRET</label><input id="ot-ds" inputmode="numeric" value="${esc((tdCfg && tdCfg.destSiret) || '')}"></div>
+      <div class="f"><label for="ot-dn">Nom</label><input id="ot-dn" value="${esc((tdCfg && tdCfg.destNom) || 'ROLESCO')}"></div>
+      <div class="f"><label for="ot-da">Adresse</label><input id="ot-da" value="${esc((tdCfg && tdCfg.destAdresse) || 'Fresnes (94)')}"></div>
+      <button class="btn p w" type="button" data-bsffgo>Créer le bordereau en brouillon</button>
+      <p class="mute" id="ot-bst" style="margin-top:8px">Le BSFF est créé en <b>brouillon</b> dans ton compte Trackdéchets : tu le vérifies et tu le signes là-bas.</p></form>`;
+    ov.hidden = false;
+  }
+  async function goBsff(btn) {
+    const C = cur, v = (id) => $('#' + id).value.trim(), st = $('#ot-bst');
+    const ds = v('ot-ds').replace(/\s/g, ''); if (!/^\d{14}$/.test(ds)) return toast('SIRET de destination : 14 chiffres');
+    const det = v('ot-bd').replace(/\s/g, ''); if (det && !/^\d{14}$/.test(det)) return toast('SIRET du détenteur : 14 chiffres, ou vide');
+    btn.disabled = true; st.textContent = 'Création du bordereau…';
+    try {
+      await fs.doc('config/trackdechets').set({ destSiret: ds, destNom: v('ot-dn'), destAdresse: v('ot-da') }, { merge: true });
+      const r = await firebase.app().functions('europe-west1').httpsCallable('bsff', { timeout: 60000 })({ ficheId: C.id, detSiret: det, bouteille: v('ot-bb') });
+      C.bsff = { id: r.data.id, t: Date.now(), kg: r.data.kg };
+      st.innerHTML = `✅ BSFF <b>${esc(r.data.id)}</b> créé en brouillon (${fr(r.data.kg, 3)} kg). Ouvre Trackdéchets pour le vérifier et le signer.`;
+    } catch (er) { st.textContent = '❌ ' + ((er && er.message) || 'Création impossible'); btn.disabled = false; }
+  }
+  setInterval(addBsffBtn, 2000);
+
+  /* =========================================================
+     8. Assistant Claude (dépannage, liaisons, réglementation…)
+     ========================================================= */
+  let aiMsgs = [], aiImgs = [], aiBusy = false;
+  const md = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^#{1,4}\s*(.+)$/gm, '<b>$1</b>').replace(/\n/g, '<br>');
+  function aiRender() {
+    const L = $('#ai-l'); if (!L) return;
+    L.innerHTML = (aiMsgs.length ? '' : `<div class="ai-m a">Salut ! Je suis Claude, l'assistant technique AS CLIMVENTIL. Pose-moi ta question : un code erreur, une panne, une longueur de liaison, un diamètre, une charge… Tu peux aussi m'envoyer une <b>photo</b> (plaque, afficheur, carte électronique, manifold).<br><br><small>Je peux me tromper : vérifie toujours sur la notice du modèle.</small></div>`)
+      + aiMsgs.map((m) => `<div class="ai-m ${m.role === 'assistant' ? 'a' : 'u'}">${(m.images || []).map((im) => `<img src="data:${esc(im.type)};base64,${esc(im.data)}" alt="">`).join('')}${m.role === 'assistant' ? md(m.text) : esc(m.text).replace(/\n/g, '<br>')}</div>`).join('')
+      + (aiBusy ? '<div class="ai-m a">Claude réfléchit…</div>' : '');
+    const pv = $('#ai-pv'); if (pv) pv.innerHTML = aiImgs.map((im, i) => `<span style="position:relative"><img src="data:${esc(im.type)};base64,${esc(im.data)}" alt=""><button type="button" data-aiimx="${i}" style="position:absolute;top:-6px;right:-6px;width:24px;height:24px;min-height:0;padding:0;border-radius:50%">✕</button></span>`).join('');
+    ov.scrollTop = ov.scrollHeight;
+  }
+  function openAI() {
+    ov.innerHTML = `<div class="ot-hd"><button class="btn" type="button" data-otclose>‹ Retour</button><h2>🤖 Assistant Claude</h2><button class="btn" type="button" data-ainew>Nouvelle</button></div><div class="ai-l" id="ai-l"></div>
+      <div class="ai-in"><div class="ai-pv" id="ai-pv"></div><textarea id="ai-t" placeholder="Ex. : Daikin RXM35R code U4, ou longueur maxi de liaison Mitsubishi MUZ-LN35…"></textarea>
+      <div class="row"><label class="btn" style="position:relative;overflow:hidden;display:flex;align-items:center">📷<input type="file" accept="image/*" capture="environment" data-aiph style="position:absolute;inset:0;opacity:0"></label><button class="btn p" type="button" data-aisend style="flex:1">Envoyer</button></div></div>`;
+    ov.hidden = false; aiRender();
+  }
+  async function aiSend() {
+    const ta = $('#ai-t'), text = ta.value.trim();
+    if (aiBusy || (!text && !aiImgs.length)) return;
+    aiMsgs.push({ role: 'user', text: text || 'Que vois-tu sur cette photo ?', images: aiImgs }); aiImgs = []; ta.value = ''; aiBusy = true; aiRender();
+    try {
+      const r = await firebase.app().functions('europe-west1').httpsCallable('assistant', { timeout: 120000 })({ messages: aiMsgs.map((m, i) => ({ role: m.role, text: m.text, images: i === aiMsgs.length - 1 ? m.images : [] })) });
+      aiMsgs.push({ role: 'assistant', text: (r.data && r.data.text) || '…' });
+    } catch (er) {
+      const m = String(er && er.message || ''), c = String(er && er.code || '');
+      aiMsgs.push({ role: 'assistant', text: /exhausted/.test(c) ? 'Limite de questions du jour atteinte. Réessaie demain.' : /not-found|internal|unavailable/.test(c) && !m.includes('Claude') ? "L'assistant n'est pas encore activé (le gérant doit finir le réglage). Réessaie plus tard." : 'Je n\'ai pas pu répondre : ' + (m || 'vérifie ta connexion internet.') });
+    }
+    aiBusy = false; aiRender();
+  }
+  function addAIBtn() {
+    const r = document.getElementById('v-hotlines'); if (!r || r.querySelector('[data-otai]')) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn p w'; b.dataset.otai = '1'; b.style.cssText = 'margin-bottom:12px;min-height:56px;font-size:17px'; b.textContent = '🤖 Demander à Claude (panne, code erreur, liaisons…)';
+    r.insertBefore(b, r.firstChild);
+  }
+  const AI_ON = false; // assistant désactivé (le gérant ne veut pas payer par question)
+  if (AI_ON) { addAIBtn(); setTimeout(addAIBtn, 1500); }
+
+  /* =========================================================
+     9. Cotes sur les plans : étalonnage, mesures automatiques, repères
+     ========================================================= */
+  let pv = null; // { m, an:[], mpp, mode, p1, W, H, z }
+  const pfr = (n) => (Math.round(n * 100) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const pdist = (a, b) => Math.hypot((b.x - a.x) * pv.W, (b.y - a.y) * pv.H);
+  function planView(m) {
+    pv = { m, an: JSON.parse(JSON.stringify(m.annots || [])), mpp: m.mpp || 0, mode: '', p1: null, W: 1, H: 1, z: 1 };
+    vw.innerHTML = `<div class="sc" id="pl-sc"><div id="pl-w" style="position:relative;display:inline-block;width:100%"><img id="pl-i" src="${esc(m.img)}" alt="" oncontextmenu="return false" draggable="false" style="width:100%;max-width:none;display:block"><svg id="pl-s" style="position:absolute;inset:0;width:100%;height:100%"></svg></div></div>
+      <div class="mute" id="pl-h" style="background:#111;color:#ddd;padding:6px 10px;font-size:14px;min-height:20px"></div>
+      <div class="bar" style="flex-wrap:wrap"><button class="btn" type="button" data-plz>🔍 Zoom</button><button class="btn" type="button" data-plm="cal">📏 Échelle</button><button class="btn" type="button" data-plm="cote">📐 Cote</button><button class="btn" type="button" data-plm="pin">📍 Repère</button><button class="btn" type="button" data-plu>↩</button>${owner ? '<button class="btn p" type="button" data-pls>💾 Enregistrer</button>' : ''}<button class="btn" type="button" data-otvx>Fermer</button></div>`;
+    vw.hidden = false;
+    const im = $('#pl-i'); const go = () => { pv.W = im.naturalWidth || 1; pv.H = im.naturalHeight || 1; planDraw(); planHint(); }; if (im.complete) go(); else im.onload = go;
+  }
+  function planHint(msg) {
+    const h = $('#pl-h'); if (!h) return;
+    h.textContent = msg || (pv.mode === 'cal' ? (pv.p1 ? 'Touche le 2e point de la cote connue.' : "Échelle : touche le 1er point d'une cote connue du plan (ex. un mur de 4,00 m).")
+      : pv.mode === 'cote' ? (pv.p1 ? 'Touche le 2e point.' : 'Cote : touche le 1er point (ex. le mur).' + (pv.mpp ? '' : " Sans échelle, tu taperas la valeur toi-même."))
+      : pv.mode === 'pin' ? 'Repère : touche l\'endroit (cassette, passage de liaison, groupe…).'
+      : (pv.mpp ? 'Échelle réglée : les cotes se calculent toutes seules.' : 'Choisis un outil. Astuce : règle d\'abord l\'échelle pour avoir les cotes automatiques.'));
+  }
+  function planDraw() {
+    const sv = $('#pl-s'); if (!sv) return; const W = pv.W, H = pv.H, fs = Math.max(14, W / 55), sw = Math.max(2, W / 600);
+    sv.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const lab = (x, y, t, col) => `<text x="${x}" y="${y}" font-size="${fs}" font-family="Barlow,sans-serif" font-weight="700" text-anchor="middle" fill="${col}" stroke="#fff" stroke-width="${fs / 5}" paint-order="stroke">${esc(t)}</text>`;
+    let h = '';
+    pv.an.forEach((a) => {
+      if (a.t === 'pin') { const x = a.x * W, y = a.y * H; h += `<circle cx="${x}" cy="${y}" r="${fs / 2.2}" fill="#d63a2f" stroke="#fff" stroke-width="${sw}"/>` + lab(x, y - fs * .8, a.txt, '#d63a2f'); }
+      else { const x1 = a.x1 * W, y1 = a.y1 * H, x2 = a.x2 * W, y2 = a.y2 * H, col = a.t === 'cal' ? '#1b8a3a' : '#1f5fbf', ang = Math.atan2(y2 - y1, x2 - x1), k = fs / 2;
+        const tick = (x, y) => `<line x1="${x - k * Math.sin(ang)}" y1="${y + k * Math.cos(ang)}" x2="${x + k * Math.sin(ang)}" y2="${y - k * Math.cos(ang)}" stroke="${col}" stroke-width="${sw}"/>`;
+        h += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${sw}" stroke-dasharray="${a.t === 'cal' ? sw * 4 : 0}"/>` + tick(x1, y1) + tick(x2, y2) + lab((x1 + x2) / 2, (y1 + y2) / 2 - fs * .4, (a.t === 'cal' ? 'Échelle ' : '') + a.txt, col); }
+    });
+    if (pv.p1) h += `<circle cx="${pv.p1.x * W}" cy="${pv.p1.y * H}" r="${fs / 3}" fill="#f0a020"/>`;
+    sv.innerHTML = h;
+  }
+  function planTap(e) {
+    if (!pv || !pv.mode) return; const r = $('#pl-s').getBoundingClientRect(); const pt = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+    if (pv.mode === 'pin') { const t = prompt('Nom du repère (ex. Cassette 1, Passage liaison, Groupe ext.)'); if (t) pv.an.push({ t: 'pin', x: pt.x, y: pt.y, txt: t.slice(0, 40) }); pv.mode = ''; planDraw(); return planHint(); }
+    if (!pv.p1) { pv.p1 = pt; planDraw(); return planHint(); }
+    const a = pv.p1, b = pt, px = pdist(a, b); pv.p1 = null;
+    if (pv.mode === 'cal') {
+      const v = num(prompt('Longueur réelle de cette cote, en mètres (ex. 4,00)')); if (v > 0 && px > 0) { pv.mpp = v / px; pv.an = pv.an.filter((x) => x.t !== 'cal'); pv.an.push({ t: 'cal', x1: a.x, y1: a.y, x2: b.x, y2: b.y, txt: pfr(v) + ' m' }); pv.an.forEach((x) => { if (x.t === 'cote' && x.auto) x.txt = pfr(Math.hypot((x.x2 - x.x1) * pv.W, (x.y2 - x.y1) * pv.H) * pv.mpp) + ' m'; }); }
+    } else {
+      let txt = '', auto = false;
+      if (pv.mpp) { txt = pfr(px * pv.mpp) + ' m'; auto = true; const lb = prompt('Cote mesurée : ' + txt + '\nAjoute un nom si tu veux (ex. « axe cassette / mur »), ou laisse vide :', ''); if (lb === null) { planDraw(); return planHint(); } if (lb.trim()) txt = lb.trim().slice(0, 40) + ' : ' + txt; }
+      else { const v = prompt('Valeur de la cote (ex. 2,40 m)'); if (!v) { planDraw(); return planHint(); } txt = v.slice(0, 40); }
+      pv.an.push({ t: 'cote', x1: a.x, y1: a.y, x2: b.x, y2: b.y, txt, auto });
+    }
+    pv.mode = ''; planDraw(); planHint();
+  }
+  vw.addEventListener('click', (e) => { if (e.target.closest('#pl-s')) planTap(e); });
+
+  /* =========================================================
+     10. Fiche de chaque machine + étiquette QR + scan
+     ========================================================= */
+  const eqKey = (client, equip) => { const s0 = (String(client || '') + '|' + String(equip || '')).toLowerCase().normalize('NFD').replace(/[^a-z0-9|]/g, ''); let h = 5381; for (let i = 0; i < s0.length; i++) h = ((h * 33) ^ s0.charCodeAt(i)) >>> 0; return 'eq' + h.toString(36) + s0.length.toString(36); };
+  const EQURL = 'https://asclimventil-ui.github.io/terrain/#eq/';
+  window.__eqUpdate = (f) => {
+    if (!fs || !f || !f.client) return;
+    (f.fluides || []).filter((x) => x.equip).forEach((x) => {
+      const id = eqKey(f.client, x.equip);
+      fs.doc('equipements/' + id).set({ equip: x.equip, client: f.client, adresse: f.adresse || '', fluide: x.fluide || '', charge: x.charge || '', maj: Date.now(),
+        hist: firebase.firestore.FieldValue.arrayUnion({ fiche: f.id, date: f.date || '', type: f.type || '', tech: f.technicien || '', aj: x.charge_aj || '', rec: x.recup || '', fuite: x.fuite || '' }) }, { merge: true }).catch(() => {});
+    });
+  };
+  async function showEq(id) {
+    let d = null; try { const s0 = await fs.doc('equipements/' + id).get(); d = s0.exists ? s0.data() : null; } catch (e) {}
+    if (!d) { toast('Machine inconnue : elle apparaîtra après sa première fiche.'); return; }
+    const H = {}; (d.hist || []).forEach((h) => { H[h.fiche || h.date] = h; }); const L = Object.values(H).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const tq = window.__teq(d.fluide, d.charge), mo = window.__ctrlMois(tq); let nx = '';
+    if (mo && L[0] && L[0].date) { const x = new Date(L[0].date + 'T12:00'); x.setMonth(x.getMonth() + mo); nx = x.toLocaleDateString('fr-FR'); }
+    ov.innerHTML = `<div class="ot-hd"><button class="btn" type="button" data-otclose>‹ Retour</button><h2>🏷️ ${esc(d.equip)}</h2></div>
+      <div class="card"><b>${esc(d.client)}</b>${d.adresse ? `<div class="mute">📍 ${esc(d.adresse)}</div>` : ''}<div style="margin-top:6px">${esc(d.fluide || '?')}${d.charge ? ' · ' + esc(d.charge) + ' kg' : ''}${tq != null && num(d.charge) ? ' · ' + fr(tq, 2) + ' t éq. CO₂' : ''}</div>${nx ? `<div style="margin-top:4px">Prochain contrôle d'étanchéité : <b>${esc(nx)}</b></div>` : mo === 0 ? '<div class="mute">Pas de contrôle périodique obligatoire (moins de 5 t éq. CO₂)</div>' : ''}</div>
+      <button class="btn p w" type="button" data-eqnew="${esc(id)}" style="margin:10px 0">+ Nouvelle fiche pour cette machine</button>
+      ${owner ? `<button class="btn w" type="button" data-eqqr="${esc(id)}" style="margin-bottom:10px">🖨️ Étiquette QR à coller sur la machine</button>` : ''}
+      <div class="ot-sec">Historique (${L.length})</div>${L.map((h) => `<div class="px-it"><b>${esc(h.date ? h.date.split('-').reverse().join('/') : '')} — ${esc(h.type || '')}</b><small>${esc(h.tech || '')}${h.aj ? ' · chargé ' + esc(h.aj) + ' kg' : ''}${h.rec ? ' · récupéré ' + esc(h.rec) + ' kg' : ''}${h.fuite && h.fuite !== 'Non' ? ' · fuite : ' + esc(h.fuite) : ''}</small></div>`).join('') || '<p class="mute">Aucune intervention.</p>'}`;
+    ov.hidden = false; ov._eq = { id, ...d };
+  }
+  let jsqrP = null; const loadJsQR = () => jsqrP || (jsqrP = new Promise((ok, ko) => { if (window.jsQR) return ok(window.jsQR); const s0 = document.createElement('script'); s0.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js'; s0.onload = () => ok(window.jsQR); s0.onerror = () => { jsqrP = null; ko(new Error('qr')); }; document.head.appendChild(s0); }));
+  async function decodeQR(file) {
+    const src = await fileURL(file); const im = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = src; });
+    if ('BarcodeDetector' in window) { try { const r = await new window.BarcodeDetector({ formats: ['qr_code'] }).detect(im); if (r[0]) return r[0].rawValue; } catch (e) {} }
+    const J = await loadJsQR(); const k = Math.min(1, 1400 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); const g = c.getContext('2d'); g.drawImage(im, 0, 0, c.width, c.height);
+    const r = J(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height); return r ? r.data : '';
+  }
+  function openScan() {
+    ov.innerHTML = `<div class="ot-hd"><button class="btn" type="button" data-otclose>‹ Retour</button><h2>🏷️ Scanner une machine</h2></div>
+      <p>Prends en photo l'étiquette QR collée sur le groupe ou l'unité : tu verras tout l'historique de la machine.</p>
+      <label class="btn p w" style="position:relative;overflow:hidden;min-height:60px;display:flex;align-items:center;justify-content:center;font-size:18px">📷 Photographier l'étiquette<input type="file" accept="image/*" capture="environment" data-scanin style="position:absolute;inset:0;opacity:0"></label>
+      <p class="mute" id="sc-m" style="margin-top:10px"></p>`;
+    ov.hidden = false;
+  }
+  async function eqLabel(d) {
+    const Q = await loadQr(), q = Q(0, 'M'); q.addData(EQURL + d.id); q.make();
+    const box = document.createElement('div'); box.id = 'ot-qr2'; document.body.appendChild(box);
+    box.innerHTML = `<div class="card" style="max-width:360px;text-align:center"><b style="font:700 22px 'Barlow Condensed',sans-serif">AS CLIMVENTIL</b>${q.createSvgTag({ cellSize: 8, margin: 2, scalable: true })}<div style="font-weight:700">${esc(d.equip)}</div><div class="mute" style="font-size:13px">${esc(d.client)} — Scannez pour l'historique · 06 99 09 58 97</div><div class="f" style="margin-top:10px;text-align:left"><label for="eq-pos">Planche Avery L7992 (10 étiquettes) : position</label><select id="eq-pos">${[1,2,3,4,5,6,7,8,9,10].map((n) => `<option value="${n}">${n} — ligne ${Math.ceil(n / 2)}, ${n % 2 ? 'gauche' : 'droite'}</option>`).join('')}<option value="all">Toute la planche (10 fois)</option></select></div>
+      <button class="btn p w" type="button" data-eqpdf>🖨️ PDF planche Avery L7992 (99,1 × 57 mm)</button>
+      <button class="btn w" type="button" data-eqpng style="margin-top:6px">🏷️ Image 40 × 30 mm (étiqueteuse SUPVAN)</button>
+      <button class="btn w" type="button" data-qrrm style="margin-top:6px">Fermer</button></div>`;
+    box._q = q; box._d = d;
+  }
+  async function eqPdf(box) {
+    const q = box._q, d = box._d, pos = ($('#eq-pos', box) || {}).value || '1'; let L = window.PDFLib;
+    if (!L) await new Promise((ok) => { const s0 = document.createElement('script'); s0.src = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js'; s0.onload = ok; s0.onerror = () => { const s1 = document.createElement('script'); s1.src = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js'; s1.onload = ok; s1.onerror = ok; document.head.appendChild(s1); }; document.head.appendChild(s0); });
+    L = window.PDFLib; if (!L) return toast('PDF impossible');
+    const doc = await L.PDFDocument.create(), F = await doc.embedFont(L.StandardFonts.Helvetica), B = await doc.embedFont(L.StandardFonts.HelveticaBold);
+    const mm = 72 / 25.4, PW = 210 * mm, PH = 297 * mm, LW = 99.1 * mm, LH = 57 * mm, pg = doc.addPage([PW, PH]), n = q.getModuleCount();
+    const clean = (s0) => String(s0 ?? '').replace(/[^\x20-\x7E\xA0-\xFF€]/g, ''), blue = L.rgb(.29, .56, .89);
+    const one = (k) => {
+      const col = (k - 1) % 2, row = Math.floor((k - 1) / 2), ox = (4.65 + col * 101.6) * mm, top = (6 + row * 57) * mm, oy = PH - top - LH;
+      const qs = LH - 8 * mm, cs = qs / n, qx = ox + 4 * mm, qy = oy + 4 * mm;
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) pg.drawRectangle({ x: qx + c * cs, y: qy + (n - 1 - r) * cs, width: cs + .05, height: cs + .05, color: L.rgb(0, 0, 0) });
+      const tx = qx + qs + 4 * mm, tw = ox + LW - 3 * mm - tx; let ty = oy + LH - 8 * mm;
+      pg.drawText('AS CLIMVENTIL', { x: tx, y: ty, size: 12, font: B, color: blue }); ty -= 15;
+      const lines = []; let c0 = ''; clean(d.equip).split(/\s+/).forEach((w) => { const t = c0 ? c0 + ' ' + w : w; if (B.widthOfTextAtSize(t, 9) < tw) c0 = t; else { lines.push(c0); c0 = w; } }); lines.push(c0);
+      lines.slice(0, 4).forEach((l) => { pg.drawText(l, { x: tx, y: ty, size: 9, font: B }); ty -= 11; });
+      pg.drawText(clean(d.client).slice(0, 26), { x: tx, y: ty - 2, size: 8, font: F }); ty -= 14;
+      pg.drawText('Fluide : ' + clean(d.fluide || '?') + (d.charge ? '  ' + clean(d.charge) + ' kg' : ''), { x: tx, y: ty, size: 8, font: F });
+      pg.drawText("Scannez pour l'historique", { x: tx, y: oy + 13 * mm, size: 8, font: F });
+      pg.drawText('06 99 09 58 97', { x: tx, y: oy + 8 * mm, size: 9, font: B });
+    };
+    if (pos === 'all') for (let k = 1; k <= 10; k++) one(k); else one(+pos);
+    const out = await doc.save(); const dl = await window.claude.use('downloads');
+    await dl.save({ filename: 'Etiquette Avery ' + clean(d.equip).replace(/[^\w .-]/g, '').slice(0, 50) + '.pdf', data: new Blob([out], { type: 'application/pdf' }) });
+  }
+  async function eqPng(box) {
+    const q = box._q, d = box._d, n = q.getModuleCount(), W = 320, H = 240, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); const qs = 208, cs = qs / n, qx = 12, qy = 16; g.fillStyle = '#000';
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) g.fillRect(Math.floor(qx + k * cs), Math.floor(qy + r * cs), Math.ceil(cs), Math.ceil(cs));
+    g.textBaseline = 'top'; g.font = 'bold 17px Arial'; ['AS', 'CLIM', 'VENTIL'].forEach((t, i) => g.fillText(t, 228, 18 + i * 20));
+    g.font = '13px Arial'; ['Scan :', 'historique'].forEach((t, i) => g.fillText(t, 228, 92 + i * 16));
+    g.font = 'bold 12px Arial'; const eq = String(d.equip || '').slice(0, 12); g.fillText(eq, 228, 140);
+    g.font = '12px Arial'; g.fillText(String(d.fluide || ''), 228, 158);
+    const blob = await new Promise((ok) => c.toBlob(ok, 'image/png')); const dl = await window.claude.use('downloads');
+    await dl.save({ filename: 'Etiquette 40x30 ' + String(d.equip || '').replace(/[^\w .-]/g, '').slice(0, 40) + '.png', data: blob });
+  }
+  window.__eqLabelFor = async (client, equip) => { const id = eqKey(client, equip); let d = null; try { const s0 = await fs.doc('equipements/' + id).get(); d = s0.exists ? s0.data() : null; } catch (e) {} eqLabel({ id, ...(d || { equip, client }) }); };
+  const eqStart = location.hash;
+  const hashEq = () => { const m = (location.hash.startsWith('#eq/') ? location.hash : eqStart).match(/^#eq\/([a-z0-9]+)/); if (m && fs && !hashEq.done) { hashEq.done = location.hash.startsWith('#eq/') ? 0 : 1; showEq(m[1]); if (location.hash.startsWith('#eq/')) history.replaceState(null, '', '#accueil'); } };
+  window.addEventListener('hashchange', hashEq);
+
+  /* =========================================================
+     11. Hors connexion
+     ========================================================= */
+  const off = document.createElement('div'); off.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:80;background:#b3261e;color:#fff;text-align:center;font:600 14px Barlow,sans-serif;padding:6px 10px;padding-top:calc(6px + env(safe-area-inset-top))'; off.textContent = '📴 Hors réseau : tout ce que tu remplis est gardé et partira dès que le réseau revient.'; off.hidden = true; document.body.appendChild(off);
+  const net = () => { off.hidden = navigator.onLine; }; window.addEventListener('online', () => { net(); if (navigator.onLine) toast('Réseau revenu : envoi en cours…'); }); window.addEventListener('offline', net); net();
+
+  /* ---------- clics ---------- */
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('button,a,[data-otv]'); if (!t) return;
+    if (t.matches('[data-otcalc]')) { e.preventDefault(); return openCalc(); }
+    if (t.matches('[data-otdos]')) {
+      e.preventDefault(); const id = t.dataset.otdos;
+      try { const d = await fs.doc('chantiers/' + id).get(); if (d.exists) openDos({ id, ...d.data() }); } catch (er) { toast('Chantier introuvable'); }
+      return;
+    }
+    if (t.matches('[data-otclose]')) return closeOv();
+    if (t.matches('[data-otscan]')) { e.preventDefault(); return openScan(); }
+    if (t.matches('[data-eqnew]')) { const d = ov._eq; closeOv(); if (typeof openEd === 'function') openEd(null, { client: d.client, adresse: d.adresse, fluides: [{ equip: d.equip, fluide: d.fluide, charge: d.charge, nature: 'Maintenance', charge_aj: '', recup: '', fuite: 'Non', loc: '' }] }); location.hash = '#interventions'; return; }
+    if (t.matches('[data-eqqr]')) return eqLabel(ov._eq);
+    if (t.matches('[data-eqqrc]')) { const [c, q2] = t.dataset.eqqrc.split('|'); return window.__eqLabelFor(c, q2); }
+    if (t.matches('[data-eqpdf]')) return eqPdf(t.closest('#ot-qr2')).catch(() => toast('PDF impossible'));
+    if (t.matches('[data-eqpng]')) return eqPng(t.closest('#ot-qr2')).catch(() => toast('Image impossible'));
+    if (t.matches('[data-qrrm]')) { t.closest('#ot-qr2').remove(); return; }
+    if (t.matches('[data-plz]')) { const w = $('#pl-w'); pv.z = pv.z >= 4 ? 1 : pv.z * 2; w.style.width = (100 * pv.z) + '%'; return; }
+    if (t.matches('[data-plm]')) { pv.mode = pv.mode === t.dataset.plm ? '' : t.dataset.plm; pv.p1 = null; planDraw(); return planHint(); }
+    if (t.matches('[data-plu]')) { pv.an.pop(); if (!pv.an.some((x) => x.t === 'cal')) pv.mpp = 0; planDraw(); return planHint(); }
+    if (t.matches('[data-pls]')) { try { await fs.doc('chantiers/' + curCh.id + '/medias/' + pv.m.id).update({ annots: pv.an, mpp: pv.mpp || 0 }); pv.m.annots = pv.an; pv.m.mpp = pv.mpp; toast('Cotes enregistrées : toute l\'équipe les voit'); } catch (er) { toast('Enregistrement impossible'); } return; }
+    if (t.matches('[data-otai]')) { e.preventDefault(); return openAI(); }
+    if (t.matches('[data-aisend]')) return aiSend();
+    if (t.matches('[data-ainew]')) { aiMsgs = []; aiImgs = []; return aiRender(); }
+    if (t.matches('[data-aiimx]')) { aiImgs.splice(+t.dataset.aiimx, 1); return aiRender(); }
+    if (t.matches('#ot-bsff')) return openBsff();
+    if (t.matches('[data-bsffgo]')) return goBsff(t);
+    if (t.matches('[data-otvx]')) { vw.hidden = true; vw.innerHTML = ''; return; }
+    if (t.matches('[data-otz]')) { const im = $('img', vw); im.className = im.className === '' ? 'z2' : im.className === 'z2' ? 'z3' : ''; return; }
+    if (t.matches('[data-qrx]')) { $('#ot-qr').hidden = true; return; }
+    if (t.matches('[data-otdel]')) {
+      e.stopPropagation(); const m = medias.find((x) => x.id === t.dataset.otdel); if (!m || !confirm('Supprimer cet élément du dossier ?')) return;
+      try { if (m.path && storage()) await storage().ref(m.path).delete().catch(() => {}); await fs.doc('chantiers/' + curCh.id + '/medias/' + m.id).delete(); } catch (er) { toast('Suppression impossible'); }
+      return;
+    }
+    if (t.matches('[data-otv]')) { const m = medias.find((x) => x.id === t.dataset.otv); if (m) view(m); return; }
+    if (t.matches('[data-cmode]')) { cMode = t.dataset.cmode; return calcRedraw(); }
+    if (t.matches('[data-cadd]')) { cLines.push({ d: '1/2', l: '' }); return calcRedraw(); }
+    if (t.matches('[data-crm]')) { cLines.splice(+t.dataset.crm, 1); if (!cLines.length) cLines.push({ d: '3/8', l: '' }); return calcRedraw(); }
+    if (t.matches('[data-cedit]')) { cEdit = true; return calcRedraw(); }
+    if (t.matches('[data-ccancel]')) { cEdit = false; return calcRedraw(); }
+    if (t.matches('[data-creset]')) { if (!confirm('Remettre les valeurs par défaut ?')) return; try { await fs.doc('config/charges').delete(); CH = null; } catch (er) {} cEdit = false; return calcRedraw(); }
+    if (t.matches('[data-csave]')) {
+      const f = $('#ot-ce'), T = JSON.parse(JSON.stringify(tab()));
+      T.split.forEach((b, i) => { b.m = $(`[data-sm="${i}"]`, f).value.trim() || b.m; b.g = num($(`[data-sg="${i}"]`, f).value); b.pre = num($(`[data-sp="${i}"]`, f).value); });
+      T.vrv.forEach((b, i) => { b.m = $(`[data-vm="${i}"]`, f).value.trim() || b.m; DIAM.forEach((d) => { b.d[d] = num($(`[data-vd="${i}|${d}"]`, f).value); }); });
+      try { await fs.doc('config/charges').set({ split: T.split, vrv: T.vrv, maj: Date.now() }); CH = T; cEdit = false; calcRedraw(); toast('Valeurs enregistrées pour toute l\'équipe'); } catch (er) { toast('Enregistrement impossible'); }
+    }
+  });
+  document.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.matches('[data-aiph]')) { const f = t.files[0]; t.value = ''; if (!f) return; fileURL(f).then((u) => jpeg(u, 1400, 700000)).then((d) => { if (aiImgs.length < 3) aiImgs.push({ type: 'image/jpeg', data: d.split(',')[1] }); aiRender(); }).catch(() => toast('Photo illisible')); return; }
+    if (t.matches('[data-scanin]')) { const f = t.files[0]; t.value = ''; if (!f) return; const m0 = $('#sc-m'); m0.textContent = 'Lecture du QR code…'; decodeQR(f).then((v) => { const m = String(v || '').match(/#eq\/([a-z0-9]+)/); if (m) showEq(m[1]); else m0.textContent = 'QR code non reconnu : reprends la photo de plus près, bien nette.'; }).catch(() => { m0.textContent = 'Lecture impossible : vérifie la connexion internet.'; }); return; }
+    if (t.matches('[data-otin]')) { const fl = [...t.files]; t.value = ''; if (fl.length) addMedia(t.dataset.otin, fl, $('#ot-st')); return; }
+    if (t.id === 'ot-m') return calcFill();
+    if (t.matches('[data-cd]')) { cLines[+t.dataset.cd].d = t.value.replace('"', ''); return calcRun(); }
+  });
+  document.addEventListener('input', (e) => {
+    const t = e.target;
+    if (t.matches('[data-cl]')) { cLines[+t.dataset.cl].l = t.value; return calcRun(); }
+    if (t.closest && t.closest('#ot-cf')) calcRun();
+  });
+
+  /* ---------- démarrage ---------- */
+  (async () => {
+    try {
+      const u = await window.claude.use('user'); owner = await u.isOwner(); uid = await u.id();
+      fs = firebase.firestore();
+    } catch (e) { return; }
+    if (!uid) return;
+    if (!owner) fs.doc('membres/' + uid).get().then((d) => { nom = (d.exists && d.data().nom) || ''; }).catch(() => {});
+    fs.doc('config/avis').onSnapshot((d) => { avis = (d.exists && d.data().url) || ''; }, () => {});
+    rappels();
+    if (owner) fs.doc('config/trackdechets').onSnapshot((d) => { tdCfg = d.exists ? d.data() : null; }, () => {});
+    hashEq();
+    fs.doc('config/charges').onSnapshot((d) => { CH = d.exists && d.data().split ? d.data() : null; }, () => {});
+  })();
+})();

@@ -259,7 +259,7 @@ body.emp .own{display:none!important}body.emp .sticky .wrap{grid-template-column
 </div></div>
 <div class="card"><h3>Fluide frigorigène</h3><p class="mute" style="margin-top:-6px">Une ligne par équipement : ces infos alimentent le registre et le CERFA 15497.</p>
 <div class="scan" id="sc-box" hidden><div class="f"><label for="sc-n">Opération réalisée</label><select id="sc-n"></select></div>
-<label class="btn p w file" style="font-size:16px">Photographier la plaque signalétique<input type="file" id="sc-in" accept="image/*"></label>
+<label class="btn p w file" style="font-size:16px">Photographier la plaque signalétique<input type="file" id="sc-in" accept="image/*" capture="environment"></label>
 <p class="mute" id="sc-st" aria-live="polite" style="margin:8px 0 14px">Claude lit la marque, le modèle, le n° de série, le fluide et la charge, puis remplit le CERFA.</p></div>
 <div id="fl"></div><button class="btn w" id="fl-add">+ Ajouter un équipement à la main</button></div>
 <div class="card"><h3>Compte rendu</h3>
@@ -300,6 +300,7 @@ nav.tabs a.on{color:var(--bp)}
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-functions-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-storage-compat.js"></script>
 <script src="config.js"></script>
 <script src="bridge.js"></script>
 <script src="depannage.js"></script>
@@ -427,7 +428,7 @@ function fillEd(){
   MF.forEach(k=>$('#m-'+k).value=(cur.mesures||{})[k]||'');
   $('#f-trav').value=cur.travaux||'';$('#f-mat').value=cur.materiel||'';$('#f-obs').value=cur.obs||'';$('#f-sn').value=cur.signataire||'';
   $('#ed-del').hidden=cur.isNew;$('#ed-dup').hidden=cur.isNew;$('#ed-del').textContent='Supprimer cette fiche';delArm=null;
-  renderCk();renderFlRows();$('#sc-box').hidden=!smp;$('#sc-n').value=natFor(cur.type);$('#sc-st').textContent='Claude lit la marque, le modèle, le n° de série, le fluide et la charge, puis remplit le CERFA.';
+  renderCk();renderFlRows();$('#sc-box').hidden=false;$('#sc-n').value=natFor(cur.type);$('#sc-st').textContent='Prends la plaque bien droite, de près, sans reflet : la marque, le modèle, le n° de série, le fluide et la charge se remplissent. Vérifie toujours avant d\'enregistrer.';
   sigData=cur.signature||'';sigDirty=false;dirty=false;leaveArm=false;
   requestAnimationFrame(setupPad);
   photos=[];renderPh();const fid=cur.id;
@@ -472,11 +473,14 @@ function readEd(){if(!cur)return;
   if(sigDirty)cur.signature=$('#pad').toDataURL('image/png');else if(!sigData)cur.signature='';
 }
 $('#ed-x').onclick=closeEd;
+/* hors connexion : l'écriture part dès que le réseau revient, on n'attend pas le serveur */
+const qSave=p=>navigator.onLine?p:Promise.race([p,new Promise(r=>setTimeout(r,700))]);
 $('#ed-save').onclick=async()=>{readEd();if(!db)return toast('Connexion requise pour enregistrer');
+  const newSig=sigDirty&&!!(cur.signature||sigData);if(newSig&&!photos.length)return toast('Ajoute au moins une photo de l\'installation avant la signature du client'),$('#ph').scrollIntoView({block:'center'});
   if(!cur.client)return toast('Indique au moins le client'),$('#f-client').focus();
   const {id,isNew,...data}=cur;data.maj=Date.now();if(isNew)data.cree=Date.now();if(!data.auteur&&uid)data.auteur=uid;
   if(data.technicien)LS.set('tech',data.technicien);
-  try{await db.doc('interventions/'+id).set(data);cur.isNew=false;cur.auteur=data.auteur;sigData=data.signature;sigDirty=false;dirty=false;const dr=LS.get('draft',null);if(dr&&dr.id===id)LS.set('draft',null);$('#ed-del').hidden=false;$('#ed-dup').hidden=false;toast(data.signature?'Fiche signée enregistrée':'Fiche enregistrée')}catch(e){toast(errMsg(e))}};
+  try{await qSave(db.doc('interventions/'+id).set(data));if(window.__eqUpdate)window.__eqUpdate({id,...data});cur.isNew=false;cur.auteur=data.auteur;sigData=data.signature;sigDirty=false;dirty=false;const dr=LS.get('draft',null);if(dr&&dr.id===id)LS.set('draft',null);$('#ed-del').hidden=false;$('#ed-dup').hidden=false;toast((navigator.onLine?'':'Hors réseau : ')+(data.signature?'Fiche signée enregistrée':'Fiche enregistrée')+(navigator.onLine?'':', envoi au retour du réseau'));if(newSig&&window.__showAvisQR)window.__showAvisQR()}catch(e){toast(errMsg(e))}};
 $('#ed-del').onclick=async()=>{if(delArm!==cur.id){delArm=cur.id;$('#ed-del').textContent='Appuie encore pour confirmer';return}
   try{for(const p of photos)await db.doc('interventions/'+cur.id+'/photos/'+p.id).delete();await db.doc('interventions/'+cur.id).delete();toast('Fiche supprimée');closeEd()}catch(e){toast(errMsg(e))}};
 
@@ -484,7 +488,7 @@ $('#ed-del').onclick=async()=>{if(delArm!==cur.id){delArm=cur.id;$('#ed-del').te
 function renderPh(){$('#ph').innerHTML=photos.map(p=>`<figure><div><img src="${esc(String(p.img||'').startsWith('data:image/')?p.img:'')}" alt="${esc(p.desc||'Photo du chantier')}"><button data-phdel="${esc(p.id)}" aria-label="Supprimer la photo">✕</button></div><textarea data-phd="${esc(p.id)}" aria-label="Légende de la photo" placeholder="${p.busy?'Claude rédige la légende…':'Légende de la photo'}">${esc(p.desc||'')}</textarea></figure>`).join('')}
 const shrink=f=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{let s=Math.min(1,1100/Math.max(im.width,im.height)),q=.62,out;for(let n=0;n<4;n++){const c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);out=c.toDataURL('image/jpeg',q);if(out.length<230000)break;s*=.8;q-=.08}ok(out)};im.onerror=ko;im.src=r.result};r.onerror=ko;r.readAsDataURL(f)});
 $('#ph-in').addEventListener('change',async e=>{if(!db)return toast('Connexion requise');const fs=[...e.target.files];e.target.value='';const id=cur.id;
-  for(const f of fs){try{const img=await shrink(f);const p={img,t:Date.now()};const ref=await db.collection('interventions/'+id+'/photos').add(p);const ph={id:ref.id,...p,busy:!!smp};if(cur&&cur.id===id){photos.push(ph);renderPh()}if(smp)caption(id,ph,f)}catch(err){toast('Photo non ajoutée : '+errMsg(err))}}
+  for(const f of fs){try{const img=await shrink(f);const p={img,t:Date.now()};const ref=db.collection('interventions/'+id+'/photos').doc();await qSave(ref.set(p));const ph={id:ref.id,...p,busy:!!smp};if(cur&&cur.id===id){photos.push(ph);renderPh()}if(smp)caption(id,ph,f)}catch(err){toast('Photo non ajoutée : '+errMsg(err))}}
   toast(fs.length+' photo(s) ajoutée(s)')});
 
 /* signature */
@@ -529,19 +533,35 @@ $('#sc-n').innerHTML=NATURE.map(n=>`<option>${esc(n)}</option>`).join('');
 const natFor=t=>t==='Entretien'?'Maintenance':t==='Dépannage'?'Contrôle d\'étanchéité non périodique':t==='Autre'?'Autre':'Mise en service';
 $('#f-type').addEventListener('change',()=>{$('#sc-n').value=natFor($('#f-type').value)});
 const normFl=v=>{let x=String(v||'').toUpperCase().replace(/[\s-]/g,'');if(!x)return '';if(!x.startsWith('R')&&/^\d/.test(x))x='R'+x;if(x==='R134A')x='R134a';if(x==='R744'||x==='CO2')x='R744 (CO2)';return x};
-$('#sc-in').addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';if(!file||!smp||!cur)return;
-  const st=$('#sc-st'),fid=cur.id;st.textContent='Lecture de la plaque… (10 à 40 secondes)';
+/* lecture de plaque gratuite, sur le téléphone (OCR Tesseract) */
+let tesP=null;const loadTes=()=>tesP||(tesP=new Promise((ok,ko)=>{if(window.Tesseract)return ok(window.Tesseract);const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';sc.onload=()=>ok(window.Tesseract);sc.onerror=()=>{tesP=null;ko(new Error('ocr'))};document.head.appendChild(sc)}));
+const prepImg=file=>new Promise((ok,ko)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const m=2000,k=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);const x=c.getContext('2d');x.filter='grayscale(1) contrast(1.4)';x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c)};im.onerror=()=>{URL.revokeObjectURL(u);ko(new Error('img'))};im.src=u});
+const MARQ=['DAIKIN','MITSUBISHI','TOSHIBA','FUJITSU','ATLANTIC','PANASONIC','SAMSUNG','HITACHI','CARRIER','TRANE','AIRWELL','GREE','HAIER','MIDEA','HISENSE','LG','SAUNIER DUVAL','DE DIETRICH','VIESSMANN','CIAT','LENNOX','YORK','CLIVET','AERMEC','HEIWA','THERMOR','CHAPPEE','FRISQUET','ARISTON','VAILLANT','BOSCH','SHARP','DANFOSS','TECUMSEH','COPELAND','EMERSON','SANYO','MCQUAY','KAYSUN','INVENTOR','TOSOT','OLIMPIA','DELONGHI','WESTERN','BAXI'];
+function parsePlate(t){const T=t.replace(/[|]/g,'I'),U=T.toUpperCase(),L=U.split(/\n+/).map(x=>x.trim()).filter(Boolean);const r={marque:'',modele:'',serie:'',fluide:'',charge_kg:null};
+  r.marque=(MARQ.find(m=>new RegExp('\\b'+m+'\\b').test(U))||'');if(r.marque)r.marque=r.marque.charAt(0)+r.marque.slice(1).toLowerCase();
+  const fm=U.match(/\bR[\s\-]?(410\s?A|407\s?C|404\s?A|134\s?A|32|22|290|454\s?B|513\s?A|448\s?A|449\s?A|452\s?A|1234\s?YF|744|600\s?A|417\s?A|422\s?D|507\s?A?)\b/);if(fm)r.fluide=normFl('R'+fm[1]);
+  const kgOf=(s)=>{const m=s.match(/(\d+(?:[.,]\d+)?)\s*(KG|G)\b/);if(!m)return null;let v=parseFloat(m[1].replace(',','.'));if(m[2]==='G')v=v/1000;return v>0.05&&v<200?Math.round(v*1000)/1000:null};
+  const fl=L.findIndex(x=>/\bR[\s\-]?\d{2,4}/.test(x)||/REFRIG|FLUIDE|CHARGE/.test(x));if(fl>=0)for(let k=fl;k<Math.min(L.length,fl+3)&&r.charge_kg==null;k++)r.charge_kg=kgOf(L[k]);if(r.charge_kg==null){const cl=L.find(x=>/CHARGE|REFRIG|FLUIDE|GAS/.test(x));if(cl)r.charge_kg=kgOf(cl)}
+  const tok=(s)=>{const m=s.match(/[:.\s]\s*([A-Z0-9][A-Z0-9\-\/\.]{3,})/);return m?m[1].replace(/[.\-]+$/,''):''};
+  for(let k=0;k<L.length;k++){const x=L[k];
+    if(!r.serie&&/(SERIAL|S\/N|SER\.?\s*N|N[°O]\s*(DE\s*)?S[EÉ]RIE|MFG\.?\s*N|PROD\.?\s*N)/.test(x)){const a=x.replace(/.*?(SERIAL\s*(NO|NUMBER)?|S\/N|SER\.?\s*NO?|N[°O]\s*(DE\s*)?S[EÉ]RIE|MFG\.?\s*NO?|PROD\.?\s*NO?)/,'');r.serie=(a.match(/[A-Z0-9][A-Z0-9\-\/]{4,}/)||[''])[0]||(L[k+1]&&(L[k+1].match(/[A-Z0-9][A-Z0-9\-\/]{4,}/)||[''])[0])||''}
+    if(!r.modele&&/(MODEL|MOD[EÈ]LE|MOD\.|TYPE)/.test(x)&&!/REFRIG|GAS|FLUIDE/.test(x)){const a=x.replace(/.*?(MODEL\s*(NO|NAME)?|MOD[EÈ]LE|MOD\.|TYPE)/,'');r.modele=(a.match(/[A-Z0-9][A-Z0-9\-\/\.]{3,}/)||[''])[0]||(L[k+1]&&(L[k+1].match(/[A-Z0-9][A-Z0-9\-\/\.]{3,}/)||[''])[0])||''}}
+  return r}
+async function ocrPlate(file,st){const Tes=await loadTes();const c=await prepImg(file);st.textContent='Lecture de la plaque sur le téléphone… (la 1re fois peut prendre 30 secondes)';const res=await Tes.recognize(c,'eng+fra');return parsePlate(res&&res.data&&res.data.text||'')}
+$('#sc-in').addEventListener('change',async e=>{const file=e.target.files[0];e.target.value='';if(!file||!cur)return;
+  const st=$('#sc-st'),fid=cur.id;st.textContent='Lecture de la plaque…';
   if(db){shrink(file).then(img=>{const p={img,t:Date.now(),desc:'Plaque signalétique'};return db.collection('interventions/'+fid+'/photos').add(p).then(ref=>{if(cur&&cur.id===fid){photos.push({id:ref.id,...p});renderPh()}})}).catch(()=>{})}
-  try{const r=await smp.json('Voici la photo de la plaque signalétique d\'un groupe de climatisation, de pompe à chaleur ou de froid. Lis-la et réponds uniquement avec un objet JSON de cette forme : {"marque":"","modele":"","serie":"","fluide":"","charge_kg":null,"lisible":true,"remarque":""}. modele = la référence du modèle ; serie = le numéro de série ; fluide = le nom du fluide frigorigène sans espace (ex. R32, R410A) ; charge_kg = la charge en fluide en kg (convertis les grammes en kg), null si absente. Laisse "" pour tout champ illisible ou absent : n\'invente rien. lisible = false si la photo ne permet pas de lire la plaque ; remarque = une courte phrase si quelque chose est douteux.',{images:[file]});
-    if(!r||typeof r!=='object')throw {code:'invalid_json'};
-    if(r.lisible===false&&!r.modele&&!r.serie){st.textContent='Plaque illisible : reprends la photo de plus près, bien droite et sans reflet.';return}
-    if(!cur||cur.id!==fid)return;readEd();
-    const equip=[r.marque,r.modele].filter(Boolean).map(String).join(' ')+(r.serie?' — n° série '+String(r.serie):'');
-    const ch=r.charge_kg==null||r.charge_kg===''?'':String(r.charge_kg).replace('.',',');
-    cur.fluides.push({equip:equip.trim(),fluide:normFl(r.fluide),charge:ch,nature:$('#sc-n').value,charge_aj:'',recup:'',fuite:'Non',loc:''});
-    renderFlRows();const last=$('#fl').lastElementChild;if(last)last.scrollIntoView({block:'center'});
-    st.textContent='Plaque lue : '+(equip||'équipement')+'. Vérifie les champs, complète les quantités chargées ou récupérées, puis enregistre.'+(r.remarque?' Note : '+String(r.remarque):'');
-  }catch(er){st.textContent=er&&er.code==='not_granted'?'Lecture automatique refusée : remplis la ligne à la main.':er&&er.code==='rate_limited'?'Trop de demandes : réessaie dans un moment.':'Lecture impossible : reprends la photo ou remplis la ligne à la main.';if(er&&(er.code==='not_granted'||er.code==='sampling_disabled'||er.code==='images_unavailable')){smp=null;$('#sc-box').hidden=true}}
+  let r=null;
+  if(smp){try{r=await smp.json('Voici la photo de la plaque signalétique d\'un groupe de climatisation, de pompe à chaleur ou de froid. Lis-la et réponds uniquement avec un objet JSON de cette forme : {"marque":"","modele":"","serie":"","fluide":"","charge_kg":null,"lisible":true,"remarque":""}. modele = la référence du modèle ; serie = le numéro de série ; fluide = le nom du fluide frigorigène sans espace (ex. R32, R410A) ; charge_kg = la charge en fluide en kg (convertis les grammes en kg), null si absente. Laisse "" pour tout champ illisible ou absent : n\'invente rien. lisible = false si la photo ne permet pas de lire la plaque ; remarque = une courte phrase si quelque chose est douteux.',{images:[file]});if(!r||typeof r!=='object'||(r.lisible===false&&!r.modele&&!r.serie))r=null}catch(er){r=null;if(er&&(er.code==='not_granted'||er.code==='sampling_disabled'||er.code==='images_unavailable'))smp=null}}
+  if(!r){try{r=await ocrPlate(file,st)}catch(er){st.textContent='Lecture impossible (vérifie la connexion internet) : remplis la ligne à la main.';return}}
+  if(!cur||cur.id!==fid)return;
+  if(!r.modele&&!r.serie&&!r.fluide&&!r.marque){st.textContent='Plaque illisible : reprends la photo de plus près, bien droite, sans reflet et sans flash.';return}
+  readEd();
+  const equip=[r.marque,r.modele].filter(Boolean).map(String).join(' ')+(r.serie?' — n° série '+String(r.serie):'');
+  const ch=r.charge_kg==null||r.charge_kg===''?'':String(r.charge_kg).replace('.',',');
+  cur.fluides.push({equip:equip.trim(),fluide:normFl(r.fluide),charge:ch,nature:$('#sc-n').value,charge_aj:'',recup:'',fuite:'Non',loc:''});
+  renderFlRows();const last=$('#fl').lastElementChild;if(last)last.scrollIntoView({block:'center'});
+  st.textContent='Plaque lue : '+(equip||'équipement')+(r.fluide?' · '+normFl(r.fluide):'')+(ch?' · '+ch+' kg':'')+'. Vérifie et corrige chaque champ, puis enregistre.'+(r.remarque?' Note : '+String(r.remarque):'');
 });
 
 async function fillCerfa(L,bytes,i,f,o){
