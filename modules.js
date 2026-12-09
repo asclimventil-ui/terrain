@@ -227,7 +227,7 @@
   // 12. Devis rapide
   P.devis = { t: 'Devis rapide', ic: '💶', d: 'Devis sur place dans ta trame, en PDF', own: 1, coll: 'devis', custom: 1 };
   // 8. Heures par chantier, 13. Statistiques, réglages, pointage
-  P.heurech = { t: 'Heures par chantier', ic: '⏱️', d: 'Temps passé et coût main-d\'œuvre par chantier', own: 1, custom: 1 };
+  P.heurech = { t: 'Rentabilité des chantiers', ic: '💰', d: 'Coût réel des heures, matériel acheté, prix vendu : bénéfice net', own: 1, custom: 1 };
   // PV d'essais : épreuve azote + tirage au vide, signé sur place
   const pvOk = ['Conforme', 'Non conforme'];
   P.pv = {
@@ -325,6 +325,7 @@
     renderHome();
     if (sec.hidden) return;
     const k = (location.hash.split('/')[1] || '');
+    const ae = document.activeElement; if (ae && sec.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
     if (!k) renderMenu(); else if (!$('#px-f') && !$('#dv-f')) renderPage(k);
   }
 
@@ -340,14 +341,135 @@
       <div class="f"><label for="rg-cond">Conditions sur les devis</label><textarea id="rg-cond">${esc(cfg.cond || 'Acompte de 40 % à la commande, solde à la fin des travaux. Devis valable 30 jours.')}</textarea></div>
       <button class="btn p w" type="submit">Enregistrer les réglages</button></form>`;
   };
+  /* ---------- rentabilité des chantiers (gérant seulement) ----------
+     coût horaire réel de chaque personne (coût employeur ÷ heures payées), heures pointées,
+     achats, sous-traitance, notes de frais, part des frais fixes → bénéfice net du chantier */
+  let rtCur = null, rtSal = false;
+  const rtN = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const rtMins = (h) => { const [a, b] = String(h.debut || '0:0').split(':').map(Number), [c, e] = String(h.fin || '0:0').split(':').map(Number); return Math.max(0, (c * 60 + e) - (a * 60 + b) - num(h.pause)); };
+  const rtCfg = () => cache.rtcfg || {};
+  const rtTaux = (tech) => { const s = (rtCfg().sal || {})[rtN(tech)]; if (!s || !num(s.cout)) return null; return num(s.cout) / (num(s.h) || 151.67); };
+  const rtFixeH = () => { const c = rtCfg(); return num(c.hprod) ? num(c.fixes) / num(c.hprod) : 0; };
+  const rtFr = (n) => (Math.round(n * 100) / 100).toLocaleString('fr-FR');
+  function rtCalc(key) {
+    const H = (cache.heures || []).filter((h) => rtN(h.chantier) === key);
+    const doc = list('rentab').find((r) => r.key === key) || {};
+    const per = {}; let mo = 0, min = 0, manque = new Set();
+    H.forEach((h) => { const m = rtMins(h), t = h.technicien || '?', tx = rtTaux(t); per[t] = per[t] || { m: 0, c: 0 }; per[t].m += m; min += m; if (tx == null) manque.add(t); else { per[t].c += m / 60 * tx; mo += m / 60 * tx; } });
+    const ach = (doc.achats || []), achT = ach.reduce((s, a) => s + num(a.m), 0);
+    const st = ach.filter((a) => a.t === 'Sous-traitance').reduce((s, a) => s + num(a.m), 0);
+    const fr = list('frais').filter((f) => rtN(f.chantier) === key), frT = fr.reduce((s, f) => s + num(f.montant) / 1.2, 0);
+    const fixes = min / 60 * rtFixeH(), vendu = num(doc.vendu);
+    const cout = mo + achT + frT + fixes, net = vendu - cout;
+    return { key, nom: doc.nom || (H[0] && H[0].chantier) || key, doc, H, per, mo, min, ach, achT, st, fr, frT, fixes, vendu, cout, net, manque: [...manque] };
+  }
+  function rtKeys() {
+    const m = {};
+    (cache.heures || []).forEach((h) => { const k = rtN(h.chantier); if (k) m[k] = m[k] || h.chantier; });
+    list('chantiers').forEach((c) => { const k = rtN(c.nom); if (k) m[k] = m[k] || c.nom; });
+    list('rentab').forEach((r) => { if (r.key) m[r.key] = r.nom || m[r.key] || r.key; });
+    return m;
+  }
+  function rtPeople() {
+    const s = new Set(['André (gérant)']);
+    (cache.heures || []).forEach((h) => h.technicien && s.add(h.technicien.trim()));
+    (cache.rtmembres || []).forEach((m) => m.nom && s.add(m.nom.trim()));
+    const seen = {}; return [...s].filter((n) => { const k = rtN(n); if (seen[k]) return false; seen[k] = 1; return true; }).sort((a, b) => a.localeCompare(b));
+  }
   CUSTOM.heurech = () => {
-    const H = cache.heures || [], taux = num(cfg.taux || 50);
-    const mins = (h) => { const [a, b] = String(h.debut || '0:0').split(':').map(Number), [c, e] = String(h.fin || '0:0').split(':').map(Number); return Math.max(0, (c * 60 + e) - (a * 60 + b) - num(h.pause)); };
-    const by = {}; H.forEach((h) => { const k = h.chantier || '?'; by[k] = by[k] || { m: 0, j: new Set(), t: new Set() }; by[k].m += mins(h); by[k].j.add(h.date); by[k].t.add(h.technicien); });
-    const ks = Object.keys(by).sort((a, b) => by[b].m - by[a].m);
-    sec.innerHTML = pageHead(P.heurech) + `<p class="mute">Calcul à partir du pointage, au taux de ${eur(taux)} HT de l'heure (modifiable dans Réglages).</p>` +
-      (ks.length ? ks.map((k) => `<div class="px-it"><b>${esc(k)}</b><small>${Math.floor(by[k].m / 60)} h ${pad2(by[k].m % 60)} · ${by[k].j.size} jour${by[k].j.size > 1 ? 's' : ''} · ${[...by[k].t].filter(Boolean).map(esc).join(', ')}</small><small>Main-d'œuvre : <b style="display:inline;font-size:15px">${eur(by[k].m / 60 * taux)}</b> HT</small></div>`).join('') : '<div class="empty">Aucune heure pointée pour l\'instant.</div>');
+    if (rtCur) return rtDetail();
+    const c = rtCfg(), P2 = rtPeople(), sal = c.sal || {};
+    const K = rtKeys(), rows = Object.keys(K).map((k) => rtCalc(k)).filter((r) => r.min || r.vendu || r.achT).sort((a, b) => (b.doc.maj || 0) - (a.doc.maj || 0) || b.min - a.min);
+    const tot = rows.reduce((s, r) => s + (r.vendu ? r.net : 0), 0);
+    const missing = P2.filter((n) => rtTaux(n) == null && (cache.heures || []).some((h) => rtN(h.technicien) === rtN(n)));
+    sec.innerHTML = pageHead(P.heurech) +
+      (missing.length ? `<div class="px-sum" style="border-color:#e65100">⚠️ Coût de l'heure à renseigner pour : <b>${missing.map(esc).join(', ')}</b></div>` : '') +
+      `<details class="card" ${rtSal || missing.length ? 'open' : ''} id="rt-sal"><summary style="cursor:pointer;font-weight:700;font-size:17px">💶 Coût de l'heure de chaque personne</summary>
+      <form id="rt-f" style="margin-top:10px">
+      <p class="mute" style="margin-top:0">Sur la fiche de paie, prends la ligne <b>« Coût total employeur »</b> (salaire + toutes les charges patronales). Pour toi, mets ce que ta rémunération coûte à la société (net + cotisations).</p>
+      ${P2.map((n, i) => { const s = sal[rtN(n)] || {}, tx = rtTaux(n); return `<div class="card" style="padding:10px;margin-bottom:8px"><b>${esc(n)}</b>
+        <div class="g2"><div class="f"><label for="rt-c${i}">Coût total employeur / mois (€)</label><input id="rt-c${i}" data-rtc="${esc(n)}" inputmode="decimal" value="${esc(s.cout || '')}" placeholder="Ex. 2 950"></div>
+        <div class="f"><label for="rt-h${i}">Heures payées / mois</label><input id="rt-h${i}" data-rth="${esc(n)}" inputmode="decimal" value="${esc(s.h || '151,67')}"></div></div>
+        <small class="mute">${tx != null ? 'Coût réel de l\'heure : <b style="display:inline;font-size:15px;color:var(--ink)">' + eur(tx) + '</b>' : 'Coût de l\'heure : à calculer'}</small></div>`; }).join('')}
+      <div class="f"><label for="rt-nv">Ajouter une personne</label><input id="rt-nv" placeholder="Prénom Nom (comme dans le pointage)"></div>
+      <h3 style="margin:14px 0 4px">Frais fixes de la société</h3>
+      <p class="mute" style="margin-top:0">Loyer local + bureau, leasing des camions, assurances, comptable, téléphone, logiciels… Ils sont répartis sur chaque heure travaillée pour obtenir le vrai bénéfice net.</p>
+      <div class="g2"><div class="f"><label for="rt-fx">Frais fixes / mois (€)</label><input id="rt-fx" inputmode="decimal" value="${esc(c.fixes || '')}" placeholder="Ex. 4 500"></div>
+      <div class="f"><label for="rt-hp">Heures travaillées / mois (toute l'équipe)</label><input id="rt-hp" inputmode="decimal" value="${esc(c.hprod || '')}" placeholder="Ex. 450"></div></div>
+      <small class="mute">${rtFixeH() ? 'Frais fixes par heure travaillée : <b style="display:inline;font-size:15px;color:var(--ink)">' + eur(rtFixeH()) + '</b>' : ''}</small>
+      <button class="btn p w" type="submit" style="margin-top:10px">Enregistrer les coûts</button></form></details>` +
+      `<button class="btn p w" type="button" data-rtnew style="margin:4px 0 12px">+ Nouveau chantier à suivre</button>` +
+      (rows.length ? `<div class="px-sum">Bénéfice net des chantiers renseignés : <b style="color:${tot >= 0 ? '#2e7d32' : '#c62828'}">${eur(tot)}</b> HT</div>` +
+        rows.map((r) => { const pc = r.vendu ? r.net / r.vendu * 100 : 0; return `<button class="px-it" type="button" data-rtopen="${esc(r.key)}" style="display:block;width:100%;text-align:left;cursor:pointer">
+          ${r.vendu ? tag((r.net >= 0 ? 'Gagné ' : 'Perdu ') + eur(Math.abs(r.net)) + ' · ' + rtFr(pc) + ' %', r.net >= 0 ? 't-ent' : 't-dep') : tag('Prix vendu à saisir', 't-dep')}
+          <b>${esc(r.nom)}</b><small>${Math.floor(r.min / 60)} h ${pad2(Math.round(r.min % 60))} · main-d'œuvre ${eur(r.mo)} · achats ${eur(r.achT)}${r.frT ? ' · frais ' + eur(r.frT) : ''}${r.vendu ? ' · vendu ' + eur(r.vendu) : ''}</small>${r.manque.length ? `<small style="color:#c62828">Coût de l'heure manquant : ${r.manque.map(esc).join(', ')}</small>` : ''}</button>`; }).join('')
+        : '<div class="empty">Aucun chantier pour l\'instant : pointe des heures ou ajoute un chantier.</div>');
   };
+  function rtDetail() {
+    const r = rtCalc(rtCur), d = r.doc;
+    const dv = list('devis').filter((x) => x.statut === 'Accepté' && [x.chantier, x.client].some((v) => rtN(v) === r.key));
+    const pc = r.vendu ? r.net / r.vendu * 100 : 0;
+    const L = (l, v, b) => `<div class="row" style="justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line)"><span>${l}</span>${b ? '<b>' + v + '</b>' : '<span>' + v + '</span>'}</div>`;
+    sec.innerHTML = `<div class="sec" style="margin-top:0"><button class="btn" type="button" data-rtback>‹ Chantiers</button><h2 style="flex:1;margin-left:10px">${esc(r.nom)}</h2></div>
+      <div class="card" style="border:2px solid ${r.vendu ? (r.net >= 0 ? '#2e7d32' : '#c62828') : 'var(--line)'}">
+        <div class="mute">Bénéfice net pour la société (HT, avant impôt)</div>
+        <div style="font:700 34px/1.1 'Barlow Condensed',sans-serif;color:${r.net >= 0 ? '#2e7d32' : '#c62828'}">${r.vendu ? eur(r.net) : '—'}</div>
+        <div class="mute">${r.vendu ? 'soit ' + rtFr(pc) + ' % du prix vendu' : 'Saisis le prix vendu pour voir le résultat'}</div>
+        <div style="margin-top:10px">${L('Prix vendu HT', eur(r.vendu), 1)}${L('Main-d\'œuvre (' + Math.floor(r.min / 60) + ' h ' + pad2(Math.round(r.min % 60)) + ')', '− ' + eur(r.mo))}${L('Matériel et achats', '− ' + eur(r.achT - r.st))}${r.st ? L('Sous-traitance', '− ' + eur(r.st)) : ''}${r.frT ? L('Notes de frais (HT)', '− ' + eur(r.frT)) : ''}${r.fixes ? L('Part des frais fixes', '− ' + eur(r.fixes)) : ''}${L('Coût total du chantier', eur(r.cout), 1)}</div>
+        ${r.manque.length ? `<p style="color:#c62828;margin-bottom:0">⚠️ Coût de l'heure manquant pour ${r.manque.map(esc).join(', ')} : ses heures ne sont pas comptées.</p>` : ''}
+      </div>
+      <form class="card" id="rt-v"><h3 style="margin-top:0">Prix vendu</h3>
+        <div class="f"><label for="rt-vd">Montant vendu au client (€ HT)</label><input id="rt-vd" inputmode="decimal" value="${esc(d.vendu || '')}" placeholder="Ex. 8 500"></div>
+        ${dv.map((x) => { const t = dvTot(x); return `<button class="btn w" type="button" data-rtdv="${esc(String(t.ht))}" style="margin-bottom:8px">Reprendre le devis ${esc(x.num)} accepté : ${eur(t.ht)} HT</button>`; }).join('')}
+        <button class="btn p w" type="submit">Enregistrer le prix vendu</button></form>
+      <form class="card" id="rt-a"><h3 style="margin-top:0">Matériel acheté pour ce chantier</h3>
+        ${r.ach.length ? r.ach.map((a, i) => `<div class="row" style="justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:6px 0"><span><b style="display:inline;font-size:15px">${eur(num(a.m))}</b> HT · ${esc(a.d || '')}<br><small class="mute">${esc(a.t || 'Matériel')}${a.date ? ' · ' + esc(fmtD(a.date)) : ''}</small></span><button class="btn r" type="button" data-rtrm="${i}">✕</button></div>`).join('') : '<p class="mute">Aucun achat noté.</p>'}
+        <div class="f" style="margin-top:10px"><label for="rt-ad">Description / fournisseur</label><input id="rt-ad" placeholder="Ex. Clim Daikin + liaisons — Climalife"></div>
+        <div class="g3"><div class="f"><label for="rt-am">Montant HT (€)</label><input id="rt-am" inputmode="decimal"></div>
+        <div class="f"><label for="rt-at">Type</label><select id="rt-at">${['Matériel', 'Sous-traitance', 'Location', 'Autre'].map((o) => `<option>${o}</option>`).join('')}</select></div>
+        <div class="f"><label for="rt-adt">Date</label><input id="rt-adt" type="date" value="${today()}"></div></div>
+        <button class="btn p w" type="submit">+ Ajouter l'achat</button></form>
+      <div class="card"><h3 style="margin-top:0">Temps passé par personne</h3>
+        ${Object.keys(r.per).length ? Object.keys(r.per).map((t) => { const x = r.per[t], tx = rtTaux(t); return L(esc(t) + ' · ' + Math.floor(x.m / 60) + ' h ' + pad2(Math.round(x.m % 60)) + (tx != null ? ' × ' + eur(tx) : ''), tx != null ? eur(x.c) : '<span style="color:#c62828">coût manquant</span>'); }).join('') : '<p class="mute">Aucune heure pointée sur ce chantier. Les heures sont reliées par le nom du chantier dans le pointage.</p>'}
+        ${r.fr.length ? '<h3>Notes de frais</h3>' + r.fr.map((f) => L(esc(fmtD(f.date)) + ' · ' + esc(f.type || ''), eur(num(f.montant)) + ' TTC')).join('') : ''}
+      </div>
+      <button class="btn r w" type="button" data-rtdel>${d.id ? 'Retirer ce chantier du suivi' : ''}</button>`;
+    if (!d.id) $('[data-rtdel]').remove();
+  }
+  async function rtSave(key, patch) {
+    const d = list('rentab').find((x) => x.key === key), nom = (d && d.nom) || rtKeys()[key] || key;
+    if (d) await db.doc('rentab/' + d.id).set({ ...patch, maj: Date.now() }, { merge: true });
+    else await db.collection('rentab').add({ key, nom, vendu: '', achats: [], ...patch, cree: Date.now(), maj: Date.now() });
+  }
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-rtopen],[data-rtback],[data-rtnew],[data-rtrm],[data-rtdv],[data-rtdel]'); if (!t) return;
+    try {
+      if (t.dataset.rtopen) { rtCur = t.dataset.rtopen; rtDetail(); scrollTo(0, 0); return; }
+      if (t.dataset.rtback !== undefined) { rtCur = null; CUSTOM.heurech(); return; }
+      if (t.dataset.rtnew !== undefined) { const n = (prompt('Nom du chantier (le même que dans le pointage) :') || '').trim(); if (!n) return; const k = rtN(n); if (!list('rentab').some((x) => x.key === k)) await db.collection('rentab').add({ key: k, nom: n, vendu: '', achats: [], cree: Date.now(), maj: Date.now() }); rtCur = k; setTimeout(rtDetail, 300); return; }
+      if (t.dataset.rtdv) { $('#rt-vd').value = String(Math.round(num(t.dataset.rtdv) * 100) / 100).replace('.', ','); return; }
+      if (t.dataset.rtrm) { const r = rtCalc(rtCur), a = [...r.ach]; a.splice(+t.dataset.rtrm, 1); await rtSave(rtCur, { achats: a }); toast('Achat retiré'); return; }
+      if (t.dataset.rtdel !== undefined) { if (!t.dataset.arm) { t.dataset.arm = 1; t.textContent = 'Appuie encore pour confirmer'; return; } const d = list('rentab').find((x) => x.key === rtCur); if (d) await db.doc('rentab/' + d.id).delete(); rtCur = null; CUSTOM.heurech(); toast('Retiré du suivi'); return; }
+    } catch (er) { toast('Action impossible, réessaie'); }
+  });
+  document.addEventListener('toggle', (e) => { if (e.target.id === 'rt-sal') rtSal = e.target.open; }, true);
+  document.addEventListener('submit', async (e) => {
+    const f = e.target; if (!['rt-f', 'rt-v', 'rt-a'].includes(f.id)) return; e.preventDefault();
+    try {
+      if (f.id === 'rt-f') {
+        const sal = { ...(rtCfg().sal || {}) };
+        $$('[data-rtc]', f).forEach((i) => { const n = i.dataset.rtc, h = $(`[data-rth="${CSS.escape(n)}"]`, f).value.trim(); if (i.value.trim()) sal[rtN(n)] = { nom: n, cout: i.value.trim(), h: h || '151,67' }; else delete sal[rtN(n)]; });
+        const nv = $('#rt-nv').value.trim(); if (nv && !sal[rtN(nv)]) sal[rtN(nv)] = { nom: nv, cout: '', h: '151,67' };
+        const c = { sal, fixes: $('#rt-fx').value.trim(), hprod: $('#rt-hp').value.trim(), maj: Date.now() };
+        await db.doc('config/couts').set(c); cache.rtcfg = c; rtSal = true; CUSTOM.heurech(); toast('Coûts enregistrés'); return;
+      }
+      if (f.id === 'rt-v') { await rtSave(rtCur, { vendu: $('#rt-vd').value.trim() }); toast('Prix vendu enregistré'); return; }
+      if (f.id === 'rt-a') {
+        const m = $('#rt-am').value.trim(); if (!num(m)) return toast('Indique le montant HT');
+        const r = rtCalc(rtCur); await rtSave(rtCur, { achats: [...r.ach, { d: $('#rt-ad').value.trim(), m, t: $('#rt-at').value, date: $('#rt-adt').value }] }); toast('Achat ajouté'); return;
+      }
+    } catch (er) { toast('Enregistrement impossible, réessaie'); }
+  });
   CUSTOM.stats = () => {
     const I = cache.interventions || [], H = cache.heures || [];
     const y = String(new Date().getFullYear()), M = Array.from({ length: 12 }, (_, i) => y + '-' + pad2(i + 1));
@@ -653,6 +775,9 @@
       db.doc('config/app').onSnapshot((d) => { cfg = d.exists ? d.data() : {}; }, () => {});
       db.collection('interventions').orderBy('date', 'desc').limit(1000).onSnapshot((s) => { cache.interventions = s.docs.map((d) => ({ id: d.id, ...d.data() })); refresh(); }, () => {});
       db.collection('heures').orderBy('date', 'desc').limit(2000).onSnapshot((s) => { cache.heures = s.docs.map((d) => ({ id: d.id, ...d.data() })); }, () => {});
+      watch('rentab'); watch('frais', 1); watch('devis');
+      db.doc('config/couts').onSnapshot((d) => { cache.rtcfg = d.exists ? d.data() : {}; }, () => {});
+      db.collection('membres').onSnapshot((s) => { cache.rtmembres = s.docs.map((d) => d.data()).filter((m) => m.actif && !/test google/i.test(m.nom || '')); }, () => {});
     }
     const mo = new MutationObserver(() => { if (!$('#ed').hidden && owner) addSendButton(); });
     const ed = $('#ed'); if (ed) mo.observe(ed, { attributes: true, attributeFilter: ['hidden'] });
