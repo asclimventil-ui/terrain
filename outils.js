@@ -26,9 +26,9 @@
   .ot-th small{display:block;padding:4px 6px;font-size:11px;color:var(--mute,#667);line-height:1.25}
   .ot-th button{position:absolute;top:4px;right:4px;width:28px;height:28px;min-height:0;padding:0;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff}
   #ot-view{position:fixed;inset:0;z-index:70;background:#000;display:flex;flex-direction:column}#ot-view[hidden]{display:none}
-  #ot-view .sc{flex:1;overflow:auto;display:flex;align-items:flex-start;justify-content:center}
+  #ot-view .sc{flex:1;overflow:auto;display:block;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}
   #ot-view img{max-width:100%;transition:none}#ot-view img.z2{max-width:none;width:220%}#ot-view img.z3{max-width:none;width:400%}
-  #ot-view video{max-width:100%;max-height:85vh;margin:auto}
+  #ot-view video{display:block;max-width:100%;max-height:85vh;margin:auto}
   #ot-view .bar{display:flex;gap:8px;padding:10px;background:#111;justify-content:center}
   .ot-res{background:var(--soft,#eef3f7);border-radius:12px;padding:14px;margin:10px 0;font-size:16px}.ot-res b{font-size:30px;display:block}
   .ot-ln{display:grid;grid-template-columns:1fr 1fr 40px;gap:6px;margin-bottom:6px}
@@ -197,15 +197,32 @@
       ${c.adresse ? `<p class="mute" style="margin-top:-6px">📍 ${esc(c.adresse)}</p>` : ''}
       <div class="ot-bt"><label class="btn p">📷 Prendre une photo<input type="file" accept="image/*" capture="environment" data-otin="photo"></label>
       <label class="btn p">🎥 Filmer une vidéo<input type="file" accept="video/*" capture="environment" data-otin="video"></label>
+      <label class="btn">🖼️ Ajouter depuis le téléphone<input type="file" accept="image/*,video/*" multiple data-otin="galerie"></label>
       ${owner ? '<label class="btn">📐 Ajouter un plan (photo ou PDF)<input type="file" accept="image/*,application/pdf" multiple data-otin="plan"></label>' : ''}</div>
       <div class="mute" id="ot-st" style="min-height:20px;font-weight:600"></div><div id="ot-dl"><p class="mute">Chargement…</p></div>`;
     ov.hidden = false;
     unsubM = fs.collection('chantiers/' + c.id + '/medias').onSnapshot((s) => { medias = s.docs.map((d) => ({ id: d.id, ...d.data() })); renderDos(); }, () => { $('#ot-dl').innerHTML = '<p class="mute">Dossier indisponible (règles en cours de mise à jour).</p>'; });
   }
+  // zoom au doigt (pincer) et boutons + / −, pour les plans et les photos
+  function zoomable(sc, w, st) {
+    const set = (z, cx, cy) => {
+      z = Math.max(1, Math.min(6, z)); const r = sc.getBoundingClientRect(), k = z / st.z;
+      const px = (cx ?? r.width / 2) + sc.scrollLeft, py = (cy ?? r.height / 2) + sc.scrollTop;
+      st.z = z; w.style.width = (100 * z) + '%';
+      sc.scrollLeft = px * k - (cx ?? r.width / 2); sc.scrollTop = py * k - (cy ?? r.height / 2);
+    };
+    let d0 = 0, z0 = 1;
+    const dist = (e) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    sc.addEventListener('touchstart', (e) => { if (e.touches.length === 2) { d0 = dist(e); z0 = st.z; } }, { passive: true });
+    sc.addEventListener('touchmove', (e) => { if (e.touches.length === 2 && d0) { e.preventDefault(); const r = sc.getBoundingClientRect(); set(z0 * dist(e) / d0, (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top); } }, { passive: false });
+    sc.addEventListener('touchend', (e) => { if (e.touches.length < 2) d0 = 0; });
+    sc.addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); const r = sc.getBoundingClientRect(); set(st.z * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX - r.left, e.clientY - r.top); } }, { passive: false });
+    st.set = set;
+  }
   function view(m) {
     if (m.type === 'plan') return planView(m);
     if (m.type === 'video') vw.innerHTML = `<div class="sc" style="align-items:center"><video src="${esc(m.url)}" controls playsinline autoplay controlsList="nodownload noremoteplayback" disablePictureInPicture oncontextmenu="return false"></video></div><div class="bar"><button class="btn" type="button" data-otvx>Fermer</button></div>`;
-    else vw.innerHTML = `<div class="sc"><img src="${esc(m.img)}" alt="" oncontextmenu="return false" draggable="false"></div><div class="bar">${m.type === 'plan' ? '<button class="btn" type="button" data-otz>🔍 Zoom</button>' : ''}<button class="btn" type="button" data-otvx>Fermer</button></div>`;
+    else { vw.innerHTML = `<div class="sc" id="ph-sc"><div id="ph-w" style="display:inline-block;width:100%"><img src="${esc(m.img)}" alt="" oncontextmenu="return false" draggable="false" style="width:100%;max-width:none;display:block"></div></div><div class="bar"><button class="btn" type="button" data-zm="-1" aria-label="Dézoomer">➖</button><button class="btn" type="button" data-zm="1" aria-label="Zoomer">➕</button><button class="btn" type="button" data-otvx>Fermer</button></div>`; vw._zs = { z: 1 }; zoomable($('#ph-sc'), $('#ph-w'), vw._zs); }
     vw.hidden = false;
   }
 
@@ -372,8 +389,9 @@
     pv = { m, an: JSON.parse(JSON.stringify(m.annots || [])), mpp: m.mpp || 0, mode: '', p1: null, W: 1, H: 1, z: 1 };
     vw.innerHTML = `<div class="sc" id="pl-sc"><div id="pl-w" style="position:relative;display:inline-block;width:100%"><img id="pl-i" src="${esc(m.img)}" alt="" oncontextmenu="return false" draggable="false" style="width:100%;max-width:none;display:block"><svg id="pl-s" style="position:absolute;inset:0;width:100%;height:100%"></svg></div></div>
       <div class="mute" id="pl-h" style="background:#111;color:#ddd;padding:6px 10px;font-size:14px;min-height:20px"></div>
-      <div class="bar" style="flex-wrap:wrap"><button class="btn" type="button" data-plz>🔍 Zoom</button><button class="btn" type="button" data-plm="cal">📏 Échelle</button><button class="btn" type="button" data-plm="cote">📐 Cote</button><button class="btn" type="button" data-plm="pin">📍 Repère</button><button class="btn" type="button" data-plu>↩</button>${owner ? '<button class="btn p" type="button" data-pls>💾 Enregistrer</button>' : ''}<button class="btn" type="button" data-otvx>Fermer</button></div>`;
+      <div class="bar" style="flex-wrap:wrap"><button class="btn" type="button" data-zm="-1" aria-label="Dézoomer">➖</button><button class="btn" type="button" data-zm="1" aria-label="Zoomer">➕</button><button class="btn" type="button" data-plm="cal">📏 Échelle</button><button class="btn" type="button" data-plm="cote">📐 Cote</button><button class="btn" type="button" data-plm="pin">📍 Repère</button><button class="btn" type="button" data-plu>↩</button>${owner ? '<button class="btn p" type="button" data-pls>💾 Enregistrer</button>' : ''}<button class="btn" type="button" data-otvx>Fermer</button></div>`;
     vw.hidden = false;
+    pv.zs = { z: 1 }; zoomable($('#pl-sc'), $('#pl-w'), pv.zs);
     const im = $('#pl-i'); const go = () => { pv.W = im.naturalWidth || 1; pv.H = im.naturalHeight || 1; planDraw(); planHint(); }; if (im.complete) go(); else im.onload = go;
   }
   function planHint(msg) {
@@ -526,6 +544,7 @@
     if (t.matches('[data-eqpdf]')) return eqPdf(t.closest('#ot-qr2')).catch(() => toast('PDF impossible'));
     if (t.matches('[data-eqpng]')) return eqPng(t.closest('#ot-qr2')).catch(() => toast('Image impossible'));
     if (t.matches('[data-qrrm]')) { t.closest('#ot-qr2').remove(); return; }
+    if (t.matches('[data-zm]')) { const st = $('#pl-sc') && pv && pv.zs ? pv.zs : vw._zs; if (st && st.set) st.set(st.z * (+t.dataset.zm > 0 ? 1.5 : 1 / 1.5)); return; }
     if (t.matches('[data-plz]')) { const w = $('#pl-w'); pv.z = pv.z >= 4 ? 1 : pv.z * 2; w.style.width = (100 * pv.z) + '%'; return; }
     if (t.matches('[data-plm]')) { pv.mode = pv.mode === t.dataset.plm ? '' : t.dataset.plm; pv.p1 = null; planDraw(); return planHint(); }
     if (t.matches('[data-plu]')) { pv.an.pop(); if (!pv.an.some((x) => x.t === 'cal')) pv.mpp = 0; planDraw(); return planHint(); }
@@ -562,7 +581,7 @@
     const t = e.target;
     if (t.matches('[data-aiph]')) { const f = t.files[0]; t.value = ''; if (!f) return; fileURL(f).then((u) => jpeg(u, 1400, 700000)).then((d) => { if (aiImgs.length < 3) aiImgs.push({ type: 'image/jpeg', data: d.split(',')[1] }); aiRender(); }).catch(() => toast('Photo illisible')); return; }
     if (t.matches('[data-scanin]')) { const f = t.files[0]; t.value = ''; if (!f) return; const m0 = $('#sc-m'); m0.textContent = 'Lecture du QR code…'; decodeQR(f).then((v) => { const m = String(v || '').match(/#eq\/([a-z0-9]+)/); if (m) showEq(m[1]); else m0.textContent = 'QR code non reconnu : reprends la photo de plus près, bien nette.'; }).catch(() => { m0.textContent = 'Lecture impossible : vérifie la connexion internet.'; }); return; }
-    if (t.matches('[data-otin]')) { const fl = [...t.files]; t.value = ''; if (fl.length) addMedia(t.dataset.otin, fl, $('#ot-st')); return; }
+    if (t.matches('[data-otin]')) { const fl = [...t.files]; t.value = ''; if (!fl.length) return; if (t.dataset.otin === 'galerie') { (async () => { const im = fl.filter((f) => !/^video\//.test(f.type)), vi = fl.filter((f) => /^video\//.test(f.type)); if (im.length) await addMedia('photo', im, $('#ot-st')); if (vi.length) await addMedia('video', vi, $('#ot-st')); })(); } else addMedia(t.dataset.otin, fl, $('#ot-st')); return; }
     if (t.id === 'ot-m') return calcFill();
     if (t.matches('[data-cd]')) { cLines[+t.dataset.cd].d = t.value.replace('"', ''); return calcRun(); }
   });
