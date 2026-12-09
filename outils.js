@@ -790,7 +790,10 @@
     if (!b) { b = document.createElement('button'); b.id = 'tk-ban'; b.type = 'button'; b.setAttribute('data-ottk', ''); b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:84px;z-index:50;background:#e65100;color:#fff;border:0;border-radius:14px;padding:14px;font:700 17px system-ui;box-shadow:0 6px 18px rgba(0,0,0,.3)'; document.body.appendChild(b); }
     b.textContent = '📋 ' + n + (n > 1 ? ' nouveaux messages / tâches du gérant' : ' nouveau message / tâche du gérant') + ' — appuie pour lire';
   }
-  function openTaches() { tkOpen = true; tkWatch(); tkHome(); }
+  function openTaches(id) {
+    tkOpen = true; tkWatch(); tkHome();
+    if (id) { let n = 0; const go = () => { const el = document.getElementById('tk-' + id); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.style.boxShadow = '0 0 0 4px #e65100'; setTimeout(() => { el.style.boxShadow = ''; }, 4000); } else if (n++ < 20) setTimeout(go, 300); }; setTimeout(go, 200); }
+  }
   function tkStatus(x) { // qui a vu / fait (vue gérant)
     const dest = x.pour === 'all' ? tkMembres : tkMembres.filter((m) => m.id === x.pour);
     const L = dest.length ? dest : Object.keys(x.noms || {}).map((id) => ({ id, nom: (x.noms || {})[id] }));
@@ -801,7 +804,7 @@
     const act = tkList.filter((x) => !x.archive), arc = tkList.filter((x) => x.archive);
     const card = (x) => {
       const vu = (x.vus || {})[uid], fait = (x.faits || {})[uid], ret = x.echeance && x.echeance < new Date().toISOString().slice(0, 10) && !fait;
-      return `<div class="card" style="padding:12px;margin-bottom:10px${!owner && !vu ? ';border:2px solid #e65100' : ''}">
+      return `<div class="card" id="tk-${esc(x.id)}" style="padding:12px;margin-bottom:10px;transition:box-shadow .4s${!owner && !vu ? ';border:2px solid #e65100' : ''}">
         <b>${x.type === 'tache' ? '📋 Tâche' : '📣 Message'}${x.titre ? ' — ' + esc(x.titre) : ''}</b>
         <div style="white-space:pre-wrap;margin:6px 0">${esc(x.texte || '')}</div>
         ${x.photo ? `<img src="${esc(x.photo)}" alt="" style="max-width:100%;border-radius:10px;margin-bottom:6px">` : ''}
@@ -1005,9 +1008,11 @@
     } catch (e) {}
   }
   function hashOpen() {
-    const h = location.hash, m = h.match(/^#(tache|visite)\/([A-Za-z0-9]+)/); if (!m || !fs) return;
-    history.replaceState(null, '', '#accueil');
-    if (m[1] === 'tache') openTaches(); else viShow(m[2]);
+    const m = location.hash.match(/^#(tache|visite)\/([A-Za-z0-9]+)/); if (m) { hashOpen.p = [m[1], m[2]]; history.replaceState(null, '', '#accueil'); }
+    const p = hashOpen.p; if (!p) return;
+    if (!fs || !uid) { hashOpen.n = (hashOpen.n || 0) + 1; if (hashOpen.n < 40) setTimeout(hashOpen, 500); return; }
+    hashOpen.p = null;
+    if (p[0] === 'tache') openTaches(p[1]); else viShow(p[1]);
   }
   window.addEventListener('hashchange', hashOpen);
 
