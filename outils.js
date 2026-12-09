@@ -394,6 +394,10 @@
   let aiMsgs = [], aiImgs = [], aiBusy = false;
   const md = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^#{1,4}\s*(.+)$/gm, '<b>$1</b>').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/(^|[^\d\/=])((?:\+33\s?|0)\s?[1-9](?:[\s.-]?\d){8})(?!\d)/g, (x, p0, m) => `${p0}<a class="btn" style="display:inline-block;margin:2px 0;padding:2px 10px;min-height:0" href="tel:${m.replace(/[^\d+]/g, '')}">📞 ${m}</a>`).replace(/\n/g, '<br>');
   const isBoss = () => { try { return ((firebase.auth().currentUser || {}).email || '').toLowerCase() === 'asclimventil@gmail.com'; } catch (e) { return false; } };
+  const AI_NOM = 'André ton technicien';
+  let aiPhoto = null; // photo choisie par le patron (config/assistant)
+  const aiAv = (sz) => aiPhoto ? `<img src="${esc(aiPhoto)}" alt="" style="width:${sz}px;height:${sz}px;border-radius:50%;object-fit:cover;vertical-align:middle;flex:none">` : `<span style="display:inline-flex;align-items:center;justify-content:center;width:${sz}px;height:${sz}px;border-radius:50%;background:#1565c0;color:#fff;font-size:${Math.round(sz * .55)}px;vertical-align:middle;flex:none">🧑‍🔧</span>`;
+  function aiLoadPhoto() { if (aiPhoto !== null || !fs || !isBoss()) return; aiPhoto = ''; fs.doc('config/assistant').get().then((d) => { aiPhoto = (d.exists && d.data().photo) || ''; const b = $('[data-otai]'); if (b) b.innerHTML = aiAv(30) + ' <span>' + esc(AI_NOM) + ' : dépannage, mise en service, hotline</span>'; if ($('#ai-l')) { const h = $('#ai-hd'); if (h) h.innerHTML = aiAv(34) + ' ' + esc(AI_NOM); aiRender(); } }).catch(() => {}); }
   const AI_Q = {
     mes: "Je dois faire une mise en service d'un système VRV/DRV/VRF. Guide-moi étape par étape, de la vérification avant mise sous tension jusqu'au test run et aux relevés pour le PV. Demande-moi d'abord ce qu'il te manque (marque, modèle du groupe, nombre et modèles des unités intérieures, longueurs et diamètres des liaisons).",
     hot: "Prépare-moi la fiche d'appel pour la hotline à partir de ce qu'on vient de voir : marque et modèles, code erreur, ce qui a été vérifié avec les mesures, et les questions précises à poser. Donne-moi le numéro de la hotline de la marque.",
@@ -401,18 +405,18 @@
   };
   function aiRender() {
     const L = $('#ai-l'); if (!L) return;
-    L.innerHTML = (aiMsgs.length ? '' : `<div class="ai-m a">Salut André ! Je suis <b>Claude Terrain</b>, ton assistant technique. Code erreur, panne, mise en service VRV/DRV/VRF, liaisons, charge… Envoie aussi des <b>photos</b> (plaque, afficheur, carte, manifold). Je cherche dans les notices constructeur si besoin, et je te prépare l'appel à la hotline.<br><br><small>Je peux me tromper : vérifie toujours sur la notice du modèle. Visible par toi seul.</small></div>
+    L.innerHTML = (aiMsgs.length ? '' : `<div class="ai-m a">Salut André ! C'est <b>${esc(AI_NOM)}</b>, ton assistant technique. Code erreur, panne, mise en service VRV/DRV/VRF, liaisons, charge… Envoie aussi des <b>photos</b> (plaque, afficheur, carte, manifold). Je cherche dans les notices constructeur si besoin, et je te prépare l'appel à la hotline.<br><br><small>Je peux me tromper : vérifie toujours sur la notice du modèle. Visible par toi seul.</small></div>
       <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" type="button" data-aiq="dep">🔧 Dépannage guidé</button><button class="btn" type="button" data-aiq="mes">🏗️ Mise en service VRV/DRV</button></div>`)
-      + aiMsgs.map((m) => `<div class="ai-m ${m.role === 'assistant' ? 'a' : 'u'}">${(m.images || []).map((im) => `<img src="data:${esc(im.type)};base64,${esc(im.data)}" alt="">`).join('')}${m.role === 'assistant' ? md(m.text) : esc(m.text).replace(/\n/g, '<br>')}</div>`).join('')
-      + (aiBusy ? '<div class="ai-m a">Claude réfléchit…</div>' : '');
+      + aiMsgs.map((m) => (m.role === 'assistant' ? `<div style="display:flex;gap:6px;align-items:flex-start">${aiAv(28)}` : '') + `<div class="ai-m ${m.role === 'assistant' ? 'a' : 'u'}">${(m.images || []).map((im) => `<img src="data:${esc(im.type)};base64,${esc(im.data)}" alt="">`).join('')}${m.role === 'assistant' ? md(m.text) : esc(m.text).replace(/\n/g, '<br>')}</div>` + (m.role === 'assistant' ? '</div>' : '')).join('')
+      + (aiBusy ? `<div style="display:flex;gap:6px">${aiAv(28)}<div class="ai-m a">${esc(AI_NOM)} réfléchit…</div></div>` : '');
     const pv = $('#ai-pv'); if (pv) pv.innerHTML = aiImgs.map((im, i) => `<span style="position:relative"><img src="data:${esc(im.type)};base64,${esc(im.data)}" alt=""><button type="button" data-aiimx="${i}" style="position:absolute;top:-6px;right:-6px;width:24px;height:24px;min-height:0;padding:0;border-radius:50%">✕</button></span>`).join('');
     ov.scrollTop = ov.scrollHeight;
   }
   function openAI() {
-    ov.innerHTML = `<div class="ot-hd"><button class="btn" type="button" data-otclose>‹ Retour</button><h2>🤖 Claude Terrain</h2><button class="btn" type="button" data-ainew>Nouvelle</button></div><div class="ai-l" id="ai-l"></div>
+    ov.innerHTML = `<div class="ot-hd"><button class="btn" type="button" data-otclose>‹ Retour</button><h2 id="ai-hd" style="display:flex;align-items:center;gap:8px;flex:1;font-size:19px">${aiAv(34)} ${esc(AI_NOM)}</h2><label class="btn" title="Changer la photo" style="position:relative;overflow:hidden">🖼️<input type="file" accept="image/*" data-aiav style="position:absolute;inset:0;opacity:0"></label><button class="btn" type="button" data-ainew>Nouvelle</button></div><div class="ai-l" id="ai-l"></div>
       <div class="ai-in"><div class="ai-pv" id="ai-pv"></div><textarea id="ai-t" placeholder="Ex. : Daikin RXM35R code U4, ou longueur maxi de liaison Mitsubishi MUZ-LN35…"></textarea>
       <div class="row"><label class="btn" style="position:relative;overflow:hidden;display:flex;align-items:center">📷<input type="file" accept="image/*" capture="environment" data-aiph style="position:absolute;inset:0;opacity:0"></label><button class="btn" type="button" data-aiq="hot" title="Préparer l'appel hotline">📞 Hotline</button><button class="btn p" type="button" data-aisend style="flex:1">Envoyer</button></div></div>`;
-    ov.hidden = false; aiRender();
+    ov.hidden = false; aiRender(); aiLoadPhoto();
   }
   async function aiSend(q) {
     if (!isBoss()) return;
@@ -424,16 +428,16 @@
       aiMsgs.push({ role: 'assistant', text: (r.data && r.data.text) || '…' });
     } catch (er) {
       const m = String(er && er.message || ''), c = String(er && er.code || '');
-      aiMsgs.push({ role: 'assistant', text: /exhausted/.test(c) ? 'Limite de questions du jour atteinte. Réessaie demain.' : /deadline/.test(c) ? 'La recherche a pris trop de temps : renvoie ta question.' : /not-found|internal|unavailable/.test(c) && !m.includes('Claude') ? "Claude Terrain n'est pas encore activé sur le serveur. Réessaie plus tard." : 'Je n\'ai pas pu répondre : ' + (m || 'vérifie ta connexion internet.') });
+      aiMsgs.push({ role: 'assistant', text: /exhausted/.test(c) ? 'Limite de questions du jour atteinte. Réessaie demain.' : /deadline/.test(c) ? 'La recherche a pris trop de temps : renvoie ta question.' : /not-found|internal|unavailable/.test(c) && !m.includes('Claude') ? "L'assistant n'est pas encore activé sur le serveur. Réessaie plus tard." : 'Je n\'ai pas pu répondre : ' + (m || 'vérifie ta connexion internet.') });
     }
     aiBusy = false; aiRender();
   }
   function addAIBtn() {
     const r = document.getElementById('v-hotlines'); if (!r || !isBoss() || r.querySelector('[data-otai]')) return;
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn p w'; b.dataset.otai = '1'; b.style.cssText = 'margin-bottom:12px;min-height:56px;font-size:17px'; b.textContent = '🤖 Claude Terrain : dépannage, mise en service, hotline';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn p w'; b.dataset.otai = '1'; b.style.cssText = 'margin-bottom:12px;min-height:56px;font-size:17px'; b.style.cssText += ';display:flex;align-items:center;gap:10px;justify-content:center'; b.innerHTML = aiAv(30) + ' <span>' + esc(AI_NOM) + ' : dépannage, mise en service, hotline</span>'; aiLoadPhoto();
     r.insertBefore(b, r.firstChild);
   }
-  setInterval(addAIBtn, 2000); // Claude Terrain : visible uniquement pour le patron (asclimventil@gmail.com)
+  setInterval(addAIBtn, 2000); // André ton technicien : visible uniquement pour le patron (asclimventil@gmail.com)
 
   /* =========================================================
      9. Cotes sur les plans : étalonnage, mesures automatiques, repères
@@ -668,6 +672,7 @@
   });
   document.addEventListener('change', (e) => {
     const t = e.target;
+    if (t.matches('[data-aiav]')) { const f = t.files[0]; t.value = ''; if (!f || !isBoss()) return; fileURL(f).then((u) => jpeg(u, 240, 60000)).then(async (d) => { aiPhoto = d; try { await fs.doc('config/assistant').set({ photo: d, maj: Date.now() }, { merge: true }); toast('Photo enregistrée'); } catch (er) { toast('Photo non enregistrée'); } const h = $('#ai-hd'); if (h) h.innerHTML = aiAv(34) + ' ' + esc(AI_NOM); const b = $('[data-otai]'); if (b) b.innerHTML = aiAv(30) + ' <span>' + esc(AI_NOM) + ' : dépannage, mise en service, hotline</span>'; aiRender(); }).catch(() => toast('Photo illisible')); return; }
     if (t.matches('[data-aiph]')) { const f = t.files[0]; t.value = ''; if (!f) return; fileURL(f).then((u) => jpeg(u, 1400, 700000)).then((d) => { if (aiImgs.length < 3) aiImgs.push({ type: 'image/jpeg', data: d.split(',')[1] }); aiRender(); }).catch(() => toast('Photo illisible')); return; }
     if (t.matches('[data-scanin]')) { const f = t.files[0]; t.value = ''; if (!f) return; const m0 = $('#sc-m'); m0.textContent = 'Lecture du QR code…'; decodeQR(f).then((v) => { const m = String(v || '').match(/#eq\/([a-z0-9]+)/); if (m) showEq(m[1]); else m0.textContent = 'QR code non reconnu : reprends la photo de plus près, bien nette.'; }).catch(() => { m0.textContent = 'Lecture impossible : vérifie la connexion internet.'; }); return; }
     if (t.matches('[data-otin]')) { const fl = [...t.files]; t.value = ''; if (!fl.length) return; if (t.dataset.otin === 'galerie') { (async () => { const im = fl.filter((f) => !/^video\//.test(f.type)), vi = fl.filter((f) => /^video\//.test(f.type)); if (im.length) await addMedia('photo', im, $('#ot-st')); if (vi.length) await addMedia('video', vi, $('#ot-st')); })(); } else addMedia(t.dataset.otin, fl, $('#ot-st')); return; }
