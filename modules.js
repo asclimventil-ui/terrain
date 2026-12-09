@@ -290,7 +290,7 @@
   P.pointage = { t: 'Pointage', ic: '🕒', d: 'Heures d\'arrivée et de départ', link: 'heures' };
   P.reglages = { t: 'Réglages', ic: '⚙️', d: 'Lien d\'avis Google, taux horaire, banque', own: 1, custom: 1 };
 
-  const ORDER = ['taches', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'clients', 'contrats', 'devis', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'heurech', 'stats', 'reglages'];
+  const ORDER = ['taches', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'clients', 'contrats', 'devis', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'heurech', 'rappels', 'bilan', 'stats', 'reglages'];
 
   /* ---------- rendu ---------- */
   let cur = null, editId = null, month = today().slice(0, 7);
@@ -485,6 +485,91 @@
       <div class="card"><h3>Fluides ${y}</h3>${Object.keys(fl).map((k) => `<div class="row" style="justify-content:space-between"><span>${esc(k)}</span><span>chargé ${fl[k][0].toLocaleString('fr-FR')} kg · récupéré ${fl[k][1].toLocaleString('fr-FR')} kg</span></div>`).join('') || '<p class="mute">Aucun mouvement de fluide.</p>'}</div>`;
   };
 
+  /* ---------- rappels clients : entretiens, contrats, contrôles d'étanchéité ---------- */
+  let rpMsgs = {};
+  function rpList() {
+    const out = [], cl = list('clients'), I = cache.interventions || [], done = (cache.rpcfg || {}).faits || {};
+    const findC = (n) => cl.find((c) => String(c.nom || '').toLowerCase() === String(n || '').toLowerCase()) || {};
+    list('contrats').forEach((c) => { const n = P.contrats.next(c); if (n && days(n) <= 45) out.push({ k: 'ct_' + c.id + '_' + n, quand: n, client: c.client, tel: c.tel || findC(c.client).tel, mail: findC(c.client).mail, quoi: 'Visite d\'entretien (contrat)', obj: 'la visite d\'entretien prévue à votre contrat' }); });
+    const avec = new Set(list('contrats').map((c) => String(c.client || '').toLowerCase()));
+    const last = {}; I.filter((i) => i.type === 'Entretien' && i.client).forEach((i) => { const k = i.client.toLowerCase(); if (!last[k] || i.date > last[k].date) last[k] = i; });
+    Object.values(last).forEach((i) => { if (avec.has(i.client.toLowerCase())) return; const n = addM(i.date, 12); if (days(n) <= 45 && days(n) >= -120) out.push({ k: 'ent_' + i.client.toLowerCase() + '_' + n, quand: n, client: i.client, tel: findC(i.client).tel || ((i.contact || '').match(/(\+?\d[\d .-]{8,})/) || [])[1], mail: findC(i.client).mail, quoi: 'Entretien annuel (dernier le ' + fmtD(i.date) + ')', obj: 'l\'entretien annuel de votre climatisation (le dernier date du ' + fmtD(i.date) + ')' }); });
+    const eq = {}; I.forEach((i) => (i.fluides || []).forEach((f) => { if (!f.equip || !i.client) return; const k = (i.client + '|' + f.equip).toLowerCase(); if (!eq[k] || i.date > eq[k].i.date) eq[k] = { i, f }; }));
+    Object.values(eq).forEach(({ i, f }) => { const tq = window.__teq ? window.__teq(f.fluide, f.charge) : null, mo = window.__ctrlMois ? window.__ctrlMois(tq) : null; if (!mo) return; const n = addM(i.date, mo); if (days(n) <= 45) out.push({ k: 'etan_' + (i.client + '_' + f.equip).toLowerCase() + '_' + n, quand: n, client: i.client, tel: findC(i.client).tel || ((i.contact || '').match(/(\+?\d[\d .-]{8,})/) || [])[1], mail: findC(i.client).mail, quoi: 'Contrôle d\'étanchéité obligatoire — ' + f.equip, obj: 'le contrôle d\'étanchéité obligatoire de votre installation (' + f.equip + '), à faire avant le ' + fmtD(n) }); });
+    const seen = {}; return out.filter((r) => { const k = r.client.toLowerCase() + r.quoi.slice(0, 12); if (seen[k]) return false; seen[k] = 1; return true; }).map((r) => ({ ...r, fait: done[r.k] || '' })).sort((a, b) => (!!a.fait - !!b.fait) || a.quand.localeCompare(b.quand));
+  }
+  const rpTxt = (r) => `Bonjour,\n\nC'est AS CLIMVENTIL. Il est bientôt temps de prévoir ${r.obj}.\n\nUn entretien régulier garde votre climatisation efficace, économe et conforme. Quel jour vous arrangerait dans les prochaines semaines ?\n\nBonne journée,\nAndré — AS CLIMVENTIL\n06 99 09 58 97`;
+  P.rappels = { t: 'Rappels clients', ic: '📣', d: 'Entretiens et contrôles à prévoir : message prêt à envoyer au client', own: 1, custom: 1 };
+  CUSTOM.rappels = () => {
+    const L = rpList(); rpMsgs = {};
+    const todo = L.filter((r) => !r.fait).length;
+    sec.innerHTML = pageHead(P.rappels) + `<p class="mute">L'appli repère les clients à relancer (contrats, entretiens annuels, contrôles d'étanchéité dans les 45 jours ou en retard). Un appui ouvre le message prêt à envoyer.</p>` +
+      (L.length ? `<div class="px-sum"><b>${todo}</b> client${todo > 1 ? 's' : ''} à prévenir</div>` + L.map((r, i) => { rpMsgs[i] = r; const wa = waNum(r.tel), d = days(r.quand); return `<div class="px-it"${r.fait ? ' style="opacity:.6"' : ''}>${r.fait ? tag('Prévenu le ' + fmtD(r.fait), 't-ent') : tag(d < 0 ? 'En retard de ' + (-d) + ' j' : 'Dans ' + d + ' j', 't-dep')}<b>${esc(r.client)}</b><small>${esc(r.quoi)} · avant le ${esc(fmtD(r.quand))}</small>
+        <div class="row">${wa ? `<button class="btn p" type="button" data-rpwa="${i}">WhatsApp</button>` : ''}${r.tel ? `<button class="btn" type="button" data-rpsms="${i}">SMS</button>` : ''}${r.mail ? `<button class="btn" type="button" data-rpmail="${i}">E-mail</button>` : ''}${!r.tel && !r.mail ? '<small class="mute">Pas de téléphone ni d\'e-mail : ajoute-les dans Clients</small>' : ''}<button class="btn" type="button" data-rpok="${i}">${r.fait ? 'Annuler' : '✓ Prévenu'}</button></div></div>`; }).join('')
+        : '<div class="empty">Aucun client à relancer pour l\'instant.</div>');
+  };
+  async function rpMark(r, on) { const f = { ...((cache.rpcfg || {}).faits || {}) }; if (on) f[r.k] = today(); else delete f[r.k]; cache.rpcfg = { faits: f }; await db.doc('config/rappels').set({ faits: f, maj: Date.now() }); }
+
+  /* ---------- bilan annuel des fluides (déclaration annuelle) ---------- */
+  let blY = String(new Date().getFullYear() - (new Date().getMonth() < 2 ? 1 : 0));
+  function blCalc(y) {
+    const I = (cache.interventions || []).filter((i) => String(i.date || '').startsWith(y)), B = list('bouteilles'), by = {}, ops = [];
+    const g = (f) => (by[f] = by[f] || { acq: 0, ch: 0, rec: 0, rendu: 0, n: 0, nb: 0 });
+    B.filter((b) => b.type === 'neuve' && String(b.date || '').startsWith(y)).forEach((b) => { const x = g(b.fluide || '?'); x.acq += num(b.kg); x.nb++; });
+    const recPar = {}; (cache.interventions || []).forEach((i) => (i.fluides || []).forEach((f) => { if (f.bout_rec) recPar[f.bout_rec] = (recPar[f.bout_rec] || 0) + num(f.recup); }));
+    B.filter((b) => b.type === 'recup' && String(b.retour || '').startsWith(y)).forEach((b) => { g(b.fluide || '?').rendu += recPar[b.numero] || recPar[b.id] || 0; });
+    I.forEach((i) => (i.fluides || []).forEach((f) => { if (!num(f.charge_aj) && !num(f.recup)) return; const x = g(f.fluide || '?'); x.ch += num(f.charge_aj); x.rec += num(f.recup); x.n++; ops.push({ d: i.date, c: i.client || '', e: f.equip || '', fl: f.fluide || '?', nat: f.nature || i.type || '', ch: num(f.charge_aj), rec: num(f.recup) }); }));
+    ops.sort((a, b) => String(a.d).localeCompare(String(b.d)));
+    return { by, ops };
+  }
+  const kg = (n) => (Math.round(n * 1000) / 1000).toLocaleString('fr-FR') + ' kg';
+  P.bilan = { t: 'Bilan annuel des fluides', ic: '📑', d: 'Achats, charges, récupérations, retours : prêt pour la déclaration', own: 1, custom: 1 };
+  CUSTOM.bilan = () => {
+    watch('bouteilles');
+    const { by, ops } = blCalc(blY), F = Object.keys(by).sort();
+    sec.innerHTML = pageHead(P.bilan) + `<div class="wk"><button class="btn" type="button" data-bly="-1" aria-label="Année précédente">‹</button><b>Année ${esc(blY)}</b><button class="btn" type="button" data-bly="1" aria-label="Année suivante">›</button></div>
+      <p class="mute">Pour la déclaration annuelle des fluides à envoyer à SOCOTEC (attestation de capacité ACO / SQ025651-001) avant le 31 janvier. Calculé à partir des bouteilles et des fiches d'intervention.</p>` +
+      (F.length ? F.map((f) => { const x = by[f]; return `<div class="card"><h3 style="margin-top:0">${esc(f)}</h3>
+        <div class="row" style="justify-content:space-between"><span>Fluide neuf acheté (${x.nb} bouteille${x.nb > 1 ? 's' : ''})</span><b>${kg(x.acq)}</b></div>
+        <div class="row" style="justify-content:space-between"><span>Chargé dans les installations</span><b>${kg(x.ch)}</b></div>
+        <div class="row" style="justify-content:space-between"><span>Récupéré</span><b>${kg(x.rec)}</b></div>
+        <div class="row" style="justify-content:space-between"><span>Rendu au distributeur (Rolesco)</span><b>${kg(x.rendu)}</b></div>
+        <small class="mute">${x.n} opération${x.n > 1 ? 's' : ''} sur les fiches</small></div>`; }).join('') +
+        `<button class="btn p w" type="button" data-blpdf>📄 PDF du bilan ${esc(blY)}</button><button class="btn w" type="button" data-blcopy style="margin-top:8px">Copier le bilan</button>
+        <details class="card" style="margin-top:12px"><summary style="cursor:pointer">Détail des ${ops.length} opérations</summary>${ops.map((o) => `<small style="display:block;border-bottom:1px solid var(--line);padding:4px 0">${esc(fmtD(o.d))} · ${esc(o.c)} · ${esc(o.e)} · ${esc(o.fl)} · ${esc(o.nat)}${o.ch ? ' · chargé ' + kg(o.ch) : ''}${o.rec ? ' · récupéré ' + kg(o.rec) : ''}</small>`).join('')}</details>`
+        : '<div class="empty">Aucun mouvement de fluide enregistré pour cette année.</div>');
+  };
+  const blText = () => { const { by } = blCalc(blY); return `AS CLIMVENTIL — Bilan des fluides frigorigènes ${blY}\nAttestation de capacité ACO / SQ025651-001 (SOCOTEC, catégorie I)\n\n` + Object.keys(by).sort().map((f) => { const x = by[f]; return `${f} : acheté ${kg(x.acq)} · chargé ${kg(x.ch)} · récupéré ${kg(x.rec)} · rendu au distributeur ${kg(x.rendu)}`; }).join('\n'); };
+  async function blPdf() {
+    const L = await loadPdfLib(), { by, ops } = blCalc(blY), doc = await L.PDFDocument.create(), F = await doc.embedFont(L.StandardFonts.Helvetica), B = await doc.embedFont(L.StandardFonts.HelveticaBold);
+    const clean = (s) => String(s || '').replace(/[^\x20-\x7E -ÿŒœ€]/g, '').replace(/ /g, ' ');
+    let pg = doc.addPage([595, 842]), y = 800; const T = (s, x, sz = 10, f = F) => pg.drawText(clean(s), { x, y, size: sz, font: f });
+    const nl = (h = 14) => { y -= h; if (y < 50) { pg = doc.addPage([595, 842]); y = 800; } };
+    T('AS CLIMVENTIL - Bilan annuel des fluides frigorigenes ' + blY, 40, 15, B); nl(18);
+    T('SASU - SIRET 895 116 002 00018 - Attestation de capacite ACO / SQ025651-001 (SOCOTEC, cat. I, valable jusqu\'au 17/06/2031)', 40, 8); nl(12);
+    T('Detecteur de fuite : BOSCH CS LD 1.0 - Fluide recupere rendu a ROLESCO Fresnes', 40, 8); nl(24);
+    T('Fluide', 40, 10, B); T('Achete (kg)', 140, 10, B); T('Charge (kg)', 240, 10, B); T('Recupere (kg)', 340, 10, B); T('Rendu (kg)', 450, 10, B); nl(4); pg.drawLine({ start: { x: 40, y }, end: { x: 555, y }, thickness: 0.5 }); nl(14);
+    const f3 = (n) => (Math.round(n * 1000) / 1000).toLocaleString('fr-FR').replace(/ /g, ' ');
+    Object.keys(by).sort().forEach((f) => { const x = by[f]; T(f, 40, 10, B); T(f3(x.acq), 140); T(f3(x.ch), 240); T(f3(x.rec), 340); T(f3(x.rendu), 450); nl(16); });
+    nl(14); T('Detail des operations', 40, 12, B); nl(16);
+    ops.forEach((o) => { T(fmtD(o.d), 40, 8); T(String(o.c).slice(0, 34), 95, 8); T(String(o.e).slice(0, 22), 260, 8); T(o.fl, 370, 8); T(o.ch ? 'charge ' + f3(o.ch) : '', 420, 8); T(o.rec ? 'recup. ' + f3(o.rec) : '', 490, 8); nl(11); });
+    nl(20); T('Etabli le ' + fmtD(today()) + ' - Andre Filipe GOUVEIA DA SILVA, President', 40, 9);
+    const out = await doc.save();
+    await dl.save({ filename: 'Bilan fluides ' + blY + ' AS CLIMVENTIL.pdf', data: new Blob([out], { type: 'application/pdf' }) });
+  }
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-rpwa],[data-rpsms],[data-rpmail],[data-rpok],[data-bly],[data-blpdf],[data-blcopy]'); if (!t) return;
+    try {
+      const r = rpMsgs[t.dataset.rpwa || t.dataset.rpsms || t.dataset.rpmail || t.dataset.rpok];
+      if (t.dataset.rpwa) { await rpMark(r, true); location.href = 'https://wa.me/' + waNum(r.tel) + '?text=' + encodeURIComponent(rpTxt(r)); return; }
+      if (t.dataset.rpsms) { await rpMark(r, true); location.href = 'sms:' + String(r.tel).replace(/[^\d+]/g, '') + '?body=' + encodeURIComponent(rpTxt(r)); return; }
+      if (t.dataset.rpmail) { await rpMark(r, true); location.href = 'mailto:' + r.mail + '?subject=' + encodeURIComponent('Entretien de votre climatisation — AS CLIMVENTIL') + '&body=' + encodeURIComponent(rpTxt(r)); return; }
+      if (t.dataset.rpok) { await rpMark(r, !r.fait); CUSTOM.rappels(); return; }
+      if (t.dataset.bly) { blY = String(+blY + (+t.dataset.bly)); CUSTOM.bilan(); return; }
+      if (t.dataset.blpdf !== undefined) { toast('Préparation du PDF…'); await blPdf(); return; }
+      if (t.dataset.blcopy !== undefined) { await navigator.clipboard.writeText(blText()); toast('Bilan copié'); return; }
+    } catch (er) { toast('Action impossible, réessaie'); }
+  });
   /* devis */
   let dvLines = null, dvEdit = null;
   CUSTOM.devis = () => {
@@ -667,6 +752,14 @@
     const b = document.createElement('button'); b.id = 'px-send'; b.type = 'button'; b.className = 'btn w own'; b.style.marginBottom = '10px';
     b.textContent = 'Envoyer le compte rendu au client (WhatsApp)';
     del.parentNode.insertBefore(b, del);
+    const b2 = document.createElement('button'); b2.id = 'px-sendpdf'; b2.type = 'button'; b2.className = 'btn p w own'; b2.style.marginBottom = '10px';
+    b2.textContent = '📤 Envoyer la fiche PDF au client' + (cfg.avis ? ' + lien d\'avis Google' : '');
+    b.parentNode.insertBefore(b2, b);
+    b2.addEventListener('click', () => {
+      const v = (id) => ($('#' + id) || {}).value || '';
+      const txt = `Bonjour,\n\nVous trouverez ci-joint la fiche de notre intervention du ${fmtD(v('f-date'))}${v('f-adr') ? ' au ' + v('f-adr') : ''} (${v('f-type')}).\n${cfg.avis ? '\nSi vous êtes satisfait, un avis Google nous aide beaucoup (1 minute) : ' + cfg.avis + '\n' : ''}\nMerci de votre confiance,\nAS CLIMVENTIL — 06 99 09 58 97`;
+      if (typeof window.ficheOut === 'function') window.ficheOut('fiche', txt); else toast('Mets l\'appli à jour');
+    });
     b.addEventListener('click', () => {
       const v = (id) => ($('#' + id) || {}).value || '';
       const tel = (v('f-contact').match(/(\+?\d[\d .-]{8,})/) || [])[1] || '';
@@ -775,7 +868,8 @@
       db.doc('config/app').onSnapshot((d) => { cfg = d.exists ? d.data() : {}; }, () => {});
       db.collection('interventions').orderBy('date', 'desc').limit(1000).onSnapshot((s) => { cache.interventions = s.docs.map((d) => ({ id: d.id, ...d.data() })); refresh(); }, () => {});
       db.collection('heures').orderBy('date', 'desc').limit(2000).onSnapshot((s) => { cache.heures = s.docs.map((d) => ({ id: d.id, ...d.data() })); }, () => {});
-      watch('rentab'); watch('frais', 1); watch('devis');
+      watch('rentab'); watch('frais', 1); watch('devis'); watch('bouteilles');
+      db.doc('config/rappels').onSnapshot((d) => { cache.rpcfg = d.exists ? d.data() : {}; }, () => {});
       db.doc('config/couts').onSnapshot((d) => { cache.rtcfg = d.exists ? d.data() : {}; }, () => {});
       db.collection('membres').onSnapshot((s) => { cache.rtmembres = s.docs.map((d) => d.data()).filter((m) => m.actif && !/test google/i.test(m.nom || '')); }, () => {});
     }

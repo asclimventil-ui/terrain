@@ -674,12 +674,12 @@ async function buildFiche(L,i,o){
   return doc.save();
 }
 
-async function ficheOut(mode){readEd();const i=cur;if(!dl)return toast('Téléchargement indisponible ici — utilise « Copier »');
+async function ficheOut(mode,text){readEd();const i=cur;if(!dl)return toast('Téléchargement indisponible ici — utilise « Copier »');
   if(mode==='photos'&&!photos.some(p=>p.img))return toast('Ajoute d\'abord des photos');
   toast('Préparation du PDF…');
   try{const [L,lg]=await Promise.all([loadPdfLib(),logoData()]);
     const out=await buildFiche(L,i,{logo:lg,date:fmtD(i.date),numero:numero(i),mode,titre:mode==='fiche'?'Fiche d\'intervention':'Rapport photo',sous_titre:(mode==='fiche'?i.type:'Rapport photo')+' — '+(i.client||''),resume:mode==='photos'?(i.type+' du '+fmtD(i.date)):'',checklist:TYPES[i.type]||[],mesures:Object.keys(i.mesures||{}).map(k=>[M_L[k],i.mesures[k]]),photos});
-    await dl.save({filename:((mode==='fiche'?'Fiche ':'Rapport photo ')+numero(i)+' '+(i.client||'')).replace(/[^\p{L}\p{N} _.-]/gu,'').replace(/\s+/g,' ').slice(0,70).trim()+'.pdf',data:new Blob([out],{type:'application/pdf'})});
+    await dl.save({filename:((mode==='fiche'?'Fiche ':'Rapport photo ')+numero(i)+' '+(i.client||'')).replace(/[^\p{L}\p{N} _.-]/gu,'').replace(/\s+/g,' ').slice(0,70).trim()+'.pdf',data:new Blob([out],{type:'application/pdf'}),text});
   }catch(e){toast(e&&e.message?e.message:'PDF non enregistré')}}
 $('#ph-pdf').onclick=()=>ficheOut('photos');
 
