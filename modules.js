@@ -968,31 +968,30 @@
   }
   async function dsOpen(id, act) {
     const d = dsList.find((x) => x.id === id), S = dsStore(); if (!d || !S) return;
-    toast('Ouverture…');
-    let blob;
-    try { const url = await S.ref(d.path).getDownloadURL(); blob = await (await fetch(url)).blob(); } catch (e) { return toast('Document introuvable, vérifie la connexion'); }
-    const name = ((d.titre || d.type) + ' AS CLIMVENTIL').replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 70) + '.' + ((d.fichier || '').split('.').pop() || 'pdf').toLowerCase().slice(0, 5);
-    const file = new File([blob], name, { type: d.ct || blob.type || 'application/pdf' });
     const Cap = window.Capacitor, native = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform()), PL = (Cap && Cap.Plugins) || {};
+    const w = native ? null : window.open('', '_blank');
+    if (w) { try { w.document.write('<p style="font:18px sans-serif;padding:24px">Ouverture du document…</p>'); } catch (e) {} }
+    toast('Ouverture…');
+    let url;
+    try { url = await S.ref(d.path).getDownloadURL(); } catch (e) { if (w) w.close(); return toast('Document introuvable, vérifie la connexion'); }
     if (!owner) {
-      const f = arFs(), k = act === 'vu' ? 'vu' : act, upd = { [k]: Date.now() }; if (!d.vu) upd.vu = Date.now();
-      try { f.doc('docsal/' + id).update(upd); } catch (e) {}
+      const upd = { [act]: Date.now() }; if (!d.vu) upd.vu = Date.now();
+      try { arFs().doc('docsal/' + id).update(upd); } catch (e) {}
       const verb = act === 'imp' ? 'imprimé' : act === 'dl' ? 'téléchargé' : 'ouvert';
       if (window.__nfPush && (act !== 'vu' || !d.vu)) window.__nfPush('owner', (act === 'imp' ? '🖨️ ' : act === 'dl' ? '⬇️ ' : '👁️ ') + (d.nom || 'Un salarié') + ' a ' + verb + ' « ' + (d.titre || d.type) + ' »', '#plus/docsal');
     }
-    if (native && PL.Filesystem && PL.Share) {
+    if (native && PL.CapacitorHttp && PL.Filesystem && PL.Share) {
+      const name = ((d.titre || d.type) + ' AS CLIMVENTIL').replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 70) + '.' + ((d.fichier || '').split('.').pop() || 'pdf').toLowerCase().slice(0, 5);
       try {
-        const data = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(blob); });
-        const w = await PL.Filesystem.writeFile({ path: name, data, directory: 'CACHE' });
-        await PL.Share.share({ title: name, files: [w.uri], dialogTitle: act === 'imp' ? 'Imprimer' : 'Enregistrer ou ouvrir' });
-      } catch (e) { if (!/cancel/i.test(String(e && e.message))) toast('Ouverture impossible'); }
+        const r = await PL.CapacitorHttp.get({ url, responseType: 'blob' });
+        const f = await PL.Filesystem.writeFile({ path: name, data: r.data, directory: 'CACHE' });
+        await PL.Share.share({ title: name, files: [f.uri], dialogTitle: act === 'imp' ? 'Imprimer' : 'Enregistrer ou ouvrir' });
+      } catch (e) { if (!/cancel/i.test(String(e && e.message))) toast('Ouverture impossible, réessaie'); }
       return;
     }
-    const u = URL.createObjectURL(file);
-    if (act === 'dl') { const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
-    else if (act === 'imp' && !/iPhone|iPad|Android/i.test(navigator.userAgent)) { const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;width:0;height:0;border:0'; fr.src = u; document.body.appendChild(fr); fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { window.open(u, '_blank'); } }; setTimeout(() => fr.remove(), 120000); }
-    else { const w = window.open(u, '_blank'); if (!w) location.href = u; if (act === 'imp') toast('Dans le document : bouton Partager › Imprimer'); }
-    setTimeout(() => URL.revokeObjectURL(u), 120000);
+    if (w) w.location.href = url; else location.href = url;
+    if (act === 'imp') toast('Dans le document : Partager › Imprimer (ou Ctrl+P sur ordinateur)');
+    else if (act === 'dl') toast('Dans le document : Partager › Enregistrer dans Fichiers (ou bouton Télécharger)');
   }
   document.addEventListener('change', (e) => {
     const t = e.target;
