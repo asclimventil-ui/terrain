@@ -436,11 +436,13 @@
   CUSTOM.apprentis = () => {
     const m0 = apMon(today());
     sec.innerHTML = pageHead(P.apprentis) + (apPers().length ? apPers().map((p) => { const c = (apCfg().cal || {})[p.cal] || {};
-      const W = Array.from({ length: 16 }, (_, i) => apAdd(m0, 7 * i));
+      const W = []; for (let w = apMon(c.debut || today()); w <= (c.fin || apAdd(m0, 112)); w = apAdd(w, 7)) W.push(w);
+      let mo = '';
       return `<div class="card"><h3 style="margin-top:0">${esc(p.nom)}</h3><small class="mute">${esc(c.nom || '')} · contrat du ${esc(fmtD(c.debut))} au ${esc(fmtD(c.fin))} · ${Math.round(apRatio(p.cal) * 100)} % du temps en entreprise</small>
-        ${W.map((w) => { const x = apWeek(p.cal, w); return `<div class="row" style="justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)${w === m0 ? ';font-weight:700' : ''}"><span>${w === m0 ? 'Cette semaine' : 'Sem. du ' + esc(fmtD(w))}</span>${tag(x.k === 'ecole' ? 'École' : x.k === 'mix' ? 'École + entreprise' : x.k === 'pro' ? 'Entreprise' : x.t, x.k === 'ecole' ? 't-dep' : x.k === 'pro' ? 't-ent' : '')}</div>${x.k === 'mix' ? `<small class="mute">${esc(x.t)}</small>` : ''}`; }).join('')}</div>`; }).join('')
+        ${W.map((w) => { const x = apWeek(p.cal, w), mm = new Date(w + 'T12:00').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }), hd = mm !== mo ? (mo = mm, `<h4 style="margin:14px 0 4px;text-transform:capitalize">${esc(mm)}</h4>`) : ''; return hd + `<div class="row" style="justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)${w === m0 ? ';font-weight:700;background:var(--soft)' : ''}${w < m0 ? ';opacity:.45' : ''}"${w === m0 ? ' data-apnow' : ''}><span>${w === m0 ? '▶ Cette semaine' : 'Sem. du ' + esc(fmtD(w))}</span>${tag(x.k === 'ecole' ? 'École' : x.k === 'mix' ? 'École + entreprise' : x.k === 'pro' ? 'Entreprise' : x.t, x.k === 'ecole' ? 't-dep' : x.k === 'pro' ? 't-ent' : '')}</div>${x.k === 'mix' ? `<small class="mute">${esc(x.t)}</small>` : ''}`; }).join('')}</div>`; }).join('')
       : '<div class="empty">Aucun calendrier enregistré.</div>');
   };
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-pxgo="apprentis"]')) setTimeout(() => { const n = document.querySelector('[data-apnow]'); if (n) n.scrollIntoView({ block: 'center' }); }, 400); });
 
   /* ---------- rentabilité des chantiers (gérant seulement) ----------
      coût horaire réel de chaque personne (coût employeur ÷ heures payées), heures pointées,
