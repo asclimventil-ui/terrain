@@ -1000,11 +1000,11 @@
       watch('conges', 1);
       db.doc('config/app').onSnapshot((d) => { cfg = d.exists ? d.data() : {}; }, () => {});
       db.collection('interventions').orderBy('date', 'desc').limit(1000).onSnapshot((s) => { cache.interventions = s.docs.map((d) => ({ id: d.id, ...d.data() })); refresh(); }, () => {});
-      db.collection('heures').orderBy('date', 'desc').limit(2000).onSnapshot((s) => { cache.heures = s.docs.map((d) => ({ id: d.id, ...d.data() })); }, () => {});
+      db.collection('heures').orderBy('date', 'desc').limit(2000).onSnapshot((s) => { cache.heures = s.docs.map((d) => ({ id: d.id, ...d.data() })); refresh(); }, () => {});
       watch('rentab'); watch('frais', 1); watch('devis'); watch('bouteilles');
       db.doc('config/rappels').onSnapshot((d) => { cache.rpcfg = d.exists ? d.data() : {}; }, () => {});
       db.doc('config/apprentis').onSnapshot((d) => { cache.apcfg = d.exists ? d.data() : {}; refresh(); }, () => {});
-      db.doc('config/couts').onSnapshot((d) => { cache.rtcfg = d.exists ? d.data() : {}; }, () => {});
+      db.doc('config/couts').onSnapshot((d) => { cache.rtcfg = d.exists ? d.data() : {}; refresh(); }, () => {});
       db.collection('membres').onSnapshot((s) => { cache.rtmembres = s.docs.map((d) => d.data()).filter((m) => m.actif && !/test google/i.test(m.nom || '')); }, () => {});
     }
     const mo = new MutationObserver(() => { if (!$('#ed').hidden && owner) addSendButton(); });
