@@ -265,7 +265,7 @@
   auth.onAuthStateChanged(async (u) => {
     if (asking) return;
     if (!u) { me = null; showLogin(); return; }
-    const owner = (u.email || '').toLowerCase() === C.ownerEmail.toLowerCase();
+    const owner = (C.admins || [C.ownerEmail]).map((x) => x.toLowerCase()).includes((u.email || '').toLowerCase());
     if (!owner) {
       let ok = false;
       try { const m = await fs.doc('membres/' + u.uid).get({ source: 'server' }); ok = m.exists && m.data().actif === true; }

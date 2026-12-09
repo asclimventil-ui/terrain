@@ -3,6 +3,7 @@
    Paramètres du projet > Vos applications > Application Web > Configuration. */
 window.APP_CONFIG = {
   ownerEmail: "asclimventil@gmail.com",
+  admins: ["asclimventil@gmail.com", "counininha@gmail.com"],
   region: "europe-west1",
   firebase: {
     apiKey: "AIzaSyCebKtCh2H1MCJZDP07YeK42jdep4kokUE",

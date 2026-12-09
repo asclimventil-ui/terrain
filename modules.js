@@ -436,7 +436,7 @@
   CUSTOM.chat = () => {
     chWatch();
     if (owner && !chCur) {
-      const M = (cache.rtmembres || []).filter((m) => m.uid);
+      const M = (cache.rtmembres || []).filter((m) => m.uid && m.uid !== uid);
       sec.innerHTML = pageHead(P.chat) + (M.length ? M.map((m) => { const L = chMsgs[m.uid] || [], last = L[L.length - 1], n = chUnread(m.uid);
         return `<button class="px-it" type="button" data-chopen="${esc(m.uid)}" style="display:block;width:100%;text-align:left;cursor:pointer">${n ? `<span class="px-badge" style="float:right;background:var(--hp);color:#fff;border-radius:20px;padding:0 8px">${n}</span>` : ''}<b>${esc(m.nom || m.email || 'Salarié')}</b><small>${last ? esc((last.auteur === uid ? 'Toi : ' : '') + String(last.texte || '').slice(0, 70)) : 'Aucun message'}</small></button>`; }).join('') : '<div class="empty">Aucun salarié actif.</div>');
       return;
@@ -454,7 +454,7 @@
   async function chSend() {
     const i = $('#ch-in'), txt = (i && i.value || '').trim(); if (!txt) return;
     const f = arFs(), u = owner ? chCur : uid; if (!f || !u) return;
-    if (!chNom) { if (owner) chNom = 'Le patron'; else { try { const m = await f.doc('membres/' + uid).get(); chNom = (m.exists && m.data().nom) || email || 'Salarié'; } catch (e) { chNom = email || 'Salarié'; } } }
+    if (!chNom) { if (owner && /^asclimventil@/i.test(email)) chNom = 'André (patron)'; else { try { const m = await f.doc('membres/' + uid).get(); chNom = (m.exists && m.data().nom) || email || 'Salarié'; } catch (e) { chNom = email || 'Salarié'; } } }
     i.value = '';
     try {
       await f.collection('discussions/' + u + '/msgs').add({ auteur: uid, nom: chNom, texte: txt.slice(0, 2000), t: firebase.firestore.FieldValue.serverTimestamp() });
