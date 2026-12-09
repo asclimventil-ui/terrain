@@ -290,7 +290,7 @@
   P.pointage = { t: 'Pointage', ic: '🕒', d: 'Heures d\'arrivée et de départ', link: 'heures' };
   P.reglages = { t: 'Réglages', ic: '⚙️', d: 'Lien d\'avis Google, taux horaire, banque', own: 1, custom: 1 };
 
-  const ORDER = ['taches', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'clients', 'contrats', 'devis', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'apprentis', 'heurech', 'rappels', 'bilan', 'stats', 'reglages'];
+  const ORDER = ['taches', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'clients', 'contrats', 'devis', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'arrivees', 'apprentis', 'heurech', 'rappels', 'bilan', 'stats', 'reglages'];
 
   /* ---------- rendu ---------- */
   let cur = null, editId = null, month = today().slice(0, 7);
@@ -341,6 +341,66 @@
       <div class="f"><label for="rg-cond">Conditions sur les devis</label><textarea id="rg-cond">${esc(cfg.cond || 'Acompte de 40 % à la commande, solde à la fin des travaux. Devis valable 30 jours.')}</textarea></div>
       <button class="btn p w" type="submit">Enregistrer les réglages</button></form>`;
   };
+  /* ---------- arrivée / départ sur chantier, avec l'heure du serveur et la position au moment du pointage ---------- */
+  let arNom = '', arDay = today(), arBusy = false;
+  const arFs = () => (window.firebase && firebase.firestore) ? firebase.firestore() : null;
+  const arTime = (x) => { const t = x && x.t && x.t.toDate ? x.t.toDate() : null; return t ? t.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '…'; };
+  const arDist = (a, b, c, d) => { const R = 6371000, r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
+  const arGeo = {};
+  async function arPlace(nomCh) {
+    const c = list('chantiers').find((x) => x.nom === nomCh); if (!c) return null;
+    if (num(c.lat) && num(c.lng)) return { lat: num(c.lat), lng: num(c.lng) };
+    if (!c.adresse) return null; if (arGeo[c.adresse] !== undefined) return arGeo[c.adresse];
+    arGeo[c.adresse] = null;
+    try { const r = await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=fr&q=' + encodeURIComponent(c.adresse))).json(); if (r && r[0]) { arGeo[c.adresse] = { lat: +r[0].lat, lng: +r[0].lon }; if (owner) db.doc('chantiers/' + c.id).update({ lat: +r[0].lat, lng: +r[0].lon }).catch(() => {}); } } catch (e) {}
+    return arGeo[c.adresse];
+  }
+  function arHome() {
+    const ch = list('chantiers').filter((c) => (c.statut || 'En cours') === 'En cours');
+    const mine = (cache.armine || []).filter((x) => x.jour === today());
+    const last = mine[mine.length - 1];
+    return `<div class="px-msg" style="background:var(--card);border-color:var(--line)"><b>📍 Pointer sur le chantier</b>
+      ${mine.length ? mine.map((x) => `<small>${x.type === 'depart' ? '🏁 Départ' : '✅ Arrivée'} à ${esc(arTime(x))} — ${esc(x.chantier)}</small>`).join('') : '<small>Appuie quand tu arrives sur le chantier, puis quand tu pars.</small>'}
+      <div class="f" style="margin-top:8px"><label for="ar-ch">Chantier</label><select id="ar-ch">${ch.map((c) => `<option${last && last.chantier === c.nom ? ' selected' : ''}>${esc(c.nom)}</option>`).join('')}<option value="Autre">Autre / dépannage</option></select></div>
+      <div class="row"><button class="btn p" type="button" data-ar="arrivee" style="flex:1">✅ J'arrive</button><button class="btn" type="button" data-ar="depart" style="flex:1">🏁 Je pars</button></div>
+      <small style="margin-top:6px">L'heure vient du serveur. Ta position est relevée une seule fois, au moment où tu appuies, pour le pointage.</small></div>`;
+  }
+  async function arPoint(type) {
+    if (arBusy) return; const f = arFs(); if (!f) return toast('Connexion requise');
+    arBusy = true; toast('Localisation…');
+    const pos = await new Promise((ok) => { if (!navigator.geolocation) return ok(null); navigator.geolocation.getCurrentPosition((p) => ok(p), () => ok(null), { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }); });
+    try {
+      if (!arNom) { try { const m = await f.doc('membres/' + uid).get(); arNom = (m.exists && m.data().nom) || email || 'Salarié'; } catch (e) { arNom = email || 'Salarié'; } }
+      const d = { uid, nom: arNom, chantier: ($('#ar-ch') || {}).value || '', type, jour: today(), t: firebase.firestore.FieldValue.serverTimestamp() };
+      if (pos) { d.lat = Math.round(pos.coords.latitude * 1e6) / 1e6; d.lng = Math.round(pos.coords.longitude * 1e6) / 1e6; d.acc = Math.round(pos.coords.accuracy || 0); } else d.sansPos = true;
+      await f.collection('arrivees').add(d);
+      toast((type === 'depart' ? 'Départ' : 'Arrivée') + ' enregistrée' + (pos ? '' : ' (position refusée : le gérant le verra)'));
+    } catch (e) { toast('Pointage impossible : vérifie la connexion'); }
+    arBusy = false;
+  }
+  function arWatch() {
+    const f = arFs(); if (!f || arWatch.on) return; arWatch.on = 1;
+    if (owner) f.collection('arrivees').orderBy('t', 'desc').limit(600).onSnapshot((s) => { cache.arall = s.docs.map((x) => ({ id: x.id, ...x.data() })); if (location.hash === '#plus/arrivees' && !sec.hidden) CUSTOM.arrivees(); }, () => {});
+    else f.collection('arrivees').where('uid', '==', uid).where('jour', '==', today()).onSnapshot((s) => { cache.armine = s.docs.map((x) => ({ id: x.id, ...x.data() })).sort((a, b) => ((a.t && a.t.seconds) || 9e9) - ((b.t && b.t.seconds) || 9e9)); renderHome(); }, () => {});
+  }
+  P.arrivees = { t: 'Arrivées sur chantier', ic: '📍', d: 'Heure réelle d\'arrivée et de départ, et si le salarié était bien sur place', own: 1, custom: 1 };
+  CUSTOM.arrivees = () => {
+    const L = (cache.arall || []).filter((x) => x.jour === arDay).sort((a, b) => ((a.t && a.t.seconds) || 0) - ((b.t && b.t.seconds) || 0));
+    const H = (cache.heures || []).filter((h) => h.date === arDay);
+    sec.innerHTML = pageHead(P.arrivees) + `<div class="wk"><button class="btn" type="button" data-arday="-1" aria-label="Jour précédent">‹</button><b>${esc(new Date(arDay + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</b><button class="btn" type="button" data-arday="1" aria-label="Jour suivant">›</button></div>
+      <p class="mute">Heure donnée par le serveur (le salarié ne peut pas la changer). La distance est calculée entre sa position et l'adresse du chantier.</p>` +
+      (L.length ? L.map((x) => { const h = H.find((y) => rtN(y.technicien).split(' ')[0] === rtN(x.nom).split(' ')[0] || rtN(x.nom).includes(rtN(y.technicien)));
+        return `<div class="px-it">${tag(x.type === 'depart' ? 'Départ ' + arTime(x) : 'Arrivée ' + arTime(x), x.type === 'depart' ? '' : 't-ent')}<b>${esc(x.nom)}</b><small>${esc(x.chantier)}</small><small data-ardist="${esc(x.id)}">${x.sansPos ? '⚠️ Position refusée sur le téléphone' : 'Calcul de la distance…'}</small>${h ? `<small class="mute">Pointage saisi : ${esc(h.debut)} – ${esc(h.fin)}</small>` : ''}${x.lat ? `<a class="btn" style="margin-top:6px;text-decoration:none" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${x.lat},${x.lng}">Voir sur la carte</a>` : ''}</div>`; }).join('')
+        : '<div class="empty">Aucun pointage d\'arrivée ce jour-là.</div>');
+    L.filter((x) => x.lat).forEach(async (x) => { const p = await arPlace(x.chantier), el = document.querySelector(`[data-ardist="${CSS.escape(x.id)}"]`); if (!el) return;
+      if (!p) { el.textContent = 'Adresse du chantier introuvable : position enregistrée (voir la carte)'; return; }
+      const m = arDist(x.lat, x.lng, p.lat, p.lng), ok = m <= 300 + (x.acc || 0); el.innerHTML = (ok ? '✅ Sur le chantier' : '⚠️ Loin du chantier') + ' — ' + (m < 1000 ? Math.round(m) + ' m' : (m / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' km') + ' de l\'adresse' + (x.acc ? ' (précision ± ' + x.acc + ' m)' : ''); el.style.color = ok ? '' : '#c62828'; });
+  };
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-ar],[data-arday]'); if (!t) return;
+    if (t.dataset.ar) { arPoint(t.dataset.ar); return; }
+    if (t.dataset.arday) { const d = new Date(arDay + 'T12:00'); d.setDate(d.getDate() + (+t.dataset.arday)); arDay = iso(d); CUSTOM.arrivees(); }
+  });
   /* ---------- calendrier des apprentis : semaine école / semaine entreprise ---------- */
   const apCfg = () => cache.apcfg || {};
   const apMon = (d) => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return iso(x); };
@@ -785,7 +845,7 @@
       if (low.length) al.push({ d: now, t: low.length + ' article' + (low.length > 1 ? 's' : '') + ' à racheter pour les camions', p: 'stock' });
       if (al.length) h += `<div class="px-msg" style="background:var(--soft);border-color:var(--line)"><b>À surveiller</b>${al.sort((a, b) => String(a.d).localeCompare(String(b.d))).slice(0, 6).map((a) => `<button class="lk" type="button" data-pxgo="${a.p}" style="display:block;margin-top:4px">${esc(a.t)}${a.d && a.d !== now ? ' — ' + esc(fmtD(a.d)) : ''}</button>`).join('')}</div>`;
     }
-    if (owner) h += apHome();
+    if (owner) h += apHome(); else if (uid) h = arHome() + h;
     homeBox.innerHTML = h + chH;
   }
 
@@ -905,7 +965,7 @@
       const u = await window.claude.use('user'); owner = await u.isOwner(); uid = await u.id(); email = (u.email && await u.email()) || '';
     } catch (e) { return; }
     if (!db) return;
-    watch('messages'); watch('chantiers');
+    watch('messages'); watch('chantiers'); arWatch();
     if (owner) {
       ['vehicules', 'contrats', 'documents', 'stock', 'clients', 'outillage'].forEach((c) => watch(c));
       watch('conges', 1);

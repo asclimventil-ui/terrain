@@ -416,6 +416,7 @@
         switch (coll) {
           case 'interventions': if (kind === 'set') return ['owner', `📋 ${n} a ${d.signature ? 'signé' : 'enregistré'} une fiche — ${d.client || 'sans client'}`, '#interventions']; break;
           case 'heures': if (kind === 'add') return ['owner', `⏱️ ${n} a pointé ses heures du ${fd(d.date)}`, '#heures']; break;
+          case 'arrivees': if (kind === 'add') return ['owner', `📍 ${d.nom || n} : ${d.type === 'depart' ? 'départ du' : 'arrivé sur le'} chantier ${d.chantier || ''}${d.sansPos ? ' (position refusée)' : ''}`, '#plus/arrivees']; break;
           case 'frais': if (kind === 'add') return ['owner', `🧾 Note de frais de ${n} : ${d.montant || '?'} € — ${d.chantier || ''}`, '#plus/frais']; break;
           case 'conges': if (kind === 'add') return ['owner', `🌴 ${n} demande un congé du ${fd(d.du)} au ${fd(d.au)}`, '#plus/conges']; break;
           case 'materiel': if (kind === 'add') return ['owner', `📦 ${n} a ajouté une liste de matériel`, '#plus/materiel']; break;
