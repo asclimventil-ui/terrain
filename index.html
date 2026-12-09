@@ -85,9 +85,9 @@ label{display:block;font-size:14px;font-weight:600;color:var(--mute);margin:0 0 
 <button class="big c" data-scan="1"><b>Plaque → CERFA</b><span>Photo de la plaque signalétique, le CERFA se remplit</span></button>
 </div>
 <div class="kpi">
-<div><b id="k1">0</b><span>Fiches cette semaine</span></div>
-<div><b id="k2">0</b><span>À faire signer</span></div>
-<div><b id="k3">0h</b><span>Heures cette semaine</span></div>
+<div role="button" tabindex="0" data-kpi="week" style="cursor:pointer"><b id="k1">0</b><span>Fiches cette semaine ›</span></div>
+<div role="button" tabindex="0" data-kpi="draft" style="cursor:pointer"><b id="k2">0</b><span>À faire signer ›</span></div>
+<div role="button" tabindex="0" data-go="heures" style="cursor:pointer"><b id="k3">0h</b><span>Heures cette semaine ›</span></div>
 </div>
 <div class="own" id="ech-w"><div class="sec"><h2>À prévoir</h2></div><div id="l-ech"></div></div>
 <div class="own"><button class="it" type="button" data-go="outils"><span class="tg">Outils</span><b>Outils et contrôles</b><small id="ot-home">Dates de contrôle, factures et BL de tes outils</small></button></div>
@@ -100,6 +100,7 @@ label{display:block;font-size:14px;font-weight:600;color:var(--mute);margin:0 0 
 <section id="v-interventions" hidden>
 <div class="sec" style="margin-top:0"><h2>Interventions</h2><button class="btn p" data-new="1">+ Nouvelle</button></div>
 <div class="g2 f"><input id="q" type="search" placeholder="Client, adresse, technicien…" aria-label="Rechercher"><select id="qt" aria-label="Type"><option value="">Tous les types</option></select></div>
+<div id="kf-ban"></div>
 <div id="l-all"></div>
 </section>
 
@@ -354,7 +355,8 @@ function render(){
   $('#l-draft').innerHTML=list(drafts.slice(0,5),'Aucune fiche en attente de signature.');
   $('#l-recent').innerHTML=list(V.slice(0,6),'Aucune fiche pour l\'instant. Appuie sur « + Intervention » pour créer la première.');
   const q=$('#q').value.trim().toLowerCase(),qt=$('#qt').value;
-  $('#l-all').innerHTML=list(V.filter(i=>(!qt||i.type===qt)&&(!q||[i.client,i.adresse,i.technicien,i.travaux].join(' ').toLowerCase().includes(q))),'Aucune fiche ne correspond.');
+  const kf=window.__kf||'';$('#kf-ban').innerHTML=kf?`<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px"><b>${kf==='week'?'Fiches de cette semaine':'Fiches à faire signer'}</b><button class="btn" type="button" data-kpi="">Voir toutes</button></div>`:'';
+  $('#l-all').innerHTML=list(V.filter(i=>(!kf||(kf==='week'?i.date>=ws&&i.date<we:!i.signature))&&(!qt||i.type===qt)&&(!q||[i.client,i.adresse,i.technicien,i.travaux].join(' ').toLowerCase().includes(q))),'Aucune fiche ne correspond.');
   const cl=[...new Set([...inter.map(i=>i.client),...heures.map(h=>h.chantier)].filter(Boolean))].sort();
   $('#clients').innerHTML=cl.map(c=>`<option value="${esc(c)}">`).join('');
   const te=[...new Set([...inter.map(i=>i.technicien),...heures.map(h=>h.technicien)].filter(Boolean))];
@@ -725,7 +727,8 @@ $('#hlf').addEventListener('submit',async e=>{e.preventDefault();if(!db||!owner)
   try{if(hotEdit)await db.doc('hotlines/'+hotEdit).set(h);else await db.collection('hotlines').add(h);toast('Hotline enregistrée');hotReset()}catch(er){toast(errMsg(er))}});
 
 /* délégation de clics */
-document.addEventListener('click',e=>{const t=e.target.closest('[data-open],[data-new],[data-go],[data-cerfa],[data-hdel],[data-fldel],[data-phdel],[data-hcopy],[data-hedit],[data-hrm],[data-scan],[data-ccopy],[data-cpdf],[data-cerfapdf],[data-btedit]');if(!t)return;
+addEventListener('hashchange',()=>{if(location.hash!=='#interventions'&&window.__kf){window.__kf='';render()}});
+document.addEventListener('click',e=>{const t=e.target.closest('[data-kpi],[data-open],[data-new],[data-go],[data-cerfa],[data-hdel],[data-fldel],[data-phdel],[data-hcopy],[data-hedit],[data-hrm],[data-scan],[data-ccopy],[data-cpdf],[data-cerfapdf],[data-btedit]');if(!t)return;
   if(t.dataset.btedit){const b=bout.find(x=>x.id===t.dataset.btedit);if(b){btEdit=b.id;btFill(b);$('#btf-t').textContent='Bouteille '+(b.numero||'');$('#btf').hidden=false;$('#btf').scrollIntoView({block:'start'})}return}
   if(t.dataset.scan){openEd(null).then(()=>{const b=$('#sc-box');if(!b.hidden)b.scrollIntoView({block:'center'});else $('#fl').scrollIntoView()});return}
   if(t.dataset.ccopy){readEd();const f=cur.fluides[+t.dataset.ccopy];if(f)copy(cerfa(cur,f));return}
@@ -737,6 +740,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-open],[dat
   if(t.dataset.open)openEd(t.dataset.open);
   else if(t.dataset.new)openEd(null);
   else if(t.dataset.go)location.hash=t.dataset.go;
+  else if(t.dataset.kpi!==undefined){window.__kf=t.dataset.kpi;render();if(location.hash!=='#interventions')location.hash='interventions';else scrollTo(0,0)}
   else if(t.dataset.cerfa){const i=inter.find(x=>x.id===t.dataset.cerfa);if(i)copy(cerfa(i,i.fluides[+t.dataset.k]))}
   else if(t.dataset.hdel){if(t.dataset.arm){db&&db.doc('heures/'+t.dataset.hdel).delete().then(()=>toast('Supprimé')).catch(er=>toast(errMsg(er)))}else{t.dataset.arm=1;t.textContent='Sûr ?'}}
   else if(t.dataset.fldel){readEd();cur.fluides.splice(+t.dataset.fldel,1);renderFlRows()}
