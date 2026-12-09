@@ -479,6 +479,19 @@
     (cache.rtmembres || []).forEach((m) => m.nom && s.add(m.nom.trim()));
     const seen = {}; return [...s].filter((n) => { const k = rtN(n); if (seen[k]) return false; seen[k] = 1; return true; }).sort((a, b) => a.localeCompare(b));
   }
+  const rtSt = (r) => (r.doc && r.doc.statut) || 'En cours';
+  const rtCard = (r) => { const pc = r.vendu ? r.net / r.vendu * 100 : 0, st = rtSt(r); return `<button class="px-it" type="button" data-rtopen="${esc(r.key)}" style="display:block;width:100%;text-align:left;cursor:pointer">
+          ${r.vendu ? tag((st === 'Terminé' ? (r.net >= 0 ? 'Gagné ' : 'Perdu ') : (r.net >= 0 ? 'À ce jour +' : 'À ce jour −')) + eur(Math.abs(r.net)) + ' · ' + rtFr(pc) + ' %', r.net >= 0 ? 't-ent' : 't-dep') : tag('Prix vendu à saisir', 't-dep')}${st !== 'En cours' ? ' ' + tag(st === 'Terminé' ? 'Terminé le ' + fmtD(r.doc.fin) : 'En pause depuis le ' + fmtD(r.doc.pause)) : ''}
+          <b>${esc(r.nom)}</b><small>${Math.floor(r.min / 60)} h ${pad2(Math.round(r.min % 60))} · main-d'œuvre ${eur(r.mo)} · achats ${eur(r.achT)}${r.frT ? ' · frais ' + eur(r.frT) : ''}${r.vendu ? ' · vendu ' + eur(r.vendu) : ''}</small>${r.manque.length ? `<small style="color:#c62828">Coût de l'heure manquant : ${r.manque.map(esc).join(', ')}</small>` : ''}</button>`; };
+  function rtHome() {
+    const K = rtKeys(), R = Object.keys(K).map((k) => rtCalc(k)).filter((r) => (r.min || r.vendu || r.achT) && rtSt(r) !== 'Terminé');
+    const y = today().slice(0, 4), F = Object.keys(K).map((k) => rtCalc(k)).filter((r) => rtSt(r) === 'Terminé' && r.vendu && String(r.doc.fin || '').startsWith(y)), T = F.reduce((x, r) => x + r.net, 0);
+    if (!R.length && !F.length) return '';
+    return `<div class="px-msg" style="background:var(--card);border-color:var(--line)"><b>💰 Rentabilité des chantiers</b>` +
+      R.map((r) => { const pc = r.vendu ? r.net / r.vendu * 100 : 0; return `<button class="lk" type="button" data-rthome="${esc(r.key)}" style="display:block;width:100%;text-align:left;margin-top:8px;color:inherit"><b style="display:inline;font-size:inherit">${rtSt(r) === 'En pause' ? '⏸ ' : '🔨 '}${esc(r.nom.length > 40 ? r.nom.slice(0, 40) + '…' : r.nom)}</b><small>${r.vendu ? `À ce jour : <b style="display:inline;font-size:inherit;color:${r.net >= 0 ? '#2e7d32' : '#c62828'}">${r.net >= 0 ? '+' : '−'}${eur(Math.abs(r.net))}</b> (${rtFr(pc)} %) · ${Math.floor(r.min / 60)} h passées` : 'Prix vendu à saisir'}</small></button>`; }).join('') +
+      (F.length ? `<small style="display:block;margin-top:8px">🏁 ${F.length} chantier${F.length > 1 ? 's' : ''} terminé${F.length > 1 ? 's' : ''} en ${y} : <b style="display:inline;font-size:inherit;color:${T >= 0 ? '#2e7d32' : '#c62828'}">${T >= 0 ? 'gagné ' : 'perdu '}${eur(Math.abs(T))}</b></small>` : '') +
+      `<button class="lk" type="button" data-pxgo="heurech" style="display:block;margin-top:8px">Tout voir</button></div>`;
+  }
   CUSTOM.heurech = () => {
     if (rtCur) return rtDetail();
     const c = rtCfg(), P2 = rtPeople(), sal = c.sal || {};
@@ -504,10 +517,8 @@
       <small class="mute">${rtFixeH() ? 'Frais fixes par heure travaillée : <b style="display:inline;font-size:15px;color:var(--ink)">' + eur(rtFixeH()) + '</b>' : ''}</small>
       <button class="btn p w" type="submit" style="margin-top:10px">Enregistrer les coûts</button></form></details>` +
       `<button class="btn p w" type="button" data-rtnew style="margin:4px 0 12px">+ Nouveau chantier à suivre</button>` +
-      (rows.length ? `<div class="px-sum">Bénéfice net des chantiers renseignés : <b style="color:${tot >= 0 ? '#2e7d32' : '#c62828'}">${eur(tot)}</b> HT</div>` +
-        rows.map((r) => { const pc = r.vendu ? r.net / r.vendu * 100 : 0; return `<button class="px-it" type="button" data-rtopen="${esc(r.key)}" style="display:block;width:100%;text-align:left;cursor:pointer">
-          ${r.vendu ? tag((r.net >= 0 ? 'Gagné ' : 'Perdu ') + eur(Math.abs(r.net)) + ' · ' + rtFr(pc) + ' %', r.net >= 0 ? 't-ent' : 't-dep') : tag('Prix vendu à saisir', 't-dep')}
-          <b>${esc(r.nom)}</b><small>${Math.floor(r.min / 60)} h ${pad2(Math.round(r.min % 60))} · main-d'œuvre ${eur(r.mo)} · achats ${eur(r.achT)}${r.frT ? ' · frais ' + eur(r.frT) : ''}${r.vendu ? ' · vendu ' + eur(r.vendu) : ''}</small>${r.manque.length ? `<small style="color:#c62828">Coût de l'heure manquant : ${r.manque.map(esc).join(', ')}</small>` : ''}</button>`; }).join('')
+      (rows.length ? ['En cours', 'En pause', 'Terminé'].map((st) => { const R = rows.filter((r) => rtSt(r) === st); if (!R.length) return ''; const T = R.reduce((x, r) => x + (r.vendu ? r.net : 0), 0);
+          return `<h3 style="margin:16px 0 6px">${st === 'En cours' ? '🔨 En cours' : st === 'En pause' ? '⏸ En pause' : '🏁 Terminés'} (${R.length})</h3>` + (st === 'Terminé' ? `<div class="px-sum">${T >= 0 ? 'Gagné' : 'Perdu'} au total sur les chantiers terminés : <b style="color:${T >= 0 ? '#2e7d32' : '#c62828'}">${eur(Math.abs(T))}</b> HT</div>` : '') + R.map(rtCard).join(''); }).join('')
         : '<div class="empty">Aucun chantier pour l\'instant : pointe des heures ou ajoute un chantier.</div>');
   };
   function rtDetail() {
@@ -515,7 +526,12 @@
     const dv = list('devis').filter((x) => x.statut === 'Accepté' && [x.chantier, x.client].some((v) => rtN(v) === r.key));
     const pc = r.vendu ? r.net / r.vendu * 100 : 0;
     const L = (l, v, b) => `<div class="row" style="justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line)"><span>${l}</span>${b ? '<b>' + v + '</b>' : '<span>' + v + '</span>'}</div>`;
+    const st = rtSt(r);
     sec.innerHTML = `<div class="sec" style="margin-top:0"><button class="btn" type="button" data-rtback>‹ Chantiers</button><h2 style="flex:1;margin-left:10px">${esc(r.nom)}</h2></div>
+      ${st === 'Terminé' ? `<div class="card" style="background:${r.net >= 0 ? '#e8f5e9' : '#ffebee'};border:2px solid ${r.net >= 0 ? '#2e7d32' : '#c62828'};color:#111"><b style="font-size:18px">🏁 Chantier terminé le ${esc(fmtD(d.fin))}</b><div style="font:700 28px/1.2 'Barlow Condensed',sans-serif;color:${r.net >= 0 ? '#2e7d32' : '#c62828'}">${r.vendu ? (r.net >= 0 ? 'Gagné : ' : 'Perdu : ') + eur(Math.abs(r.net)) : 'Prix vendu à saisir'}</div></div>` : ''}
+      <div class="card"><div class="row" style="justify-content:space-between;align-items:center"><span>État : <b style="display:inline">${st === 'En pause' ? '⏸ En pause depuis le ' + esc(fmtD(d.pause)) : st === 'Terminé' ? '🏁 Terminé' : '🔨 En cours'}</b></span></div>
+        <div class="row" style="margin-top:8px">${st === 'En cours' ? `<button class="btn" type="button" data-rtst="En pause" style="flex:1">⏸ Mettre en pause</button><button class="btn p" type="button" data-rtst="Terminé" style="flex:1">🏁 Fin de chantier</button>` : st === 'En pause' ? `<button class="btn p" type="button" data-rtst="En cours" style="flex:1">▶ Reprendre le chantier</button><button class="btn" type="button" data-rtst="Terminé" style="flex:1">🏁 Fin de chantier</button>` : `<button class="btn" type="button" data-rtst="En cours" style="flex:1">Rouvrir le chantier</button>`}</div>
+        ${st === 'En pause' ? '<small class="mute">Pendant la pause, le chantier disparaît de la liste des salariés pour le pointage.</small>' : ''}</div>
       <div class="card" style="border:2px solid ${r.vendu ? (r.net >= 0 ? '#2e7d32' : '#c62828') : 'var(--line)'}">
         <div class="mute">Bénéfice net pour la société (HT, avant impôt)</div>
         <div style="font:700 34px/1.1 'Barlow Condensed',sans-serif;color:${r.net >= 0 ? '#2e7d32' : '#c62828'}">${r.vendu ? eur(r.net) : '—'}</div>
@@ -547,8 +563,18 @@
     else await db.collection('rentab').add({ key, nom, vendu: '', achats: [], ...patch, cree: Date.now(), maj: Date.now() });
   }
   document.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-rtopen],[data-rtback],[data-rtnew],[data-rtrm],[data-rtdv],[data-rtdel]'); if (!t) return;
+    const t = e.target.closest('[data-rtopen],[data-rtback],[data-rtnew],[data-rtrm],[data-rtdv],[data-rtdel],[data-rtst],[data-rthome]'); if (!t) return;
     try {
+      if (t.dataset.rthome) { rtCur = t.dataset.rthome; location.hash = 'plus/heurech'; return; }
+      if (t.dataset.rtst) {
+        const ns = t.dataset.rtst;
+        if (ns === 'Terminé' && !t.dataset.arm) { t.dataset.arm = 1; t.textContent = 'Appuie encore pour confirmer la fin'; return; }
+        const patch = { statut: ns }; if (ns === 'En pause') patch.pause = today(); if (ns === 'Terminé') patch.fin = today(); if (ns === 'En cours') { patch.pause = ''; patch.fin = ''; }
+        await rtSave(rtCur, patch);
+        const nm = rtN(rtCalc(rtCur).nom), c = list('chantiers').find((x) => { const k = rtN(x.nom); return k && (k === rtCur || rtCur.includes(k) || nm.includes(k)); });
+        if (c) await db.doc('chantiers/' + c.id).update({ statut: ns, maj: Date.now() }).catch(() => {});
+        toast(ns === 'Terminé' ? 'Chantier terminé : il n\'apparaît plus aux salariés' : ns === 'En pause' ? 'Chantier en pause' : 'Chantier repris'); rtDetail(); return;
+      }
       if (t.dataset.rtopen) { rtCur = t.dataset.rtopen; rtDetail(); scrollTo(0, 0); return; }
       if (t.dataset.rtback !== undefined) { rtCur = null; CUSTOM.heurech(); return; }
       if (t.dataset.rtnew !== undefined) { const n = (prompt('Nom du chantier (le même que dans le pointage) :') || '').trim(); if (!n) return; const k = rtN(n); if (!list('rentab').some((x) => x.key === k)) await db.collection('rentab').add({ key: k, nom: n, vendu: '', achats: [], cree: Date.now(), maj: Date.now() }); rtCur = k; setTimeout(rtDetail, 300); return; }
@@ -558,6 +584,7 @@
     } catch (er) { toast('Action impossible, réessaie'); }
   });
   document.addEventListener('toggle', (e) => { if (e.target.id === 'rt-sal') rtSal = e.target.open; }, true);
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-pxgo="heurech"]')) rtCur = null; }, true);
   document.addEventListener('submit', async (e) => {
     const f = e.target; if (!['rt-f', 'rt-v', 'rt-a'].includes(f.id)) return; e.preventDefault();
     try {
@@ -847,7 +874,7 @@
       if (low.length) al.push({ d: now, t: low.length + ' article' + (low.length > 1 ? 's' : '') + ' à racheter pour les camions', p: 'stock' });
       if (al.length) h += `<div class="px-msg" style="background:var(--soft);border-color:var(--line)"><b>À surveiller</b>${al.sort((a, b) => String(a.d).localeCompare(String(b.d))).slice(0, 6).map((a) => `<button class="lk" type="button" data-pxgo="${a.p}" style="display:block;margin-top:4px">${esc(a.t)}${a.d && a.d !== now ? ' — ' + esc(fmtD(a.d)) : ''}</button>`).join('')}</div>`;
     }
-    if (owner) h += apHome(); else if (uid) h = arHome() + h;
+    if (owner) h += rtHome() + apHome(); else if (uid) h = arHome() + h;
     homeBox.innerHTML = h + chH;
   }
 
