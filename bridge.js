@@ -497,7 +497,7 @@
       const visible = document.visibilityState === 'visible';
       if (visible) { beep(); const t = document.getElementById('toast'); if (t) { t.textContent = list[0].texte; t.classList.add('on'); clearTimeout(alertNew.t); alertNew.t = setTimeout(() => t.classList.remove('on'), 4000); } }
       const L = LN();
-      if (L && !visible) {
+      if (L && !visible && !window.__pushOn) {
         try { await L.schedule({ notifications: list.slice(0, 5).map((n) => ({ id: (nid++ % 100000) + 1, title: 'AS CLIMVENTIL', body: n.texte, channelId: 'equipe', extra: { lien: n.lien || '' } })) }); } catch (e) {}
       }
     }

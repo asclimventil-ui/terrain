@@ -588,6 +588,27 @@
     if (t.matches('[data-otclose]')) return closeOv();
     if (t.matches('[data-otscan]')) { e.preventDefault(); return openScan(); }
     if (t.matches('[data-otgaz]')) { e.preventDefault(); return openGaz(); }
+    if (t.matches('[data-pushx]')) { try { localStorage.setItem('pushBanX', Date.now()); } catch (er) {} const b = $('#push-ban'); if (b) b.remove(); return; }
+    if (t.matches('[data-pushok]')) { const b = $('#push-ban'); if (b) b.remove(); Notification.requestPermission().then((r) => { if (r === 'granted') { webPush(); toast('Notifications activées'); } }); return; }
+    if (t.matches('[data-ottk]')) { e.preventDefault(); return openTaches(); }
+    if (t.matches('[data-otvi]')) { e.preventDefault(); return openVisites(); }
+    if (t.matches('[data-tktype]')) { const ty = t.dataset.tktype; $('#tk-ty').value = ty; document.querySelectorAll('[data-tktype]').forEach((b) => b.classList.toggle('p', b === t)); $('#tk-ew').hidden = ty !== 'tache'; return; }
+    if (t.matches('[data-tksend]')) return tkSend(t);
+    if (t.matches('[data-tkfait]')) return tkFait(t.dataset.tkfait);
+    if (t.matches('[data-tkarch]')) { const x = tkList.find((y) => y.id === t.dataset.tkarch); if (x) fs.doc('taches/' + x.id).update({ archive: !x.archive }).catch(() => toast('Impossible')); return; }
+    if (t.matches('[data-tkdel]')) { if (!t.dataset.arm) { t.dataset.arm = 1; t.textContent = 'Appuie encore'; return; } fs.doc('taches/' + t.dataset.tkdel).delete().catch(() => toast('Impossible')); return; }
+    if (t.matches('[data-vinew]')) { viNewPh = []; return viForm(null); }
+    if (t.matches('[data-vihome]')) { viNewPh = []; return viHome(); }
+    if (t.matches('[data-viopen]')) return viShow(t.dataset.viopen);
+    if (t.matches('[data-vitype]')) { viRead(); viCur.type = t.dataset.vitype; return viForm(viCur); }
+    if (t.matches('[data-visave]')) return viSave(t);
+    if (t.matches('[data-viedit]')) { viNewPh = []; return viForm(Object.assign({}, viCur, { devis: viCur.statut === 'Devis à faire' })); }
+    if (t.matches('[data-vinphx]')) { viRead(); viNewPh.splice(+t.dataset.vinphx, 1); return viForm(viCur); }
+    if (t.matches('[data-viphz]')) return viZoom(t.src);
+    if (t.matches('[data-vist]')) { fs.doc('visites/' + viCur.id).update({ statut: t.dataset.vist, maj: Date.now() }).then(() => { viCur.statut = t.dataset.vist; toast('Statut : ' + t.dataset.vist); viShow(viCur.id); }).catch(() => toast('Impossible')); return; }
+    if (t.matches('[data-viclient]')) { const v = viCur; fs.collection('clients').add({ nom: v.client, tel: v.tel || '', mail: v.mail || '', adresse: [v.adresse, v.cp, v.ville].filter(Boolean).join(' '), note: [v.contact ? 'Contact : ' + v.contact : '', v.acces ? 'Accès : ' + v.acces : ''].filter(Boolean).join(' — '), cree: Date.now() }).then(() => toast('Client ajouté dans Clients')).catch(() => toast('Impossible')); return; }
+    if (t.matches('[data-videvis]')) { const v = viCur; try { sessionStorage.setItem('dvPrefill', JSON.stringify({ client: v.client, adresse: [v.adresse, v.cp, v.ville].filter(Boolean).join(' '), note: v.notes || '' })); } catch (er) {} closeOv(); location.hash = 'plus/devis'; setTimeout(() => { const b = document.querySelector('[data-dvnew]'); if (b) b.click(); }, 500); return; }
+    if (t.matches('[data-videl]')) { if (!t.dataset.arm) { t.dataset.arm = 1; t.textContent = 'Appuie encore pour supprimer'; return; } fs.doc('visites/' + viCur.id).delete().then(() => { toast('Visite supprimée'); viHome(); }).catch(() => toast('Impossible')); return; }
     if (t.matches('[data-gzhome]')) return gzHome();
     if (t.matches('[data-gzgo]')) { gzD = null; return gzForm(t.dataset.gzgo); }
     if (t.matches('[data-gzret]')) { const m = gzList.find((x) => x.id === t.dataset.gzret); gzD = null; return gzForm('retour', m); }
@@ -640,6 +661,8 @@
     if (t.matches('[data-aiph]')) { const f = t.files[0]; t.value = ''; if (!f) return; fileURL(f).then((u) => jpeg(u, 1400, 700000)).then((d) => { if (aiImgs.length < 3) aiImgs.push({ type: 'image/jpeg', data: d.split(',')[1] }); aiRender(); }).catch(() => toast('Photo illisible')); return; }
     if (t.matches('[data-scanin]')) { const f = t.files[0]; t.value = ''; if (!f) return; const m0 = $('#sc-m'); m0.textContent = 'Lecture du QR code…'; decodeQR(f).then((v) => { const m = String(v || '').match(/#eq\/([a-z0-9]+)/); if (m) showEq(m[1]); else m0.textContent = 'QR code non reconnu : reprends la photo de plus près, bien nette.'; }).catch(() => { m0.textContent = 'Lecture impossible : vérifie la connexion internet.'; }); return; }
     if (t.matches('[data-otin]')) { const fl = [...t.files]; t.value = ''; if (!fl.length) return; if (t.dataset.otin === 'galerie') { (async () => { const im = fl.filter((f) => !/^video\//.test(f.type)), vi = fl.filter((f) => /^video\//.test(f.type)); if (im.length) await addMedia('photo', im, $('#ot-st')); if (vi.length) await addMedia('video', vi, $('#ot-st')); })(); } else addMedia(t.dataset.otin, fl, $('#ot-st')); return; }
+    if (t.matches('[data-viph]')) { const fl = [...t.files]; t.value = ''; if (fl.length) viAddPh(fl); return; }
+    if (t.matches('[data-tkph]')) { const f = t.files[0]; t.value = ''; if (!f) return; fileURL(f).then((u) => jpeg(u, 1200, 300000)).then((d) => { tkPhoto = d; $('#tk-phs').textContent = '✅ Photo jointe'; }).catch(() => toast('Photo illisible')); return; }
     if (t.matches('[data-gzph-in]')) { const f = t.files[0]; t.value = ''; return gzPhoto(f); }
     if (t.matches('#gz-fl')) return gzCalc();
     if (t.matches('[data-bsph]')) { const f = t.files[0]; t.value = ''; return bsPhoto(f); }
@@ -743,6 +766,250 @@
     } catch (er) { btn.disabled = false; toast('Enregistrement impossible : vérifie la connexion'); }
   }
 
+
+  /* =========================================================
+     10. Messages et tâches pour l'équipe (avec « Vu » et « Fait »)
+     ========================================================= */
+  let tkList = [], tkUnsub = null, tkMembres = [], tkOpen = false;
+  const tkT = (ms) => { if (!ms) return ''; const d = new Date(ms); return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
+  const tkMine = (x) => owner || x.pour === 'all' || x.pour === uid;
+  function tkWatch() {
+    if (tkUnsub || !fs) return;
+    const q = owner ? fs.collection('taches').orderBy('cree', 'desc').limit(150) : fs.collection('taches').where('pour', 'in', ['all', uid]).limit(150);
+    tkUnsub = q.onSnapshot((s) => {
+      tkList = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.cree || 0) - (a.cree || 0));
+      if (!owner) tkBanner();
+      if (tkOpen && !ov.hidden && $('#tk-home')) tkHome();
+    }, () => {});
+    if (owner) fs.collection('membres').onSnapshot((s) => { tkMembres = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((m) => m.actif); }, () => {});
+  }
+  function tkBanner() { // bandeau chez le salarié tant qu'il n'a pas ouvert ses nouveaux messages
+    const n = tkList.filter((x) => !x.archive && !(x.vus || {})[uid]).length;
+    let b = $('#tk-ban');
+    if (!n) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('button'); b.id = 'tk-ban'; b.type = 'button'; b.setAttribute('data-ottk', ''); b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:84px;z-index:50;background:#e65100;color:#fff;border:0;border-radius:14px;padding:14px;font:700 17px system-ui;box-shadow:0 6px 18px rgba(0,0,0,.3)'; document.body.appendChild(b); }
+    b.textContent = '📋 ' + n + (n > 1 ? ' nouveaux messages / tâches du gérant' : ' nouveau message / tâche du gérant') + ' — appuie pour lire';
+  }
+  function openTaches() { tkOpen = true; tkWatch(); tkHome(); }
+  function tkStatus(x) { // qui a vu / fait (vue gérant)
+    const dest = x.pour === 'all' ? tkMembres : tkMembres.filter((m) => m.id === x.pour);
+    const L = dest.length ? dest : Object.keys(x.noms || {}).map((id) => ({ id, nom: (x.noms || {})[id] }));
+    if (!L.length) return '<small class="mute">Personne n\'a encore ouvert l\'appli depuis.</small>';
+    return L.map((m) => { const v = (x.vus || {})[m.id], f = (x.faits || {})[m.id], nm = esc(m.nom || (x.noms || {})[m.id] || m.email || 'Salarié'); return `<div style="font-size:14px">${f ? '✅' : v ? '👁️' : '⏳'} <b>${nm}</b> ${f ? 'fait le ' + tkT(f) : v ? 'vu le ' + tkT(v) : '<span class="mute">pas encore vu</span>'}</div>`; }).join('');
+  }
+  function tkHome() {
+    const act = tkList.filter((x) => !x.archive), arc = tkList.filter((x) => x.archive);
+    const card = (x) => {
+      const vu = (x.vus || {})[uid], fait = (x.faits || {})[uid], ret = x.echeance && x.echeance < new Date().toISOString().slice(0, 10) && !fait;
+      return `<div class="card" style="padding:12px;margin-bottom:10px${!owner && !vu ? ';border:2px solid #e65100' : ''}">
+        <b>${x.type === 'tache' ? '📋 Tâche' : '📣 Message'}${x.titre ? ' — ' + esc(x.titre) : ''}</b>
+        <div style="white-space:pre-wrap;margin:6px 0">${esc(x.texte || '')}</div>
+        ${x.photo ? `<img src="${esc(x.photo)}" alt="" style="max-width:100%;border-radius:10px;margin-bottom:6px">` : ''}
+        <small class="mute">${owner ? 'Pour ' + esc(x.pour === 'all' ? 'toute l\'équipe' : (x.pourNom || 'un salarié')) + ' · ' : ''}${tkT(x.cree)}${x.echeance ? ' · <b style="color:' + (ret ? 'var(--hp,#c62828)' : 'inherit') + '">à faire pour le ' + esc(fmtJ(x.echeance)) + '</b>' : ''}</small>
+        ${owner ? `<div style="margin-top:8px">${tkStatus(x)}</div><div class="row" style="margin-top:8px"><button class="btn" type="button" data-tkarch="${esc(x.id)}">${x.archive ? 'Remettre' : 'Archiver'}</button><button class="btn" type="button" data-tkdel="${esc(x.id)}">Supprimer</button></div>`
+          : x.type === 'tache' ? (fait ? `<div style="margin-top:8px">✅ Fait le ${tkT(fait)}</div>` : `<button class="btn p w" type="button" data-tkfait="${esc(x.id)}" style="margin-top:8px;min-height:50px">✅ C'est fait</button>`) : `<div style="margin-top:8px" class="mute">👁️ Lu</div>`}
+      </div>`;
+    };
+    ov.innerHTML = `<div class="ot-hd" id="tk-home"><button class="btn" type="button" data-otclose>‹ Retour</button><h2>📋 Messages et tâches</h2></div>
+      ${owner ? `<form class="card" id="tk-f" onsubmit="return false">
+        <div class="row" style="margin-bottom:8px"><button class="btn p" type="button" data-tktype="tache" style="flex:1">📋 Tâche à faire</button><button class="btn" type="button" data-tktype="message" style="flex:1">📣 Message</button></div>
+        <input type="hidden" id="tk-ty" value="tache">
+        <div class="f"><label for="tk-p">Pour</label><select id="tk-p"><option value="all">Toute l'équipe</option>${tkMembres.map((m) => `<option value="${esc(m.id)}">${esc(m.nom || m.email || 'Salarié')}</option>`).join('')}</select></div>
+        <div class="f"><label for="tk-ti">Titre</label><input id="tk-ti" placeholder="Ex. Récupérer le matériel chez Rolesco"></div>
+        <div class="f"><label for="tk-tx">Détail</label><textarea id="tk-tx" rows="3" placeholder="Ce qu'il faut faire, adresse, horaires…"></textarea></div>
+        <div class="f" id="tk-ew"><label for="tk-e">À faire pour le (facultatif)</label><input id="tk-e" type="date"></div>
+        <label class="btn w file" style="margin-bottom:8px">📷 Joindre une photo (facultatif)<input type="file" accept="image/*" data-tkph></label><p class="mute" id="tk-phs" style="font-size:13px;margin:0 0 8px"></p>
+        <button class="btn p w" type="button" data-tksend style="min-height:54px">Envoyer à l'équipe 🔔</button>
+        <p class="mute" style="font-size:13px">Chaque salarié reçoit une notification sur son téléphone. Tu vois ici qui l'a vu (👁️) et qui l'a fait (✅).</p></form>` : ''}
+      <h3>${owner ? 'Envoyés' : 'Pour toi'}</h3>${act.length ? act.map(card).join('') : '<p class="mute">Rien pour l\'instant.</p>'}
+      ${arc.length ? `<details><summary class="mute">Archivés (${arc.length})</summary>${arc.slice(0, 30).map(card).join('')}</details>` : ''}`;
+    ov.hidden = false;
+    if (!owner) tkMarkSeen();
+  }
+  let tkPhoto = '';
+  async function tkMarkSeen() {
+    const L = tkList.filter((x) => !x.archive && !(x.vus || {})[uid]);
+    for (const x of L) {
+      try {
+        await fs.doc('taches/' + x.id).update({ ['vus.' + uid]: Date.now(), ['noms.' + uid]: nom || 'Salarié' });
+        if (window.__nfPush) window.__nfPush('owner', '👁️ ' + (nom || 'Un salarié') + ' a vu : ' + (x.titre || String(x.texte || '').slice(0, 60)), '#tache/' + x.id);
+      } catch (e) {}
+    }
+  }
+  async function tkSend(btn) {
+    const v = (id) => ($('#' + id) || {}).value || '';
+    const titre = v('tk-ti').trim(), texte = v('tk-tx').trim(), pour = v('tk-p'), type = v('tk-ty');
+    if (!titre && !texte) return toast('Écris le titre ou le détail');
+    const m = tkMembres.find((x) => x.id === pour);
+    btn.disabled = true;
+    try {
+      const ref = await fs.collection('taches').add({ type, titre: titre.slice(0, 120), texte: texte.slice(0, 2000), pour, pourNom: pour === 'all' ? 'Toute l\'équipe' : ((m && (m.nom || m.email)) || ''), echeance: type === 'tache' ? v('tk-e') : '', photo: tkPhoto, auteur: uid, cree: Date.now(), vus: {}, faits: {}, noms: {}, archive: false });
+      if (window.__nfPush) window.__nfPush(pour, (type === 'tache' ? '📋 Nouvelle tâche : ' : '📣 Message du gérant : ') + (titre || texte.slice(0, 80)), '#tache/' + ref.id);
+      tkPhoto = ''; toast('Envoyé : l\'équipe reçoit la notification'); tkHome();
+    } catch (er) { btn.disabled = false; toast('Envoi impossible : vérifie la connexion'); }
+  }
+  async function tkFait(id) {
+    const x = tkList.find((y) => y.id === id); if (!x) return;
+    try {
+      await fs.doc('taches/' + id).update({ ['faits.' + uid]: Date.now(), ['vus.' + uid]: (x.vus || {})[uid] || Date.now(), ['noms.' + uid]: nom || 'Salarié' });
+      if (window.__nfPush) window.__nfPush('owner', '✅ ' + (nom || 'Un salarié') + ' a terminé : ' + (x.titre || String(x.texte || '').slice(0, 60)), '#tache/' + id);
+      toast('Bravo, le gérant est prévenu');
+    } catch (e) { toast('Impossible : vérifie la connexion'); }
+  }
+  const fmtJ = (d) => { const p = String(d || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : d; };
+
+  /* =========================================================
+     11. Visite de chantier : photos, coordonnées du client, rappel de devis
+     ========================================================= */
+  let viList = [], viUnsub = null, viCur = null, viPh = [], viPhUnsub = null, viNewPh = [];
+  const VST = ['Devis à faire', 'Devis envoyé', 'Sans suite'];
+  function viWatch() {
+    if (viUnsub || !fs) return;
+    const q = owner ? fs.collection('visites').orderBy('cree', 'desc').limit(200) : fs.collection('visites').where('auteur', '==', uid).limit(100);
+    viUnsub = q.onSnapshot((s) => { viList = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.cree || 0) - (a.cree || 0)); if (!ov.hidden && $('#vi-home')) viHome(); }, () => {});
+  }
+  function openVisites() { viWatch(); viHome(); }
+  function viHome() {
+    const auj = new Date().toISOString().slice(0, 10);
+    const af = viList.filter((v) => v.statut === VST[0]).sort((a, b) => String(a.rappel || '9').localeCompare(String(b.rappel || '9'))), aut = viList.filter((v) => v.statut !== VST[0]);
+    const it = (v) => `<button class="card" type="button" data-viopen="${esc(v.id)}" style="display:block;width:100%;text-align:left;padding:12px;margin-bottom:8px">
+      <b>${esc(v.client || 'Client')}</b>${v.ville ? ' · ' + esc(v.ville) : ''}<br>
+      <small class="mute">Visite du ${esc(fmtJ(v.date))}${owner && v.nom ? ' · ' + esc(v.nom) : ''} · ${v.nbPhotos || 0} photo(s)</small><br>
+      <small>${v.statut === VST[0] ? `<b style="color:${v.rappel && v.rappel <= auj ? 'var(--hp,#c62828)' : 'inherit'}">🔔 Devis à faire${v.rappel ? ' — rappel le ' + esc(fmtJ(v.rappel)) : ''}</b>` : esc(v.statut || '')}</small></button>`;
+    ov.innerHTML = `<div class="ot-hd" id="vi-home"><button class="btn" type="button" data-otclose>‹ Retour</button><h2>🔎 Visites de chantier</h2></div>
+      <button class="btn p w" type="button" data-vinew style="min-height:60px;font-size:18px;margin-bottom:12px">+ Nouvelle visite</button>
+      <h3>Devis à faire (${af.length})</h3>${af.length ? af.map(it).join('') : '<p class="mute">Aucun devis en attente.</p>'}
+      ${aut.length ? `<h3>Autres visites</h3>${aut.slice(0, 60).map(it).join('')}` : ''}`;
+    ov.hidden = false;
+  }
+  function viForm(v) {
+    v = v || { type: 'particulier', date: new Date().toISOString().slice(0, 10), devis: true, rappel: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10) };
+    viCur = v; const so = v.type === 'societe', I = (id, lab, val, x = '') => `<div class="f"><label for="${id}">${lab}</label><input id="${id}" value="${esc(val || '')}" ${x}></div>`;
+    ov.innerHTML = `<div class="ot-hd"><button class="btn" type="button" data-vihome>‹ Retour</button><h2>${v.id ? 'Modifier la visite' : 'Nouvelle visite'}</h2></div>
+      <form class="card" id="vi-f" onsubmit="return false">
+      <h3 style="margin-top:0">📷 Photos</h3>
+      <div class="row" style="gap:8px"><label class="btn p file" style="flex:1;min-height:56px;display:flex;align-items:center;justify-content:center">📷 Photo<input type="file" accept="image/*" capture="environment" data-viph></label><label class="btn file" style="flex:1;min-height:56px;display:flex;align-items:center;justify-content:center">🖼️ Galerie<input type="file" accept="image/*" multiple data-viph></label></div>
+      <div id="vi-phl" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0">${viNewPh.map((p, i) => `<img src="${esc(p)}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px" data-vinphx="${i}">`).join('')}</div>
+      <h3>👤 Client</h3>
+      <div class="row" style="margin-bottom:8px"><button class="btn ${so ? '' : 'p'}" type="button" data-vitype="particulier" style="flex:1">Particulier</button><button class="btn ${so ? 'p' : ''}" type="button" data-vitype="societe" style="flex:1">Société</button></div>
+      ${so ? I('vi-c', 'Société', v.client) + I('vi-ct', 'Nom et prénom du contact', v.contact) : I('vi-c', 'Nom et prénom', v.client)}
+      <div class="g2">${I('vi-t', 'Téléphone', v.tel, 'inputmode="tel"')}${I('vi-m', 'E-mail', v.mail, 'inputmode="email"')}</div>
+      ${I('vi-a', 'Adresse du chantier', v.adresse)}
+      <div class="g2">${I('vi-cp', 'Code postal', v.cp, 'inputmode="numeric"')}${I('vi-v', 'Ville', v.ville)}</div>
+      ${I('vi-ac', 'Accès (code, étage, interphone…)', v.acces)}
+      <h3>📝 Ce qu'il faut faire</h3>
+      <div class="f"><label for="vi-n">Besoin du client, pièces, mesures, matériel…</label><textarea id="vi-n" rows="4">${esc(v.notes || '')}</textarea></div>
+      <h3>🔔 Rappel</h3>
+      <label style="display:flex;gap:10px;align-items:center;font-size:17px;margin-bottom:8px"><input type="checkbox" id="vi-d" ${v.statut ? (v.statut === VST[0] ? 'checked' : '') : (v.devis ? 'checked' : '')} style="width:24px;height:24px"> Devis à faire</label>
+      <div class="f"><label for="vi-r">Me le rappeler le</label><input id="vi-r" type="date" value="${esc(v.rappel || '')}"></div>
+      <button class="btn p w" type="button" data-visave style="min-height:56px">Enregistrer la visite</button>
+      <p class="mute" id="vi-st" style="font-size:13px"></p></form>`;
+    ov.hidden = false;
+  }
+  function viRead() {
+    const v = (id) => ($('#' + id) || {}).value || '', c = viCur;
+    Object.assign(c, { client: v('vi-c').trim(), contact: c.type === 'societe' ? v('vi-ct').trim() : '', tel: v('vi-t').trim(), mail: v('vi-m').trim(), adresse: v('vi-a').trim(), cp: v('vi-cp').trim(), ville: v('vi-v').trim(), acces: v('vi-ac').trim(), notes: v('vi-n').trim(), rappel: v('vi-r') });
+    const d = $('#vi-d'); if (d) c.devis = d.checked;
+  }
+  async function viAddPh(files) {
+    viRead(); const st = $('#vi-st') || {};
+    for (const f of files) { try { const src = await fileURL(f); viNewPh.push(await jpeg(src, 1400, 380000)); } catch (e) {} }
+    viForm(viCur);
+  }
+  async function viSave(btn) {
+    viRead(); const c = viCur;
+    if (!c.client) return toast('Indique le nom du client');
+    btn.disabled = true; const st = $('#vi-st'); st.textContent = 'Enregistrement…';
+    const data = { type: c.type, client: c.client.slice(0, 120), contact: c.contact.slice(0, 120), tel: c.tel.slice(0, 40), mail: c.mail.slice(0, 120), adresse: c.adresse.slice(0, 200), cp: c.cp.slice(0, 10), ville: c.ville.slice(0, 80), acces: c.acces.slice(0, 200), notes: c.notes.slice(0, 3000), rappel: c.devis ? c.rappel : '', statut: c.devis ? (c.statut && c.statut !== VST[0] ? c.statut : VST[0]) : (c.statut === VST[0] || !c.statut ? 'Sans devis' : c.statut), maj: Date.now() };
+    if (!c.devis && c.statut === VST[0]) data.statut = 'Sans devis';
+    try {
+      let ref;
+      if (c.id) { ref = fs.doc('visites/' + c.id); await ref.update(data); }
+      else { ref = await fs.collection('visites').add(Object.assign(data, { date: c.date, auteur: uid, nom: owner ? 'Gérant' : (nom || ''), cree: Date.now(), nbPhotos: 0 })); c.id = ref.id; }
+      let n = 0;
+      for (const p of viNewPh) { st.textContent = 'Envoi des photos… ' + (++n) + '/' + viNewPh.length; await ref.collection('photos').add({ data: p, auteur: uid, cree: Date.now() }); }
+      if (viNewPh.length) await ref.update({ nbPhotos: firebase.firestore.FieldValue.increment(viNewPh.length) });
+      const nb = viNewPh.length; viNewPh = [];
+      if (!owner && window.__nfPush && !c._notif) { c._notif = 1; window.__nfPush('owner', '🔎 ' + (nom || 'Un salarié') + ' a fait une visite : ' + c.client + (c.ville ? ' (' + c.ville + ')' : '') + (data.statut === VST[0] ? ' — devis à faire' : ''), '#visite/' + c.id); }
+      if (owner && data.rappel) viLocalRappel(c.id, data);
+      toast('Visite enregistrée' + (nb ? ' avec ' + nb + ' photo(s)' : '')); viShow(c.id);
+    } catch (er) { btn.disabled = false; st.textContent = 'Enregistrement impossible : vérifie la connexion'; }
+  }
+  function viLocalRappel(id, d) { // en plus du rappel serveur : rappel sur ce téléphone (Android)
+    try {
+      const L = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.LocalNotifications; if (!L) return;
+      const at = new Date(d.rappel + 'T08:00:00'); if (at < new Date()) return;
+      const nid = 700000 + (Math.abs([...id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7)) % 99999);
+      L.schedule({ notifications: [{ id: nid, title: '🔔 Devis à faire', body: d.client + (d.ville ? ' (' + d.ville + ')' : ''), schedule: { at }, channelId: 'equipe', extra: { lien: '#visite/' + id } }] }).catch(() => {});
+    } catch (e) {}
+  }
+  function viShow(id) {
+    viWatch(); const v = viList.find((x) => x.id === id) || (viCur && viCur.id === id ? viCur : null);
+    if (!v) { fs.doc('visites/' + id).get().then((d) => { if (d.exists) { viList.push({ id: d.id, ...d.data() }); viShow(id); } else toast('Visite introuvable'); }).catch(() => toast('Visite introuvable')); return; }
+    viCur = v;
+    const tel = String(v.tel || '').replace(/[^\d+]/g, ''), adr = [v.adresse, v.cp, v.ville].filter(Boolean).join(' ');
+    ov.innerHTML = `<div class="ot-hd"><button class="btn" type="button" data-vihome>‹ Retour</button><h2>🔎 ${esc(v.client || 'Visite')}</h2></div>
+      <div class="card">
+      <p style="margin-top:0">${v.type === 'societe' ? '🏢 Société' + (v.contact ? ' — contact : <b>' + esc(v.contact) + '</b>' : '') : '👤 Particulier'}<br><small class="mute">Visite du ${esc(fmtJ(v.date))}${v.nom ? ' par ' + esc(v.nom) : ''}</small></p>
+      <div class="row" style="gap:6px;flex-wrap:wrap">${tel ? `<a class="btn p" href="tel:${esc(tel)}">📞 Appeler</a>` : ''}${v.mail ? `<a class="btn" href="mailto:${esc(v.mail)}">✉️ E-mail</a>` : ''}${adr ? `<a class="btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(adr)}" target="_blank" rel="noopener">📍 Itinéraire</a>` : ''}</div>
+      <p>${esc(adr)}${v.acces ? '<br><small>Accès : ' + esc(v.acces) + '</small>' : ''}${v.tel ? '<br>📞 ' + esc(v.tel) : ''}${v.mail ? '<br>✉️ ' + esc(v.mail) : ''}</p>
+      ${v.notes ? `<p style="white-space:pre-wrap;background:var(--soft,#eef3f7);padding:10px;border-radius:10px">${esc(v.notes)}</p>` : ''}
+      <p><b>${v.statut === VST[0] ? '🔔 Devis à faire' + (v.rappel ? ' — rappel le ' + esc(fmtJ(v.rappel)) : '') : esc(v.statut || '')}</b></p>
+      <div id="vi-ph" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px"><small class="mute">Chargement des photos…</small></div>
+      ${owner ? `<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn p" type="button" data-videvis>💶 Créer le devis</button><button class="btn" type="button" data-vist="${VST[1]}">✅ Devis envoyé</button><button class="btn" type="button" data-vist="${VST[2]}">Sans suite</button><button class="btn" type="button" data-viclient>👤 Ajouter à mes clients</button></div>` : ''}
+      <button class="btn w" type="button" data-viedit style="margin-top:8px">✏️ Modifier / ajouter des photos</button>
+      ${owner ? '<button class="btn w" type="button" data-videl style="margin-top:8px">Supprimer la visite</button>' : ''}</div>`;
+    ov.hidden = false;
+    if (viPhUnsub) viPhUnsub();
+    viPhUnsub = fs.collection('visites/' + id + '/photos').orderBy('cree').onSnapshot((s) => { viPh = s.docs.map((d) => ({ id: d.id, ...d.data() })); const el = $('#vi-ph'); if (el) el.innerHTML = viPh.length ? viPh.map((p) => `<img src="${esc(p.data)}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px" data-viphz="${esc(p.id)}">`).join('') : '<small class="mute">Pas de photo.</small>'; }, () => {});
+  }
+  function viZoom(src) { const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:80;background:#000;display:flex;align-items:center;justify-content:center'; d.innerHTML = `<img src="${esc(src)}" alt="" style="max-width:100%;max-height:100%">`; d.onclick = () => d.remove(); document.body.appendChild(d); }
+
+
+  /* =========================================================
+     12. Notifications sur le téléphone, même appli fermée
+     ========================================================= */
+  const VAPID = 'BDVe1JVeSc2aVJaWl-jbdo9BHiGwh2LgNGaL1Eb3Rsl4IYLyt2uq8R-NVeL9QFM7KRl_JKKQccSykoTgnljItsM';
+  const sendTok = async (t) => { try { await firebase.app().functions('europe-west1').httpsCallable('pushToken')({ token: t }); try { localStorage.setItem('pushTok', t); } catch (e) {} } catch (e) {} };
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent), standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
+  async function pushInit() {
+    const Cap = window.Capacitor, PN = Cap && Cap.Plugins && Cap.Plugins.PushNotifications;
+    if (PN && Cap.isNativePlatform && Cap.isNativePlatform()) {
+      try {
+        let p = await PN.checkPermissions(); if (p.receive !== 'granted') p = await PN.requestPermissions(); if (p.receive !== 'granted') return;
+        PN.addListener('registration', (t) => { window.__pushOn = true; sendTok(t.value); });
+        PN.addListener('pushNotificationActionPerformed', (a) => { const l = a && a.notification && a.notification.data && a.notification.data.lien; if (l) location.hash = l; });
+        await PN.register();
+      } catch (e) {}
+      return;
+    }
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !window.Notification) { if (isIOS && !standalone) pushBan('ios'); return; }
+    if (Notification.permission === 'granted') return webPush();
+    if (Notification.permission === 'default') pushBan('ask');
+  }
+  function pushBan(kind) {
+    try { if (localStorage.getItem('pushBanX') > Date.now() - 3 * 864e5) return; } catch (e) {}
+    const b = document.createElement('div'); b.id = 'push-ban';
+    b.style.cssText = 'position:fixed;left:10px;right:10px;top:10px;z-index:60;background:#0d47a1;color:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 6px 18px rgba(0,0,0,.3);font:15px system-ui';
+    b.innerHTML = kind === 'ios' ? '🔔 Pour recevoir les messages comme sur WhatsApp : appuie sur <b>Partager</b> ⬆️ puis <b>« Sur l\'écran d\'accueil »</b>, et ouvre l\'appli depuis l\'icône.<div style="text-align:right;margin-top:6px"><button type="button" data-pushx class="btn">OK</button></div>'
+      : '🔔 Recevoir les tâches et messages sur ce téléphone, même appli fermée ?<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px"><button type="button" data-pushx class="btn">Plus tard</button><button type="button" data-pushok class="btn p">Activer</button></div>';
+    document.body.appendChild(b);
+  }
+  async function webPush() {
+    try {
+      if (!firebase.messaging) await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging-compat.js'; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+      const reg = await navigator.serviceWorker.register('firebase-messaging-sw.js');
+      const t = await firebase.messaging().getToken({ vapidKey: VAPID, serviceWorkerRegistration: reg });
+      if (t) { window.__pushOn = true; sendTok(t); }
+    } catch (e) {}
+  }
+  function hashOpen() {
+    const h = location.hash, m = h.match(/^#(tache|visite)\/([A-Za-z0-9]+)/); if (!m || !fs) return;
+    history.replaceState(null, '', '#accueil');
+    if (m[1] === 'tache') openTaches(); else viShow(m[2]);
+  }
+  window.addEventListener('hashchange', hashOpen);
+
   /* ---------- démarrage ---------- */
   (async () => {
     try {
@@ -755,6 +1022,7 @@
     rappels();
     if (owner) fs.doc('config/trackdechets').onSnapshot((d) => { tdCfg = d.exists ? d.data() : null; }, () => {});
     hashEq();
+    tkWatch(); if (owner) viWatch(); hashOpen(); setTimeout(pushInit, 2500);
     fs.doc('config/charges').onSnapshot((d) => { CH = d.exists && d.data().split ? d.data() : null; }, () => {});
   })();
 })();

@@ -282,13 +282,15 @@
       ${owner ? `<div class="row"><button class="btn" type="button" data-pxedit="${esc(o.id)}">Modifier</button></div>` : ''}`,
   };
   P.scan = { t: 'Scanner une machine', ic: '🏷️', d: "Photo de l'étiquette QR : historique de l'équipement", ot: 'scan' };
+  P.taches = { t: 'Messages et tâches', ic: '📋', d: 'Envoie une tâche ou un message : notification et « Vu » / « Fait »', ot: 'tk' };
+  P.visites = { t: 'Visite de chantier', ic: '🔎', d: 'Photos, coordonnées du client, rappel du devis à faire', ot: 'vi' };
   P.gaz = { t: 'Bouteilles de gaz', ic: '🧪', d: 'Sortie et retour au dépôt : photo de la plaque et pesée', ot: 'gaz' };
   P.calculs = { t: 'Charge additionnelle', ic: '🧮', d: 'Fluide à ajouter selon la marque et la longueur de ligne liquide', ot: 1 };
   P.stats = { t: 'Statistiques', ic: '📊', d: 'Interventions, fluides et heures par mois', own: 1, custom: 1 };
   P.pointage = { t: 'Pointage', ic: '🕒', d: 'Heures d\'arrivée et de départ', link: 'heures' };
   P.reglages = { t: 'Réglages', ic: '⚙️', d: 'Lien d\'avis Google, taux horaire, banque', own: 1, custom: 1 };
 
-  const ORDER = ['chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'clients', 'contrats', 'devis', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'heurech', 'stats', 'reglages'];
+  const ORDER = ['taches', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'clients', 'contrats', 'devis', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'heurech', 'stats', 'reglages'];
 
   /* ---------- rendu ---------- */
   let cur = null, editId = null, month = today().slice(0, 7);
@@ -298,7 +300,7 @@
     const n = p.alerts(list(p.coll)).length; return n ? `<span class="px-badge">${n}</span>` : '';
   }
   function renderMenu() {
-    sec.innerHTML = `<div class="sec" style="margin-top:0"><h2>Plus</h2></div><div class="px-menu">${ORDER.filter(visible).map((k) => `<button class="px-tile" type="button" ${P[k].ot === 'ai' ? 'data-otai' : P[k].ot === 'scan' ? 'data-otscan' : P[k].ot === 'gaz' ? 'data-otgaz' : P[k].ot ? 'data-otcalc' : `data-pxgo="${k}"`}><span class="px-ic">${P[k].ic}</span><b>${esc(P[k].t)} ${badge(k)}</b><small>${esc(P[k].d)}</small></button>`).join('')}</div>`;
+    sec.innerHTML = `<div class="sec" style="margin-top:0"><h2>Plus</h2></div><div class="px-menu">${ORDER.filter(visible).map((k) => `<button class="px-tile" type="button" ${P[k].ot === 'ai' ? 'data-otai' : P[k].ot === 'scan' ? 'data-otscan' : P[k].ot === 'gaz' ? 'data-otgaz' : P[k].ot === 'tk' ? 'data-ottk' : P[k].ot === 'vi' ? 'data-otvi' : P[k].ot ? 'data-otcalc' : `data-pxgo="${k}"`}><span class="px-ic">${P[k].ic}</span><b>${esc(P[k].t)} ${badge(k)}</b><small>${esc(P[k].d)}</small></button>`).join('')}</div>`;
   }
   function pageHead(p) { return `<div class="sec" style="margin-top:0"><button class="btn" type="button" data-pxgo="">‹ Plus</button><h2 style="flex:1;margin-left:10px">${esc(p.t)}</h2></div>`; }
   function renderPage(k) {
@@ -374,7 +376,8 @@
   const dvTot = (d) => { const ht = (d.lignes || []).reduce((s, l) => s + num(l.q) * num(l.pu), 0); const r = (TVA.find((x) => x[0] === d.tva) || TVA[3])[2]; const tva = ht * r / 100; return { ht, tva, ttc: ht + tva, r }; };
   function nextNum() { const y = String(new Date().getFullYear()); const n = list('devis').filter((d) => String(d.num || '').startsWith('D' + y)).map((d) => parseInt(String(d.num).split('-')[1]) || 0); return 'D' + y + '-' + String((n.length ? Math.max(...n) : 0) + 1).padStart(3, '0'); }
   function devisForm() {
-    const d = dvEdit ? list('devis').find((x) => x.id === dvEdit) || {} : {};
+    let d = dvEdit ? list('devis').find((x) => x.id === dvEdit) || {} : {};
+    if (!dvEdit) { try { const pf = JSON.parse(sessionStorage.getItem('dvPrefill') || 'null'); if (pf) { d = { client: pf.client, adresse: pf.adresse, objet: pf.note }; sessionStorage.removeItem('dvPrefill'); } } catch (e) {} }
     sec.innerHTML = pageHead(P.devis) + `<form class="card" id="dv-f"><h3>${dvEdit ? 'Devis ' + esc(d.num) : 'Nouveau devis ' + nextNum()}</h3>
       <div class="f"><label for="dv-c">Client</label><input id="dv-c" list="clients" required value="${esc(d.client || '')}"></div>
       <div class="f"><label for="dv-a">Adresse du client</label><input id="dv-a" value="${esc(d.adresse || '')}"></div>
