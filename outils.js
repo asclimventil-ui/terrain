@@ -594,6 +594,8 @@
     if (t.matches('[data-otvi]')) { e.preventDefault(); return openVisites(); }
     if (t.matches('[data-tktype]')) { const ty = t.dataset.tktype; $('#tk-ty').value = ty; document.querySelectorAll('[data-tktype]').forEach((b) => b.classList.toggle('p', b === t)); $('#tk-ew').hidden = ty !== 'tache'; return; }
     if (t.matches('[data-tksend]')) return tkSend(t);
+    if (t.matches('[data-tkpdf]')) { toast('Préparation du PDF…'); return tkPdf(t.dataset.tkpdf).catch(() => toast('PDF non créé, réessaie')); }
+    if (t.matches('[data-tkmail]')) return tkMail();
     if (t.matches('[data-tkfait]')) return tkFait(t.dataset.tkfait);
     if (t.matches('[data-tkarch]')) { const x = tkList.find((y) => y.id === t.dataset.tkarch); if (x) fs.doc('taches/' + x.id).update({ archive: !x.archive }).catch(() => toast('Impossible')); return; }
     if (t.matches('[data-tkdel]')) { if (!t.dataset.arm) { t.dataset.arm = 1; t.textContent = 'Appuie encore'; return; } fs.doc('taches/' + t.dataset.tkdel).delete().catch(() => toast('Impossible')); return; }
@@ -809,7 +811,7 @@
         <div style="white-space:pre-wrap;margin:6px 0">${esc(x.texte || '')}</div>
         ${x.photo ? `<img src="${esc(x.photo)}" alt="" style="max-width:100%;border-radius:10px;margin-bottom:6px">` : ''}
         <small class="mute">${owner ? 'Pour ' + esc(x.pour === 'all' ? 'toute l\'équipe' : (x.pourNom || 'un salarié')) + ' · ' : ''}${tkT(x.cree)}${x.echeance ? ' · <b style="color:' + (ret ? 'var(--hp,#c62828)' : 'inherit') + '">à faire pour le ' + esc(fmtJ(x.echeance)) + '</b>' : ''}</small>
-        ${owner ? `<div style="margin-top:8px">${tkStatus(x)}</div><div class="row" style="margin-top:8px"><button class="btn" type="button" data-tkarch="${esc(x.id)}">${x.archive ? 'Remettre' : 'Archiver'}</button><button class="btn" type="button" data-tkdel="${esc(x.id)}">Supprimer</button></div>`
+        ${owner ? `<div style="margin-top:8px">${tkStatus(x)}</div><div class="row" style="margin-top:8px"><button class="btn" type="button" data-tkarch="${esc(x.id)}">${x.archive ? 'Remettre' : 'Archiver'}</button><button class="btn" type="button" data-tkdel="${esc(x.id)}">Supprimer</button><button class="btn" type="button" data-tkpdf="${esc(x.id)}">📄 PDF</button></div>`
           : x.type === 'tache' ? (fait ? `<div style="margin-top:8px">✅ Fait le ${tkT(fait)}</div>` : `<button class="btn p w" type="button" data-tkfait="${esc(x.id)}" style="margin-top:8px;min-height:50px">✅ C'est fait</button>`) : `<div style="margin-top:8px" class="mute">👁️ Lu</div>`}
       </div>`;
     };
@@ -824,6 +826,7 @@
         <label class="btn w file" style="margin-bottom:8px">📷 Joindre une photo (facultatif)<input type="file" accept="image/*" data-tkph></label><p class="mute" id="tk-phs" style="font-size:13px;margin:0 0 8px"></p>
         <button class="btn p w" type="button" data-tksend style="min-height:54px">Envoyer à l'équipe 🔔</button>
         <p class="mute" style="font-size:13px">Chaque salarié reçoit une notification sur son téléphone. Tu vois ici qui l'a vu (👁️) et qui l'a fait (✅).</p></form>` : ''}
+      ${owner && act.length ? `<div class="row" style="gap:8px;margin:12px 0"><button class="btn p" type="button" data-tkpdf="all" style="flex:1;min-height:50px">📄 Toutes les tâches en PDF</button><button class="btn" type="button" data-tkmail="all" style="flex:1;min-height:50px">✉️ Par e-mail</button></div><p class="mute" style="font-size:13px;margin-top:-4px">Le PDF s'ouvre avec le menu Partager : e-mail, WhatsApp, imprimer ou enregistrer.</p>` : ''}
       <h3>${owner ? 'Envoyés' : 'Pour toi'}</h3>${act.length ? act.map(card).join('') : '<p class="mute">Rien pour l\'instant.</p>'}
       ${arc.length ? `<details><summary class="mute">Archivés (${arc.length})</summary>${arc.slice(0, 30).map(card).join('')}</details>` : ''}`;
     ov.hidden = false;
@@ -850,6 +853,40 @@
       if (window.__nfPush) window.__nfPush(pour, (type === 'tache' ? '📋 Nouvelle tâche : ' : '📣 Message du gérant : ') + (titre || texte.slice(0, 80)), '#tache/' + ref.id);
       tkPhoto = ''; toast('Envoyé : l\'équipe reçoit la notification'); tkHome();
     } catch (er) { btn.disabled = false; toast('Envoi impossible : vérifie la connexion'); }
+  }
+  const tkSel = (id) => id === 'all' ? tkList.filter((x) => !x.archive) : tkList.filter((x) => x.id === id);
+  const tkWho = (x) => { const dest = x.pour === 'all' ? tkMembres : tkMembres.filter((m) => m.id === x.pour); const L = dest.length ? dest : Object.keys(x.noms || {}).map((id) => ({ id, nom: (x.noms || {})[id] }));
+    return L.map((m) => { const v = (x.vus || {})[m.id], f = (x.faits || {})[m.id]; return (m.nom || (x.noms || {})[m.id] || m.email || 'Salarié') + ' : ' + (f ? 'fait le ' + tkT(f) : v ? 'vu le ' + tkT(v) : 'pas encore vu'); }); };
+  function tkMail() {
+    const L = tkSel('all'); if (!L.length) return toast('Aucune tâche');
+    const body = 'Tâches et messages AS CLIMVENTIL au ' + new Date().toLocaleDateString('fr-FR') + '\n\n' + L.map((x, i) => (i + 1) + '. ' + (x.type === 'tache' ? 'Tâche' : 'Message') + (x.titre ? ' — ' + x.titre : '') + '\n' + (x.texte ? x.texte + '\n' : '') + 'Pour : ' + (x.pour === 'all' ? 'toute l\'équipe' : (x.pourNom || 'un salarié')) + (x.echeance ? ' · à faire pour le ' + fmtJ(x.echeance) : '') + '\n' + tkWho(x).map((w) => '  - ' + w).join('\n')).join('\n\n');
+    location.href = 'mailto:?subject=' + encodeURIComponent('Tâches AS CLIMVENTIL') + '&body=' + encodeURIComponent(body.slice(0, 1800));
+  }
+  async function tkPdf(id) {
+    const items = tkSel(id); if (!items.length) return toast('Aucune tâche');
+    if (!window.PDFLib) await new Promise((ok, ko) => { const s0 = document.createElement('script'); s0.src = 'vendor/pdf-lib.min.js'; s0.onload = ok; s0.onerror = () => { const s1 = document.createElement('script'); s1.src = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js'; s1.onload = ok; s1.onerror = ko; document.head.appendChild(s1); }; document.head.appendChild(s0); });
+    const L = window.PDFLib, doc = await L.PDFDocument.create(), F = await doc.embedFont(L.StandardFonts.Helvetica), B = await doc.embedFont(L.StandardFonts.HelveticaBold);
+    const clean = (s0) => String(s0 ?? '').replace(/[–—]/g, '-').replace(/[’‘]/g, "'").replace(/[“”«»]/g, '"').replace(/[^\x20-\x7E\xA0-\xFF€\n]/g, '');
+    const grey = L.rgb(.45, .45, .45), blue = L.rgb(.08, .4, .75), red = L.rgb(.78, .16, .16);
+    let pg, y;
+    const page = () => { pg = doc.addPage([595, 842]); y = 800; pg.drawText('AS CLIMVENTIL', { x: 40, y, size: 16, font: B, color: blue }); const t = 'Taches et messages - ' + new Date().toLocaleDateString('fr-FR'); pg.drawText(t, { x: 555 - B.widthOfTextAtSize(t, 11), y: y + 2, size: 11, font: B }); y -= 30; };
+    const need = (h) => { if (y - h < 50) page(); };
+    const wrap = (txt, f, sz, w) => { const out = []; clean(txt).split('\n').forEach((para) => { let c = ''; para.split(/\s+/).forEach((wd) => { const t = c ? c + ' ' + wd : wd; if (f.widthOfTextAtSize(t, sz) <= w) c = t; else { if (c) out.push(c); c = wd; } }); out.push(c); }); return out; };
+    const T = (s0, x, sz, f, c) => { pg.drawText(clean(s0), { x, y, size: sz, font: f, color: c }); };
+    page();
+    for (const x of items) {
+      need(60);
+      const late = x.echeance && x.echeance < new Date().toISOString().slice(0, 10);
+      wrap((x.type === 'tache' ? 'TACHE' : 'MESSAGE') + (x.titre ? ' - ' + x.titre : ''), B, 12, 515).forEach((l) => { need(16); T(l, 40, 12, B); y -= 16; });
+      T('Pour : ' + (x.pour === 'all' ? "toute l'equipe" : (x.pourNom || 'un salarie')) + ' - envoye le ' + tkT(x.cree) + (x.echeance ? ' - a faire pour le ' + fmtJ(x.echeance) : ''), 40, 9, F, late ? red : grey); y -= 15;
+      wrap(x.texte || '', F, 10, 515).forEach((l) => { need(14); T(l, 40, 10, F); y -= 13; });
+      if (x.photo && /^data:image\/(jpe?g|png)/.test(x.photo)) { try { const im = /png/.test(x.photo.slice(0, 20)) ? await doc.embedPng(x.photo) : await doc.embedJpg(x.photo); const k = Math.min(1, 260 / im.width, 200 / im.height); need(im.height * k + 10); y -= im.height * k; pg.drawImage(im, { x: 40, y, width: im.width * k, height: im.height * k }); y -= 8; } catch (e) {} }
+      tkWho(x).forEach((w) => { need(13); T((/fait le/.test(w) ? '[x] ' : '[ ] ') + w, 50, 9, F, /fait le/.test(w) ? L.rgb(.18, .49, .2) : grey); y -= 12; });
+      y -= 6; need(12); pg.drawLine({ start: { x: 40, y }, end: { x: 555, y }, thickness: .5, color: grey }); y -= 16;
+    }
+    const out = await doc.save(), dl = await window.claude.use('downloads');
+    const name = (id === 'all' ? 'Taches AS CLIMVENTIL ' + new Date().toLocaleDateString('fr-FR').replace(/\//g, '-') : 'Tache ' + (items[0].titre || '').replace(/[^\p{L}\p{N} _.-]/gu, '').slice(0, 40)) + '.pdf';
+    await dl.save({ filename: name.replace(/\s+/g, ' '), data: new Blob([out], { type: 'application/pdf' }), text: id === 'all' ? 'Liste des tâches et messages AS CLIMVENTIL' : 'Tâche AS CLIMVENTIL : ' + (items[0].titre || '') });
   }
   async function tkFait(id) {
     const x = tkList.find((y) => y.id === id); if (!x) return;

@@ -290,13 +290,14 @@
   P.pointage = { t: 'Pointage', ic: '🕒', d: 'Heures d\'arrivée et de départ', link: 'heures' };
   P.reglages = { t: 'Réglages', ic: '⚙️', d: 'Lien d\'avis Google, taux horaire, banque', own: 1, custom: 1 };
 
-  const ORDER = ['chat', 'taches', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'clients', 'contrats', 'devis', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'arrivees', 'apprentis', 'heurech', 'rappels', 'bilan', 'stats', 'reglages'];
+  const ORDER = ['chat', 'taches', 'docsal', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'clients', 'contrats', 'devis', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'releve', 'arrivees', 'apprentis', 'heurech', 'rappels', 'bilan', 'stats', 'reglages'];
 
   /* ---------- rendu ---------- */
   let cur = null, editId = null, month = today().slice(0, 7);
   const visible = (k) => !P[k].own || owner;
   function badge(k) {
-    const p = P[k]; if (k === 'chat') { const n = chTotal(); return `<span class="px-badge" data-chbadge${n ? '' : ' style="display:none"'}>${n || ''}</span>`; }
+    const p = P[k]; if (k === 'docsal') { const n = dsNew(); return n ? `<span class="px-badge">${n}</span>` : ''; }
+    if (k === 'chat') { const n = chTotal(); return `<span class="px-badge" data-chbadge${n ? '' : ' style="display:none"'}>${n || ''}</span>`; }
     if (!p.coll || !p.alerts) { if (k === 'stock') { const n = list('stock').filter((s) => num(s.qte) <= num(s.mini)).length; return n ? `<span class="px-badge">${n}</span>` : ''; } return ''; }
     const n = p.alerts(list(p.coll)).length; return n ? `<span class="px-badge">${n}</span>` : '';
   }
@@ -791,6 +792,224 @@
       if (t.dataset.blcopy !== undefined) { await navigator.clipboard.writeText(blText()); toast('Bilan copié'); return; }
     } catch (er) { toast('Action impossible, réessaie'); }
   });
+  /* ---------- relevé mensuel des heures et retards (pour le comptable) ---------- */
+  P.releve = { t: 'Relevé des heures', ic: '🗓️', d: 'Heures et retards de chaque salarié, PDF à imprimer pour le comptable', own: 1, custom: 1 };
+  const rlFirst = (s) => String(s || '').trim().split(/\s+/)[0].normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const rlHM = (s) => { const [a, b] = String(s || '0:0').split(':').map(Number); return (a || 0) * 60 + (b || 0); };
+  const rlH = (m) => Math.floor(m / 60) + 'h' + pad2(Math.round(m % 60));
+  const rlR = (m) => !m ? '—' : m < 60 ? m + ' min' : Math.floor(m / 60) + 'h' + (m % 60 ? pad2(m % 60) : '');
+  const rlClock = (ts) => { const d = ts && ts.toDate ? ts.toDate() : null; return d ? pad2(d.getHours()) + ':' + pad2(d.getMinutes()) : ''; };
+  const rlPer = () => {
+    const t = today(), y = +t.slice(0, 4), m = +t.slice(5, 7), d = +t.slice(8);
+    const end = d >= 28 ? new Date(y, m - 1, 28) : new Date(y, m - 2, 28), start = new Date(end.getFullYear(), end.getMonth() - 1, 29);
+    return { du: iso(start), au: iso(end) };
+  };
+  let rlP = null;
+  function rlCalc() {
+    const P0 = rlP || (rlP = rlPer()), deb = rlHM((cache.rlcfg || {}).debut || '08:00');
+    const H = (cache.heures || []).filter((h) => h.date >= P0.du && h.date <= P0.au);
+    const R = list('retards').filter((r) => r.date >= P0.du && r.date <= P0.au);
+    const A = (cache.arall || []).filter((a) => a.type !== 'depart' && a.jour >= P0.du && a.jour <= P0.au);
+    const people = {};
+    const get = (nom) => { const k = rlFirst(nom); if (!k) return null; return people[k] || (people[k] = { nom: String(nom).trim(), jours: {} }); };
+    H.forEach((h) => { const p = get(h.technicien); if (!p) return; const j = p.jours[h.date] || (p.jours[h.date] = { date: h.date, ent: [] }); j.ent.push(h); });
+    R.forEach((r) => { const p = get(r.nom); if (!p) return; const j = p.jours[r.date] || (p.jours[r.date] = { date: r.date, ent: [] }); j.man = r; });
+    Object.values(people).forEach((p) => {
+      p.L = Object.values(p.jours).sort((a, b) => a.date.localeCompare(b.date)).map((j) => {
+        const e = j.ent.slice().sort((a, b) => String(a.debut).localeCompare(String(b.debut)));
+        const arr = e.length ? e[0].debut : '', dep = e.length ? e.reduce((m, x) => (String(x.fin) > m ? String(x.fin) : m), '') : '';
+        const min = e.reduce((s, x) => s + Math.max(0, rlHM(x.fin) - rlHM(x.debut) - num(x.pause)), 0);
+        const ch = [...new Set(e.map((x) => x.chantier).filter(Boolean))].join(', ');
+        const gps = A.filter((a) => a.jour === j.date && rlFirst(a.nom) === rlFirst(p.nom)).map((a) => rlClock(a.t)).filter(Boolean).sort()[0] || '';
+        let ret = 0, src = '';
+        if (j.man) { ret = Math.max(0, Math.round(num(j.man.min))); src = j.man.note || 'saisi'; }
+        else if (e.length) { const reel = gps && rlHM(gps) > rlHM(arr) + 5 ? gps : arr; ret = Math.max(0, rlHM(reel) - deb); if (reel === gps && ret) src = 'arrivée GPS ' + gps; }
+        return { date: j.date, ch, arr, dep, gps, min, ret, src, man: j.man };
+      });
+      p.min = p.L.reduce((s, x) => s + x.min, 0); p.ret = p.L.reduce((s, x) => s + x.ret, 0); p.nRet = p.L.filter((x) => x.ret > 0).length; p.nJ = p.L.filter((x) => x.min > 0).length;
+    });
+    return { per: P0, deb, people: Object.values(people).sort((a, b) => a.nom.localeCompare(b.nom)) };
+  }
+  CUSTOM.releve = () => {
+    watch('retards');
+    const r = rlCalc(), dj = (d) => new Date(d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' });
+    sec.innerHTML = pageHead(P.releve) + `<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap">
+        <div class="f" style="flex:1;min-width:130px"><label for="rl-du">Du</label><input id="rl-du" type="date" value="${esc(r.per.du)}"></div>
+        <div class="f" style="flex:1;min-width:130px"><label for="rl-au">Au</label><input id="rl-au" type="date" value="${esc(r.per.au)}"></div>
+        <div class="f" style="flex:1;min-width:110px"><label for="rl-deb">Début prévu</label><input id="rl-deb" type="time" value="${esc((cache.rlcfg || {}).debut || '08:00')}"></div></div>
+        <small class="mute">Le retard se calcule sur la 1re heure pointée du jour (ou l'arrivée GPS si elle est plus tard). Tu peux aussi saisir un retard à la main, il remplace le calcul.</small></div>
+      <div class="row" style="gap:8px;margin:10px 0"><button class="btn p" type="button" data-rlpdf style="flex:1;min-height:52px">📄 PDF à imprimer / envoyer</button></div>
+      <details class="card"><summary style="cursor:pointer"><b>➕ Saisir un retard à la main</b></summary><form id="rl-f" style="margin-top:8px">
+        <div class="f"><label for="rl-n">Salarié</label><select id="rl-n">${[...new Set([...(cache.rtmembres || []).map((m) => m.nom).filter(Boolean), ...r.people.map((p) => p.nom)])].map((n) => `<option>${esc(n)}</option>`).join('')}</select></div>
+        <div class="row" style="gap:8px"><div class="f" style="flex:1"><label for="rl-d">Jour</label><input id="rl-d" type="date" value="${esc(today())}" required></div><div class="f" style="flex:1"><label for="rl-m">Retard (minutes)</label><input id="rl-m" type="number" min="0" step="5" inputmode="numeric" required placeholder="45"></div></div>
+        <div class="f"><label for="rl-no">Note (facultatif)</label><input id="rl-no" placeholder="Ex. bouchons, pas prévenu…"></div>
+        <button class="btn p w" type="submit">Enregistrer le retard</button></form></details>
+      <h3>Récapitulatif du ${esc(fmtD(r.per.du))} au ${esc(fmtD(r.per.au))}</h3>` +
+      (r.people.length ? `<table><thead><tr><th>Salarié</th><th class="n">Jours</th><th class="n">Heures</th><th class="n">Retard total</th></tr></thead><tbody>${r.people.map((p) => `<tr><td>${esc(p.nom)}</td><td class="n">${p.nJ}</td><td class="n"><b>${rlH(p.min)}</b></td><td class="n"><b style="color:${p.ret ? '#c62828' : 'inherit'}">${rlR(p.ret)}</b>${p.nRet ? `<br><small>${p.nRet} jour${p.nRet > 1 ? 's' : ''}</small>` : ''}</td></tr>`).join('')}</tbody></table>` +
+        r.people.map((p) => `<details class="card" style="margin-top:10px"><summary style="cursor:pointer"><b>${esc(p.nom)}</b> · ${rlH(p.min)} · retard ${rlR(p.ret)}</summary>
+          ${p.L.map((x) => `<div style="border-bottom:1px solid var(--line);padding:6px 0;font-size:14px"><b>${esc(dj(x.date))}</b> ${x.arr ? esc(x.arr) + '–' + esc(x.dep) : ''} · ${rlH(x.min)}${x.ret ? ` · <b style="color:#c62828">retard ${rlR(x.ret)}</b>` : ''}${x.ch ? `<br><small class="mute">${esc(x.ch)}</small>` : ''}${x.src ? `<br><small class="mute">${esc(x.src)}</small>` : ''}${x.man ? ` <button class="lk" type="button" data-rldel="${esc(x.man.id)}">retirer le retard saisi</button>` : ''}</div>`).join('')}</details>`).join('')
+        : '<div class="empty">Aucune heure pointée sur cette période.</div>');
+  };
+  async function rlPdf() {
+    const r = rlCalc(), L = await loadPdfLib(), doc = await L.PDFDocument.create(), F = await doc.embedFont(L.StandardFonts.Helvetica), B = await doc.embedFont(L.StandardFonts.HelveticaBold);
+    const clean = (s) => String(s ?? '').replace(/–/g, '-').replace(/[^\x20-\x7E\xA0-\xFFŒœ€]/g, '').replace(/ /g, ' ');
+    const red = L.rgb(.78, .16, .16), grey = L.rgb(.45, .45, .45);
+    let pg, y; const T = (s, x, sz = 10, f = F, c) => pg.drawText(clean(s), { x, y, size: sz, font: f, color: c });
+    const R = (s, x, sz = 10, f = F, c) => T(s, x - f.widthOfTextAtSize(clean(s), sz), sz, f, c);
+    const line = () => { pg.drawLine({ start: { x: 40, y: y - 4 }, end: { x: 555, y: y - 4 }, thickness: .5, color: grey }); };
+    const head = (t) => { pg = doc.addPage([595, 842]); y = 800; T('AS CLIMVENTIL', 40, 16, B, L.rgb(.08, .4, .75)); R('Relevé des heures et retards', 555, 12, B); y -= 16; T(t, 40, 11, B); R('Période du ' + fmtD(r.per.du) + ' au ' + fmtD(r.per.au), 555, 10); y -= 13; T('Heure de début prévue : ' + rlH(r.deb).replace('h', 'h'), 40, 9, F, grey); y -= 22; };
+    const nl = (h, t) => { y -= h; if (y < 60) head(t + ' (suite)'); };
+    head('Récapitulatif');
+    T('Salarié', 40, 10, B); R('Jours', 300, 10, B); R('Heures', 390, 10, B); R('Jours de retard', 480, 10, B); R('Retard total', 555, 10, B); line(); nl(18, 'Récapitulatif');
+    let tm = 0, tr = 0;
+    r.people.forEach((p) => { T(p.nom, 40); R(String(p.nJ), 300); R(rlH(p.min), 390, 10, B); R(String(p.nRet), 480); R(rlR(p.ret), 555, 10, B, p.ret ? red : undefined); tm += p.min; tr += p.ret; nl(16, 'Récapitulatif'); });
+    line(); nl(16, 'Récapitulatif'); T('TOTAL', 40, 10, B); R(rlH(tm), 390, 10, B); R(rlR(tr), 555, 10, B, tr ? red : undefined);
+    r.people.forEach((p) => {
+      head(p.nom);
+      T('Date', 40, 9, B); T('Chantier', 120, 9, B); R('Arrivée', 350, 9, B); R('Départ', 400, 9, B); R('Heures', 455, 9, B); R('Retard', 555, 9, B); line(); nl(16, p.nom);
+      p.L.forEach((x) => {
+        T(new Date(x.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' }), 40, 9);
+        T(String(x.ch || '').slice(0, 40), 120, 9); R(x.arr, 350, 9); R(x.dep, 400, 9); R(x.min ? rlH(x.min) : '', 455, 9); R(rlR(x.ret), 555, 9, x.ret ? B : F, x.ret ? red : undefined);
+        if (x.src) { nl(10, p.nom); T(x.src, 130, 7, F, grey); }
+        nl(14, p.nom);
+      });
+      line(); nl(16, p.nom); T('TOTAL ' + p.nom, 40, 10, B); R(rlH(p.min), 455, 10, B); R(rlR(p.ret), 555, 10, B, p.ret ? red : undefined);
+      nl(14, p.nom); T(p.nJ + ' jour' + (p.nJ > 1 ? 's' : '') + ' travaillé' + (p.nJ > 1 ? 's' : '') + ' · ' + p.nRet + ' jour' + (p.nRet > 1 ? 's' : '') + ' avec retard', 40, 9, F, grey);
+      nl(40, p.nom); T('Signature du salarié :', 40, 9); T('Signature de l\'employeur :', 320, 9);
+    });
+    const pages = doc.getPages(); pages.forEach((p, i) => p.drawText(clean('AS CLIMVENTIL - SASU - SIRET 895 116 002 00018 - Établi le ' + fmtD(today()) + ' - page ' + (i + 1) + '/' + pages.length), { x: 40, y: 25, size: 7, font: F, color: grey }));
+    const out = await doc.save(), mo = new Date(r.per.au + 'T12:00').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    try { arFs().doc('config/releve').set({ imprime: r.per.au.slice(0, 7) }, { merge: true }); } catch (e) {}
+    await dl.save({ filename: 'Releve heures ' + mo + ' AS CLIMVENTIL.pdf', data: new Blob([out], { type: 'application/pdf' }), text: 'Bonjour,\n\nVeuillez trouver ci-joint le relevé des heures et des retards de nos salariés du ' + fmtD(r.per.du) + ' au ' + fmtD(r.per.au) + '.\n\nCordialement,\nAndré Filipe GOUVEIA DA SILVA\nAS CLIMVENTIL' });
+  }
+  function rlHome() {
+    const t = today(), d = +t.slice(8), k = t.slice(0, 7), c = cache.rlcfg || {};
+    if (d < 28 || c.imprime === k) return '';
+    return `<div class="px-msg" style="background:#e3f2fd;border-color:#90caf9"><b>🗓️ Relevé des heures du mois prêt</b><small>Heures et retards de chaque salarié, à imprimer pour le comptable.</small><button class="btn p w" type="button" data-pxgo="releve" style="margin-top:8px">Ouvrir le relevé</button></div>`;
+  }
+  function rlNotif() { // le 28 : une notification aux administrateurs, une fois par mois
+    const f = arFs(), t = today(); if (!f || +t.slice(8) < 28) return;
+    f.doc('config/releve').get().then((d) => { const k = t.slice(0, 7); if (((d.exists && d.data()) || {}).notif === k) return; return f.doc('config/releve').set({ notif: k }, { merge: true }).then(() => { if (window.__nfPush) window.__nfPush('owner', '🗓️ Le relevé des heures et retards du mois est prêt à imprimer pour le comptable', '#plus/releve'); }); }).catch(() => {});
+  }
+  document.addEventListener('change', (e) => {
+    const t = e.target; if (!t.id || !/^rl-(du|au|deb)$/.test(t.id)) return;
+    if (t.id === 'rl-deb') { if (t.value) { cache.rlcfg = { ...(cache.rlcfg || {}), debut: t.value }; try { arFs().doc('config/releve').set({ debut: t.value }, { merge: true }); } catch (er) {} } }
+    else { const du = $('#rl-du').value, au = $('#rl-au').value; if (du && au && du <= au) rlP = { du, au }; }
+    t.blur(); CUSTOM.releve();
+  });
+  document.addEventListener('submit', async (e) => {
+    if (e.target.id !== 'rl-f') return; e.preventDefault();
+    const d = { nom: $('#rl-n').value, date: $('#rl-d').value, min: Math.max(0, Math.round(num($('#rl-m').value))), note: $('#rl-no').value.trim(), cree: Date.now() };
+    if (!d.nom || !d.date) return toast('Choisis le salarié et le jour');
+    try { const old = list('retards').find((r) => r.date === d.date && rlFirst(r.nom) === rlFirst(d.nom)); if (old) await arFs().doc('retards/' + old.id).set(d); else await arFs().collection('retards').add(d); toast('Retard enregistré'); document.activeElement && document.activeElement.blur(); setTimeout(() => CUSTOM.releve(), 400); } catch (er) { toast('Enregistrement impossible'); }
+  });
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-rlpdf],[data-rldel]'); if (!t) return;
+    if (t.dataset.rldel) { try { await arFs().doc('retards/' + t.dataset.rldel).delete(); toast('Retard retiré'); setTimeout(() => CUSTOM.releve(), 400); } catch (er) { toast('Impossible'); } return; }
+    toast('Préparation du PDF…'); try { await rlPdf(); } catch (er) { if (!er || er.name !== 'AbortError') toast('PDF non créé, réessaie'); }
+  });
+
+  /* ---------- documents du personnel : fiches de paie, attestations ---------- */
+  P.docsal = { t: 'Fiches de paie et documents', ic: '🗂️', d: 'Fiches de paie, attestations : à télécharger ou imprimer', custom: 1 };
+  const DS_TYPES = ['Fiche de paie', 'Attestation', 'Contrat / avenant', 'Autre document'];
+  const dsStore = () => { try { return window.firebase && firebase.storage ? firebase.storage() : null; } catch (e) { return null; } };
+  const dsT = (ms) => { if (!ms) return ''; const d = new Date(ms); return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
+  let dsList = [], dsOn = false, dsFor = '';
+  function dsWatch() {
+    const f = arFs(); if (!f || dsOn || !uid) return; dsOn = true;
+    const q = owner ? f.collection('docsal') : f.collection('docsal').where('uid', '==', uid);
+    q.onSnapshot((s) => { dsList = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.cree || 0) - (a.cree || 0)); if (location.hash === '#plus/docsal' && !sec.hidden && !$('#ds-f input:focus')) CUSTOM.docsal(); else refresh(); }, () => {});
+  }
+  const dsNew = () => owner ? 0 : dsList.filter((d) => !d.vu).length;
+  function dsStatus(d) {
+    const s = [];
+    if (d.vu) s.push('👁️ ouvert le ' + dsT(d.vu)); if (d.dl) s.push('⬇️ téléchargé le ' + dsT(d.dl)); if (d.imp) s.push('🖨️ imprimé le ' + dsT(d.imp));
+    return s.length ? s.join(' · ') : (owner ? '⏳ pas encore ouvert' : '🆕 nouveau');
+  }
+  CUSTOM.docsal = () => {
+    dsWatch();
+    const card = (d) => `<div class="px-it"><b>${d.type === 'Fiche de paie' ? '💶' : '📄'} ${esc(d.titre || d.type)}</b><small>${esc(d.type)}${owner ? ' · ' + esc(d.nom || '') : ''} · ajouté le ${esc(dsT(d.cree))}</small>
+      <small style="color:${d.vu ? '#2e7d32' : owner ? '#e65100' : '#1565c0'}">${dsStatus(d)}</small>
+      <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn" type="button" data-dsact="vu" data-dsid="${esc(d.id)}">👁️ Voir</button><button class="btn" type="button" data-dsact="dl" data-dsid="${esc(d.id)}">⬇️ Télécharger</button><button class="btn" type="button" data-dsact="imp" data-dsid="${esc(d.id)}">🖨️ Imprimer</button>${owner ? `<button class="btn r" type="button" data-dsdel="${esc(d.id)}">Supprimer</button>` : ''}</div></div>`;
+    if (!owner) {
+      sec.innerHTML = pageHead({ t: '🗂️ Mes fiches de paie et documents' }) + `<p class="mute">Tes fiches de paie, attestations et documents envoyés par le patron. Tu peux les voir, les télécharger ou les imprimer.</p>` +
+        (dsList.length ? DS_TYPES.map((ty) => { const L = dsList.filter((d) => (d.type || 'Autre document') === ty); return L.length ? `<h3>${esc(ty === 'Fiche de paie' ? 'Fiches de paie' : ty === 'Attestation' ? 'Attestations' : ty)}</h3>` + L.map(card).join('') : ''; }).join('') : '<div class="empty">Aucun document pour l\'instant.</div>');
+      return;
+    }
+    const M = (cache.rtmembres || []).filter((m) => m.uid);
+    const sel = dsFor || (M[0] && M[0].uid) || '';
+    const L = dsList.filter((d) => d.uid === sel);
+    sec.innerHTML = pageHead(P.docsal) + `<form class="card" id="ds-f" onsubmit="return false">
+        <div class="f"><label for="ds-u">Salarié</label><select id="ds-u">${M.map((m) => `<option value="${esc(m.uid)}"${m.uid === sel ? ' selected' : ''}>${esc(m.nom || m.email || 'Salarié')}</option>`).join('')}</select></div>
+        <div class="row" style="gap:8px"><div class="f" style="flex:1"><label for="ds-t">Type</label><select id="ds-t">${DS_TYPES.map((t) => `<option>${esc(t)}</option>`).join('')}</select></div>
+        <div class="f" style="flex:1"><label for="ds-ti">Titre</label><input id="ds-ti" placeholder="Ex. Novembre 2026" value="${esc(new Date(new Date().getFullYear(), new Date().getMonth() - (new Date().getDate() < 15 ? 1 : 0), 15).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }))}"></div></div>
+        <label class="btn p w file" style="min-height:52px">📎 Choisir le PDF ou la photo et envoyer<input type="file" accept="application/pdf,image/*" multiple data-dsfile></label>
+        <p class="mute" id="ds-st" style="font-size:13px;margin:6px 0 0">Le salarié reçoit une notification. Tu es prévenu quand il l'ouvre, le télécharge ou l'imprime.</p></form>
+      <h3>Documents de ${esc((M.find((m) => m.uid === sel) || {}).nom || 'ce salarié')}</h3>` + (L.length ? L.map(card).join('') : '<div class="empty">Aucun document pour ce salarié.</div>');
+  };
+  async function dsUpload(files) {
+    const S = dsStore(), f = arFs(), st = $('#ds-st'); if (!S || !f) return toast('Stockage indisponible');
+    const u = $('#ds-u').value, m = (cache.rtmembres || []).find((x) => x.uid === u) || {}, type = $('#ds-t').value, titre = $('#ds-ti').value.trim();
+    if (!u) return toast('Choisis le salarié');
+    let n = 0;
+    for (const fl of files) {
+      if (fl.size > 20 * 1024 * 1024) { toast('Fichier trop lourd (20 Mo max)'); continue; }
+      try {
+        const ext = (fl.name.split('.').pop() || 'pdf').replace(/[^a-z0-9]/gi, '').slice(0, 5) || 'pdf', path = 'docsal/' + u + '/' + Date.now() + '-' + n + '.' + ext;
+        if (st) st.textContent = 'Envoi de ' + fl.name + '…';
+        await S.ref(path).put(fl, { contentType: fl.type || 'application/pdf' });
+        const t = files.length > 1 ? (titre ? titre + ' – ' : '') + fl.name.replace(/\.[^.]+$/, '') : (titre || fl.name.replace(/\.[^.]+$/, ''));
+        await f.collection('docsal').add({ uid: u, nom: m.nom || m.email || '', type, titre: t.slice(0, 80), path, fichier: fl.name.slice(0, 120), ct: fl.type || 'application/pdf', taille: fl.size, cree: Date.now(), auteur: uid });
+        if (window.__nfPush) window.__nfPush(u, (type === 'Fiche de paie' ? '💶 Ta fiche de paie « ' : '📄 Nouveau document « ') + t.slice(0, 60) + ' » est disponible', '#plus/docsal');
+        n++;
+      } catch (e) { toast('Envoi impossible : ' + fl.name); }
+    }
+    if (st) st.textContent = n ? '✅ ' + n + ' document' + (n > 1 ? 's' : '') + ' envoyé' + (n > 1 ? 's' : '') : 'Aucun document envoyé';
+  }
+  async function dsOpen(id, act) {
+    const d = dsList.find((x) => x.id === id), S = dsStore(); if (!d || !S) return;
+    toast('Ouverture…');
+    let blob;
+    try { const url = await S.ref(d.path).getDownloadURL(); blob = await (await fetch(url)).blob(); } catch (e) { return toast('Document introuvable, vérifie la connexion'); }
+    const name = ((d.titre || d.type) + ' AS CLIMVENTIL').replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 70) + '.' + ((d.fichier || '').split('.').pop() || 'pdf').toLowerCase().slice(0, 5);
+    const file = new File([blob], name, { type: d.ct || blob.type || 'application/pdf' });
+    const Cap = window.Capacitor, native = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform()), PL = (Cap && Cap.Plugins) || {};
+    if (!owner) {
+      const f = arFs(), k = act === 'vu' ? 'vu' : act, upd = { [k]: Date.now() }; if (!d.vu) upd.vu = Date.now();
+      try { f.doc('docsal/' + id).update(upd); } catch (e) {}
+      const verb = act === 'imp' ? 'imprimé' : act === 'dl' ? 'téléchargé' : 'ouvert';
+      if (window.__nfPush && (act !== 'vu' || !d.vu)) window.__nfPush('owner', (act === 'imp' ? '🖨️ ' : act === 'dl' ? '⬇️ ' : '👁️ ') + (d.nom || 'Un salarié') + ' a ' + verb + ' « ' + (d.titre || d.type) + ' »', '#plus/docsal');
+    }
+    if (native && PL.Filesystem && PL.Share) {
+      try {
+        const data = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(blob); });
+        const w = await PL.Filesystem.writeFile({ path: name, data, directory: 'CACHE' });
+        await PL.Share.share({ title: name, files: [w.uri], dialogTitle: act === 'imp' ? 'Imprimer' : 'Enregistrer ou ouvrir' });
+      } catch (e) { if (!/cancel/i.test(String(e && e.message))) toast('Ouverture impossible'); }
+      return;
+    }
+    const u = URL.createObjectURL(file);
+    if (act === 'dl') { const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+    else if (act === 'imp' && !/iPhone|iPad|Android/i.test(navigator.userAgent)) { const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;width:0;height:0;border:0'; fr.src = u; document.body.appendChild(fr); fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { window.open(u, '_blank'); } }; setTimeout(() => fr.remove(), 120000); }
+    else { const w = window.open(u, '_blank'); if (!w) location.href = u; if (act === 'imp') toast('Dans le document : bouton Partager › Imprimer'); }
+    setTimeout(() => URL.revokeObjectURL(u), 120000);
+  }
+  document.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.id === 'ds-u') { dsFor = t.value; t.blur(); CUSTOM.docsal(); return; }
+    if (t.matches && t.matches('[data-dsfile]')) { const fl = [...t.files]; t.value = ''; if (fl.length) dsUpload(fl); }
+  });
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-dsact],[data-dsdel]'); if (!t) return;
+    if (t.dataset.dsdel) {
+      if (!t.dataset.arm) { t.dataset.arm = 1; t.textContent = 'Appuie encore'; return; }
+      const d = dsList.find((x) => x.id === t.dataset.dsdel); if (!d) return;
+      try { const S = dsStore(); if (S && d.path) await S.ref(d.path).delete().catch(() => {}); await arFs().doc('docsal/' + d.id).delete(); toast('Document supprimé'); } catch (er) { toast('Suppression impossible'); }
+      return;
+    }
+    dsOpen(t.dataset.dsid, t.dataset.dsact);
+  });
+
   /* devis */
   let dvLines = null, dvEdit = null;
   CUSTOM.devis = () => {
@@ -965,7 +1184,7 @@
       if (low.length) al.push({ d: now, t: low.length + ' article' + (low.length > 1 ? 's' : '') + ' à racheter pour les camions', p: 'stock' });
       if (al.length) h += `<div class="px-msg" style="background:var(--soft);border-color:var(--line)"><b>À surveiller</b>${al.sort((a, b) => String(a.d).localeCompare(String(b.d))).slice(0, 6).map((a) => `<button class="lk" type="button" data-pxgo="${a.p}" style="display:block;margin-top:4px">${esc(a.t)}${a.d && a.d !== now ? ' — ' + esc(fmtD(a.d)) : ''}</button>`).join('')}</div>`;
     }
-    if (owner) h += rtHome() + apHome(); else if (uid) h = arHome() + h;
+    if (owner) h += rlHome() + rtHome() + apHome(); else if (uid) { const n = dsNew(); h = arHome() + (n ? `<div class="px-msg" style="background:#e3f2fd;border-color:#90caf9"><b>🗂️ ${n} nouveau${n > 1 ? 'x' : ''} document${n > 1 ? 's' : ''} pour toi</b><small>Fiche de paie ou attestation envoyée par le patron.</small><button class="btn p w" type="button" data-pxgo="docsal" style="margin-top:8px">Ouvrir mes documents</button></div>` : '') + h; }
     arBox.innerHTML = !owner && uid ? arHome() : '';
     homeBox.innerHTML = h + chH;
   }
@@ -1086,7 +1305,7 @@
       const u = await window.claude.use('user'); owner = await u.isOwner(); uid = await u.id(); email = (u.email && await u.email()) || '';
     } catch (e) { return; }
     if (!db) return;
-    watch('messages'); watch('chantiers'); arWatch(); chWatch();
+    watch('messages'); watch('chantiers'); arWatch(); chWatch(); dsWatch();
     if (owner) {
       ['vehicules', 'contrats', 'documents', 'stock', 'clients', 'outillage'].forEach((c) => watch(c));
       watch('conges', 1);
@@ -1096,6 +1315,7 @@
       watch('rentab'); watch('frais', 1); watch('devis'); watch('bouteilles');
       db.doc('config/rappels').onSnapshot((d) => { cache.rpcfg = d.exists ? d.data() : {}; }, () => {});
       db.doc('config/apprentis').onSnapshot((d) => { cache.apcfg = d.exists ? d.data() : {}; refresh(); }, () => {});
+      db.doc('config/releve').onSnapshot((d) => { cache.rlcfg = d.exists ? d.data() : {}; refresh(); }, () => {}); watch('retards'); setTimeout(rlNotif, 4000);
       db.doc('config/couts').onSnapshot((d) => { cache.rtcfg = d.exists ? d.data() : {}; refresh(); }, () => {});
       db.collection('membres').onSnapshot((s) => { cache.rtmembres = s.docs.map((d) => ({ uid: d.id, ...d.data() })).filter((m) => m.actif && !/test google/i.test(m.nom || '')); chWatch(); }, () => {});
     }
