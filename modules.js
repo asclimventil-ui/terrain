@@ -282,12 +282,13 @@
       ${owner ? `<div class="row"><button class="btn" type="button" data-pxedit="${esc(o.id)}">Modifier</button></div>` : ''}`,
   };
   P.scan = { t: 'Scanner une machine', ic: '🏷️', d: "Photo de l'étiquette QR : historique de l'équipement", ot: 'scan' };
+  P.gaz = { t: 'Bouteilles de gaz', ic: '🧪', d: 'Sortie et retour au dépôt : photo de la plaque et pesée', ot: 'gaz' };
   P.calculs = { t: 'Charge additionnelle', ic: '🧮', d: 'Fluide à ajouter selon la marque et la longueur de ligne liquide', ot: 1 };
   P.stats = { t: 'Statistiques', ic: '📊', d: 'Interventions, fluides et heures par mois', own: 1, custom: 1 };
   P.pointage = { t: 'Pointage', ic: '🕒', d: 'Heures d\'arrivée et de départ', link: 'heures' };
   P.reglages = { t: 'Réglages', ic: '⚙️', d: 'Lien d\'avis Google, taux horaire, banque', own: 1, custom: 1 };
 
-  const ORDER = ['chantiers', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'clients', 'contrats', 'devis', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'heurech', 'stats', 'reglages'];
+  const ORDER = ['chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'clients', 'contrats', 'devis', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'heurech', 'stats', 'reglages'];
 
   /* ---------- rendu ---------- */
   let cur = null, editId = null, month = today().slice(0, 7);
@@ -297,7 +298,7 @@
     const n = p.alerts(list(p.coll)).length; return n ? `<span class="px-badge">${n}</span>` : '';
   }
   function renderMenu() {
-    sec.innerHTML = `<div class="sec" style="margin-top:0"><h2>Plus</h2></div><div class="px-menu">${ORDER.filter(visible).map((k) => `<button class="px-tile" type="button" ${P[k].ot === 'ai' ? 'data-otai' : P[k].ot === 'scan' ? 'data-otscan' : P[k].ot ? 'data-otcalc' : `data-pxgo="${k}"`}><span class="px-ic">${P[k].ic}</span><b>${esc(P[k].t)} ${badge(k)}</b><small>${esc(P[k].d)}</small></button>`).join('')}</div>`;
+    sec.innerHTML = `<div class="sec" style="margin-top:0"><h2>Plus</h2></div><div class="px-menu">${ORDER.filter(visible).map((k) => `<button class="px-tile" type="button" ${P[k].ot === 'ai' ? 'data-otai' : P[k].ot === 'scan' ? 'data-otscan' : P[k].ot === 'gaz' ? 'data-otgaz' : P[k].ot ? 'data-otcalc' : `data-pxgo="${k}"`}><span class="px-ic">${P[k].ic}</span><b>${esc(P[k].t)} ${badge(k)}</b><small>${esc(P[k].d)}</small></button>`).join('')}</div>`;
   }
   function pageHead(p) { return `<div class="sec" style="margin-top:0"><button class="btn" type="button" data-pxgo="">‹ Plus</button><h2 style="flex:1;margin-left:10px">${esc(p.t)}</h2></div>`; }
   function renderPage(k) {

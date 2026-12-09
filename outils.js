@@ -587,6 +587,12 @@
     }
     if (t.matches('[data-otclose]')) return closeOv();
     if (t.matches('[data-otscan]')) { e.preventDefault(); return openScan(); }
+    if (t.matches('[data-otgaz]')) { e.preventDefault(); return openGaz(); }
+    if (t.matches('[data-gzhome]')) return gzHome();
+    if (t.matches('[data-gzgo]')) { gzD = null; return gzForm(t.dataset.gzgo); }
+    if (t.matches('[data-gzret]')) { const m = gzList.find((x) => x.id === t.dataset.gzret); gzD = null; return gzForm('retour', m); }
+    if (t.matches('[data-gzsave]')) return gzSave(t);
+    if (t.matches('[data-gzph]')) { const w = window.open(); if (w) w.document.write('<img src="' + t.src + '" style="max-width:100%">'); return; }
     if (t.matches('[data-eqnew]')) { const d = ov._eq; closeOv(); if (typeof openEd === 'function') openEd(null, { client: d.client, adresse: d.adresse, fluides: [{ equip: d.equip, fluide: d.fluide, charge: d.charge, nature: 'Maintenance', charge_aj: '', recup: '', fuite: 'Non', loc: '' }] }); location.hash = '#interventions'; return; }
     if (t.matches('[data-eqqr]')) return eqLabel(ov._eq);
     if (t.matches('[data-eqqrc]')) { const [c, q2] = t.dataset.eqqrc.split('|'); return window.__eqLabelFor(c, q2); }
@@ -634,6 +640,8 @@
     if (t.matches('[data-aiph]')) { const f = t.files[0]; t.value = ''; if (!f) return; fileURL(f).then((u) => jpeg(u, 1400, 700000)).then((d) => { if (aiImgs.length < 3) aiImgs.push({ type: 'image/jpeg', data: d.split(',')[1] }); aiRender(); }).catch(() => toast('Photo illisible')); return; }
     if (t.matches('[data-scanin]')) { const f = t.files[0]; t.value = ''; if (!f) return; const m0 = $('#sc-m'); m0.textContent = 'Lecture du QR code…'; decodeQR(f).then((v) => { const m = String(v || '').match(/#eq\/([a-z0-9]+)/); if (m) showEq(m[1]); else m0.textContent = 'QR code non reconnu : reprends la photo de plus près, bien nette.'; }).catch(() => { m0.textContent = 'Lecture impossible : vérifie la connexion internet.'; }); return; }
     if (t.matches('[data-otin]')) { const fl = [...t.files]; t.value = ''; if (!fl.length) return; if (t.dataset.otin === 'galerie') { (async () => { const im = fl.filter((f) => !/^video\//.test(f.type)), vi = fl.filter((f) => /^video\//.test(f.type)); if (im.length) await addMedia('photo', im, $('#ot-st')); if (vi.length) await addMedia('video', vi, $('#ot-st')); })(); } else addMedia(t.dataset.otin, fl, $('#ot-st')); return; }
+    if (t.matches('[data-gzph-in]')) { const f = t.files[0]; t.value = ''; return gzPhoto(f); }
+    if (t.matches('#gz-fl')) return gzCalc();
     if (t.matches('[data-bsph]')) { const f = t.files[0]; t.value = ''; return bsPhoto(f); }
     if (t.id === 'ot-m') { cBrand[cMode] = +t.value || 0; return calcFill(); }
     if (t.matches('[data-cd]')) { cLines[+t.dataset.cd].d = t.value.replace('"', ''); return calcRun(); }
@@ -642,7 +650,98 @@
     const t = e.target;
     if (t.matches('[data-cl]')) { cLines[+t.dataset.cl].l = t.value; return calcRun(); }
     if (t.closest && t.closest('#ot-cf')) calcRun();
+    if (t.closest && t.closest('#gz-f')) gzCalc();
   });
+
+
+  /* =========================================================
+     9. Bouteilles de gaz : sortie / retour au dépôt (pesée + photo)
+     ========================================================= */
+  let gzList = [], gzUnsub = null, gzD = null;
+  const FLS = ['R32', 'R410A', 'R407C', 'R134a', 'R454B', 'R513A', 'R404A', 'R290', 'Azote', 'Autre'];
+  const gzDate = (m) => { const t = m.t && m.t.toDate ? m.t.toDate() : new Date(m.ms || 0); return t.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + ' ' + t.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
+  const gzMs = (m) => (m.t && m.t.toMillis ? m.t.toMillis() : m.ms || 0);
+  function gzOut() { // bouteilles sorties et pas encore revenues
+    const last = {}; [...gzList].sort((a, b) => gzMs(a) - gzMs(b)).forEach((m) => { last[m.numero] = m; });
+    return Object.values(last).filter((m) => m.sens === 'sortie');
+  }
+  function gzFiches(numero, from, to) { // kg chargés sur les fiches avec cette bouteille entre la sortie et le retour
+    try { return (typeof inter !== 'undefined' ? inter : []).reduce((a, i) => { const d = i.date ? new Date(i.date + 'T12:00').getTime() : 0; if (d < from - 864e5 || d > to + 864e5) return a; return a + (i.fluides || []).filter((f) => f.bout_ch === numero).reduce((x, f) => x + num(f.charge_aj), 0); }, 0); } catch (e) { return 0; }
+  }
+  function gzPair(m) { // pour un retour : la sortie correspondante
+    return [...gzList].filter((x) => x.numero === m.numero && x.sens === 'sortie' && gzMs(x) < gzMs(m)).sort((a, b) => gzMs(b) - gzMs(a))[0];
+  }
+  function openGaz() {
+    if (!gzUnsub && fs) gzUnsub = fs.collection('gazmouv').orderBy('t', 'desc').limit(300).onSnapshot((q) => { gzList = q.docs.map((d) => ({ id: d.id, ...d.data() })); if (!ov.hidden && $('#gz-home')) gzHome(); }, () => {});
+    gzHome();
+  }
+  function gzHome() {
+    const out = gzOut();
+    const hist = gzList.slice(0, owner ? 80 : 20).map((m) => {
+      let extra = '';
+      if (m.sens === 'retour') { const s = gzPair(m); if (s) { const used = num(s.net) - num(m.net), fi = gzFiches(m.numero, gzMs(s), gzMs(m)), ec = used - fi; extra = `<br><small>Consommé : <b>${fr(used, 2)} kg</b>${owner ? ` · noté sur les fiches : ${fr(fi, 2)} kg · <b style="color:${Math.abs(ec) > 0.3 ? 'var(--hp,#c62828)' : 'inherit'}">écart ${ec > 0 ? '+' : ''}${fr(ec, 2)} kg</b>` : ''}</small>`; } }
+      return `<div class="card" style="padding:10px 12px;margin-bottom:8px"><b>${m.sens === 'sortie' ? '📤 Sortie' : '📥 Retour'} · ${esc(m.numero)}</b> · ${esc(m.fluide || '')}<br><small class="mute">${esc(gzDate(m))} · ${esc(m.nom || '')}${m.chantier ? ' · ' + esc(m.chantier) : ''}</small><br><small>Pesée ${fr(num(m.poids), 2)} kg − tare ${fr(num(m.tare), 2)} kg = <b>${fr(num(m.net), 2)} kg de gaz</b></small>${extra}${m.photo ? `<br><img src="${esc(m.photo)}" alt="" style="max-width:120px;border-radius:8px;margin-top:6px" data-gzph>` : ''}</div>`;
+    }).join('');
+    ov.innerHTML = `<div class="ot-hd" id="gz-home"><button class="btn" type="button" data-otclose>‹ Retour</button><h2>🧪 Bouteilles de gaz</h2></div>
+      <div class="row" style="gap:8px;margin-bottom:12px"><button class="btn p" type="button" data-gzgo="sortie" style="flex:1;min-height:64px;font-size:17px">📤 Sortie du dépôt</button><button class="btn p" type="button" data-gzgo="retour" style="flex:1;min-height:64px;font-size:17px">📥 Retour au dépôt</button></div>
+      <h3>Bouteilles sorties (${out.length})</h3>
+      ${out.length ? out.map((m) => `<div class="card" style="padding:10px 12px;margin-bottom:8px"><b>${esc(m.numero)}</b> · ${esc(m.fluide || '')} · ${fr(num(m.net), 2)} kg à la sortie<br><small class="mute">${esc(gzDate(m))} · ${esc(m.nom || '')}${m.chantier ? ' · ' + esc(m.chantier) : ''}</small><br><button class="btn" type="button" data-gzret="${esc(m.id)}" style="margin-top:6px">📥 Rentrer cette bouteille</button></div>`).join('') : '<p class="mute">Aucune bouteille sortie.</p>'}
+      <h3>Historique${owner ? ' (toute l\'équipe)' : ''}</h3>${hist || '<p class="mute">Aucun mouvement pour l\'instant.</p>'}`;
+    ov.hidden = false;
+  }
+  function gzForm(sens, from) {
+    gzD = gzD && gzD.sens === sens && !from ? gzD : { sens, numero: from ? from.numero : '', fluide: from ? from.fluide : 'R32', tare: from ? String(from.tare || '') : '', poids: '', chantier: from ? from.chantier || '' : '', photo: '' };
+    const D = gzD, sor = sens === 'sortie';
+    ov.innerHTML = `<div class="ot-hd"><button class="btn" type="button" data-gzhome>‹ Retour</button><h2>${sor ? '📤 Sortie du dépôt' : '📥 Retour au dépôt'}</h2></div>
+      <form class="card" id="gz-f" onsubmit="return false">
+      <p style="margin-top:0"><b>1.</b> Photo de la plaque de la bouteille <b>(obligatoire)</b></p>
+      <label class="btn ${D.photo ? '' : 'p'} w file" style="min-height:56px">📷 ${D.photo ? 'Reprendre la photo' : 'Photographier la plaque'}<input type="file" accept="image/*" capture="environment" data-gzph-in></label>
+      ${D.photo ? `<img src="${esc(D.photo)}" alt="" style="max-width:160px;border-radius:8px;margin-top:8px">` : ''}
+      <p class="mute" id="gz-st" style="font-size:13px">${D.photo ? '' : 'Le n°, le fluide et la tare se remplissent seuls. Vérifie-les.'}</p>
+      <div class="g2"><div class="f"><label for="gz-n">N° de la bouteille</label><input id="gz-n" value="${esc(D.numero)}"></div>
+      <div class="f"><label for="gz-fl">Fluide</label><select id="gz-fl">${FLS.map((f) => `<option${f === D.fluide ? ' selected' : ''}>${f}</option>`).join('')}</select></div></div>
+      <p><b>2.</b> Pose la bouteille sur la balance</p>
+      <div class="g2"><div class="f"><label for="gz-p">Poids sur la balance (kg)</label><input id="gz-p" inputmode="decimal" value="${esc(D.poids)}" placeholder="Ex. 14,6"></div>
+      <div class="f"><label for="gz-t">Tare de la bouteille (kg)</label><input id="gz-t" inputmode="decimal" value="${esc(D.tare)}" placeholder="Sur la plaque (TW)"></div></div>
+      <div class="ot-res" id="gz-r">–</div>
+      <div class="f"><label for="gz-c">Chantier / client</label><input id="gz-c" value="${esc(D.chantier)}" placeholder="Ex. Hôtel Demeure de Varennes"></div>
+      <button class="btn p w" type="button" data-gzsave style="min-height:56px">Enregistrer la ${sor ? 'sortie' : 'rentrée'}</button>
+      <p class="mute" style="font-size:13px">Une fois enregistré, le mouvement ne peut plus être modifié : seul le gérant peut le corriger.</p></form>`;
+    ov.hidden = false; gzCalc();
+  }
+  function gzRead() { const v = (id) => ($('#' + id) || {}).value || ''; Object.assign(gzD, { numero: v('gz-n').trim(), fluide: v('gz-fl'), poids: v('gz-p').trim(), tare: v('gz-t').trim(), chantier: v('gz-c').trim() }); }
+  function gzCalc() {
+    const r = $('#gz-r'); if (!r) return; gzRead(); const net = num(gzD.poids) - num(gzD.tare);
+    if (!num(gzD.poids)) { r.textContent = 'Indique le poids lu sur la balance.'; return; }
+    let t = `<b>${fr(net, 2)} kg</b>de gaz dans la bouteille`;
+    if (gzD.sens === 'retour') { const s = gzOut().find((m) => m.numero === gzD.numero); if (s) t += `<br><small>Sortie le ${esc(gzDate(s))} avec ${fr(num(s.net), 2)} kg : consommé <b>${fr(num(s.net) - net, 2)} kg</b></small>`; }
+    r.innerHTML = net < 0 ? 'Le poids est plus petit que la tare : vérifie les deux valeurs.' : t;
+  }
+  async function gzPhoto(f) {
+    if (!f) return; gzRead(); const st = $('#gz-st'); st.textContent = 'Lecture de la plaque…';
+    try { const src = await fileURL(f); gzD.photo = await jpeg(src, 900, 160000); } catch (e) { st.textContent = 'Photo illisible, reprends-la.'; return; }
+    let r = null;
+    try {
+      const smp = await window.claude.use('sample');
+      if (smp) r = await smp.json('Voici la photo de la plaque ou de l\'étiquette d\'une bouteille de fluide frigorigène. Réponds uniquement avec un objet JSON : {"numero":"","fluide":"","tare_kg":null,"lisible":true}. numero = le numéro d\'identification ou de série de la bouteille ; fluide = le nom du fluide sans espace (ex. R32, R410A) ; tare_kg = la tare (TW, poids à vide) en kg. Laisse "" ou null si illisible : n\'invente rien.', { images: [f] });
+    } catch (e) { r = null; }
+    if (r && r.numero && !gzD.numero) gzD.numero = String(r.numero);
+    if (r && r.fluide) { const m = FLS.find((x) => x.toUpperCase() === String(r.fluide).toUpperCase().replace(/\s/g, '')); if (m) gzD.fluide = m; }
+    if (r && r.tare_kg && !gzD.tare) gzD.tare = String(r.tare_kg).replace('.', ',');
+    gzForm(gzD.sens); $('#gz-st').textContent = r && (r.numero || r.tare_kg) ? '✅ Plaque lue : vérifie le n°, le fluide et la tare.' : 'Photo enregistrée. Lecture automatique impossible : remplis le n° et la tare à la main.';
+  }
+  async function gzSave(btn) {
+    gzRead(); const D = gzD, net = num(D.poids) - num(D.tare);
+    const err = !D.photo ? 'Prends d\'abord la photo de la plaque' : !D.numero ? 'Indique le n° de la bouteille' : !num(D.poids) ? 'Indique le poids sur la balance' : !D.tare ? 'Indique la tare de la bouteille' : net < 0 ? 'Poids plus petit que la tare : vérifie' : '';
+    if (err) return toast(err);
+    if (D.sens === 'sortie' && gzOut().some((m) => m.numero === D.numero) && !confirm('Cette bouteille est déjà notée comme sortie. Enregistrer quand même une nouvelle sortie ?')) return;
+    btn.disabled = true;
+    try {
+      await fs.collection('gazmouv').add({ sens: D.sens, numero: D.numero.slice(0, 40), fluide: D.fluide, poids: num(D.poids), tare: num(D.tare), net: Math.round(net * 1000) / 1000, chantier: D.chantier.slice(0, 120), photo: D.photo, uid, nom: owner ? 'Gérant' : (nom || ''), ms: Date.now(), t: firebase.firestore.FieldValue.serverTimestamp() });
+      if (!owner && window.__nfPush) try { window.__nfPush('owner', (D.sens === 'sortie' ? '📤 Sortie ' : '📥 Retour ') + D.numero + ' : ' + fr(net, 2) + ' kg', ''); } catch (e) {}
+      toast(D.sens === 'sortie' ? 'Sortie enregistrée' : 'Rentrée enregistrée'); gzD = null; gzHome();
+    } catch (er) { btn.disabled = false; toast('Enregistrement impossible : vérifie la connexion'); }
+  }
 
   /* ---------- démarrage ---------- */
   (async () => {
