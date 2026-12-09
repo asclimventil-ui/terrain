@@ -476,7 +476,8 @@
   function rtPeople() {
     const s = new Set(['André (gérant)']);
     (cache.heures || []).forEach((h) => h.technicien && s.add(h.technicien.trim()));
-    (cache.rtmembres || []).forEach((m) => m.nom && s.add(m.nom.trim()));
+    (cache.rtmembres || []).forEach((m) => { if (!m.nom) return; const t = rtN(m.nom).split(' '); if (![...s].some((x) => t.includes(rtN(x).split(' ')[0]))) s.add(m.nom.trim()); });
+    Object.values(rtCfg().sal || {}).forEach((x) => x.nom && s.add(x.nom));
     const seen = {}; return [...s].filter((n) => { const k = rtN(n); if (seen[k]) return false; seen[k] = 1; return true; }).sort((a, b) => a.localeCompare(b));
   }
   const rtSt = (r) => (r.doc && r.doc.statut) || 'En cours';
