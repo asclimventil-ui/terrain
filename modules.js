@@ -462,9 +462,9 @@
     const ach = (doc.achats || []), achT = ach.reduce((s, a) => s + num(a.m), 0);
     const st = ach.filter((a) => a.t === 'Sous-traitance').reduce((s, a) => s + num(a.m), 0);
     const fr = list('frais').filter((f) => rtN(f.chantier) === key), frT = fr.reduce((s, f) => s + num(f.montant) / 1.2, 0);
-    const fixes = min / 60 * rtFixeH(), vendu = num(doc.vendu);
+    const fixes = min / 60 * rtFixeH(), vendu = num(doc.vendu), ger = num(rtCfg().hprod) ? min / 60 * num(rtCfg().gerant) / num(rtCfg().hprod) : 0;
     const cout = mo + achT + frT + fixes, net = vendu - cout;
-    return { key, nom: doc.nom || (H[0] && H[0].chantier) || key, doc, H, per, mo, min, ach, achT, st, fr, frT, fixes, vendu, cout, net, manque: [...manque] };
+    return { key, nom: doc.nom || (H[0] && H[0].chantier) || key, doc, H, per, mo, min, ach, achT, st, fr, frT, fixes, ger, vendu, cout, net, manque: [...manque] };
   }
   function rtKeys() {
     const m = {};
@@ -511,9 +511,11 @@
         <small class="mute">${tx != null ? 'Coût réel de l\'heure sur le chantier : <b style="display:inline;font-size:15px;color:var(--ink)">' + eur(tx) + '</b>' + (s.cal ? ' (' + Math.round(apRatio(s.cal) * 100) + ' % du temps en entreprise, le reste à l\'école)' : '') + (num(s.aide) ? ' · aides déduites' : '') : 'Coût de l\'heure : à calculer'}</small></div>`; }).join('')}
       <div class="f"><label for="rt-nv">Ajouter une personne</label><input id="rt-nv" placeholder="Prénom Nom (comme dans le pointage)"></div>
       <h3 style="margin:14px 0 4px">Frais fixes de la société</h3>
-      <p class="mute" style="margin-top:0">Loyer local + bureau, leasing des camions, assurances, comptable, téléphone, logiciels… Ils sont répartis sur chaque heure travaillée pour obtenir le vrai bénéfice net.</p>
+      <p class="mute" style="margin-top:0">Loyer local + bureau, camions, essence, comptable, secrétariat, assurances… <b>sans ta rémunération</b>. Ils sont répartis sur chaque heure travaillée.</p>
       <div class="g2"><div class="f"><label for="rt-fx">Frais fixes / mois (€)</label><input id="rt-fx" inputmode="decimal" value="${esc(c.fixes || '')}" placeholder="Ex. 4 500"></div>
       <div class="f"><label for="rt-hp">Heures travaillées / mois (toute l'équipe)</label><input id="rt-hp" inputmode="decimal" value="${esc(c.hprod || '')}" placeholder="Ex. 450"></div></div>
+      <div class="f"><label for="rt-ger">Ta rémunération / mois (coût total pour la société)</label><input id="rt-ger" inputmode="decimal" value="${esc(c.gerant || '')}" placeholder="Ex. 6 447"></div>
+      <small class="mute">Montrée à part : tu travailles aussi sur d'autres chantiers, dépannages et devis.</small>
       <small class="mute">${rtFixeH() ? 'Frais fixes par heure travaillée : <b style="display:inline;font-size:15px;color:var(--ink)">' + eur(rtFixeH()) + '</b>' : ''}</small>
       <button class="btn p w" type="submit" style="margin-top:10px">Enregistrer les coûts</button></form></details>` +
       `<button class="btn p w" type="button" data-rtnew style="margin:4px 0 12px">+ Nouveau chantier à suivre</button>` +
@@ -533,10 +535,11 @@
         <div class="row" style="margin-top:8px">${st === 'En cours' ? `<button class="btn" type="button" data-rtst="En pause" style="flex:1">⏸ Mettre en pause</button><button class="btn p" type="button" data-rtst="Terminé" style="flex:1">🏁 Fin de chantier</button>` : st === 'En pause' ? `<button class="btn p" type="button" data-rtst="En cours" style="flex:1">▶ Reprendre le chantier</button><button class="btn" type="button" data-rtst="Terminé" style="flex:1">🏁 Fin de chantier</button>` : `<button class="btn" type="button" data-rtst="En cours" style="flex:1">Rouvrir le chantier</button>`}</div>
         ${st === 'En pause' ? '<small class="mute">Pendant la pause, le chantier disparaît de la liste des salariés pour le pointage.</small>' : ''}</div>
       <div class="card" style="border:2px solid ${r.vendu ? (r.net >= 0 ? '#2e7d32' : '#c62828') : 'var(--line)'}">
-        <div class="mute">Bénéfice net pour la société (HT, avant impôt)</div>
+        <div class="mute">Bénéfice du chantier (HT, avant ta rémunération et l'impôt)</div>
         <div style="font:700 34px/1.1 'Barlow Condensed',sans-serif;color:${r.net >= 0 ? '#2e7d32' : '#c62828'}">${r.vendu ? eur(r.net) : '—'}</div>
         <div class="mute">${r.vendu ? 'soit ' + rtFr(pc) + ' % du prix vendu' : 'Saisis le prix vendu pour voir le résultat'}</div>
-        <div style="margin-top:10px">${L('Prix vendu HT', eur(r.vendu), 1)}${L('Main-d\'œuvre (' + Math.floor(r.min / 60) + ' h ' + pad2(Math.round(r.min % 60)) + ')', '− ' + eur(r.mo))}${L('Matériel et achats', '− ' + eur(r.achT - r.st))}${r.st ? L('Sous-traitance', '− ' + eur(r.st)) : ''}${r.frT ? L('Notes de frais (HT)', '− ' + eur(r.frT)) : ''}${r.fixes ? L('Part des frais fixes', '− ' + eur(r.fixes)) : ''}${L('Coût total du chantier', eur(r.cout), 1)}</div>
+        <div style="margin-top:10px">${L('Prix vendu HT', eur(r.vendu), 1)}${L('Main-d\'œuvre (' + Math.floor(r.min / 60) + ' h ' + pad2(Math.round(r.min % 60)) + ')', '− ' + eur(r.mo))}${L('Matériel et achats', '− ' + eur(r.achT - r.st))}${r.st ? L('Sous-traitance', '− ' + eur(r.st)) : ''}${r.frT ? L('Notes de frais (HT)', '− ' + eur(r.frT)) : ''}${r.fixes ? L('Part des frais fixes (sans ta rémunération)', '− ' + eur(r.fixes)) : ''}${L('Coût total du chantier', eur(r.cout), 1)}</div>
+        ${r.ger && r.vendu ? `<div style="margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--soft)"><small>Si on compte aussi ta rémunération au prorata des heures (− ${eur(r.ger)}) :</small><b style="display:block;color:${r.net - r.ger >= 0 ? '#2e7d32' : '#c62828'}">${eur(r.net - r.ger)}</b></div>` : ''}
         ${r.manque.length ? `<p style="color:#c62828;margin-bottom:0">⚠️ Coût de l'heure manquant pour ${r.manque.map(esc).join(', ')} : ses heures ne sont pas comptées.</p>` : ''}
       </div>
       <form class="card" id="rt-v"><h3 style="margin-top:0">Prix vendu</h3>
@@ -592,7 +595,7 @@
         const sal = { ...(rtCfg().sal || {}) };
         $$('[data-rtc]', f).forEach((i) => { const n = i.dataset.rtc, q = (a) => $(`[data-${a}="${CSS.escape(n)}"]`, f).value.trim(); if (i.value.trim()) sal[rtN(n)] = { nom: n, cout: i.value.trim(), h: q('rth') || '151,67', aide: q('rta'), cal: q('rtk') }; else delete sal[rtN(n)]; });
         const nv = $('#rt-nv').value.trim(); if (nv && !sal[rtN(nv)]) sal[rtN(nv)] = { nom: nv, cout: '', h: '151,67' };
-        const c = { sal, fixes: $('#rt-fx').value.trim(), hprod: $('#rt-hp').value.trim(), maj: Date.now() };
+        const c = { sal, fixes: $('#rt-fx').value.trim(), hprod: $('#rt-hp').value.trim(), gerant: $('#rt-ger').value.trim(), maj: Date.now() };
         await db.doc('config/couts').set(c); cache.rtcfg = c; rtSal = true; CUSTOM.heurech(); toast('Coûts enregistrés'); return;
       }
       if (f.id === 'rt-v') { await rtSave(rtCur, { vendu: $('#rt-vd').value.trim() }); toast('Prix vendu enregistré'); return; }
