@@ -180,7 +180,7 @@
     const vu = cxSeen(), nv = L.filter((c) => !vu.includes(c.id)).length;
     const ville = (a) => { const m = String(a || '').match(/\d{5}\s*(.+)$/); return m ? m[1] : String(a || ''); };
     return `<div class="px-msg" style="background:var(--card);border-color:${nv ? '#ff9800' : 'var(--line)'}"><b>🏗️ Chantiers à venir (${L.length})${nv ? ` <span class="px-badge" style="position:static">${nv} nouveau${nv > 1 ? 'x' : ''}</span>` : ''}</b>
-      ${L.slice(0, 6).map((c) => `<small style="display:block;margin-top:4px">${vu.includes(c.id) ? '•' : '🆕'} <b>${esc(c.nom)}</b>${c.adresse ? ' — ' + esc(ville(c.adresse)) : ''}${c.debut ? ' · à partir du ' + esc(fmtD(c.debut)) : ''}</small>`).join('')}${L.length > 6 ? `<small class="mute">… et ${L.length - 6} autre${L.length - 6 > 1 ? 's' : ''}</small>` : ''}
+      ${L.slice(0, 6).map((c) => `<small style="display:block;margin-top:4px">${vu.includes(c.id) ? '•' : '🆕'} <b>${esc(c.nom)}</b>${c.adresse && !String(c.nom).includes(ville(c.adresse)) ? ' — ' + esc(ville(c.adresse)) : ''}${c.debut ? ' · à partir du ' + esc(fmtD(c.debut)) : ''}</small>`).join('')}${L.length > 6 ? `<small class="mute">… et ${L.length - 6} autre${L.length - 6 > 1 ? 's' : ''}</small>` : ''}
       <button class="btn p w" type="button" data-pxgo="chantiers" data-cxseen style="margin-top:8px">Voir les chantiers</button></div>`;
   }
   document.addEventListener('click', (e) => { if (!e.target.closest('[data-cxseen]')) return; try { localStorage.setItem('cxSeen', JSON.stringify(list('chantiers').map((c) => c.id))); } catch (er) {} });
