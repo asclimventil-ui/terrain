@@ -163,7 +163,7 @@
     const btn = (s, ic, lb, cls) => `<button class="btn${cls ? ' ' + cls : ''}" type="button" data-cxst="${esc(c.id)}" data-s="${s}"${st === s ? ' disabled' : ''}>${ic} ${lb}</button>`;
     const log = c.statutT ? `<small class="mute">${esc(st)} depuis le ${esc(new Date(c.statutT).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}${c.statutPar ? ' · ' + esc(c.statutPar) : ''}</small>` : '';
     return `${c.travaux ? `<details style="margin-top:6px"><summary style="cursor:pointer"><b>🛠️ Travaux à faire</b></summary><div style="white-space:pre-wrap;font-size:14px;margin-top:4px">${esc(c.travaux)}</div></details>` : ''}
-      <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${btn('En cours', '▶️', st === 'En pause' ? 'Reprendre' : 'Démarrer', 'p')}${btn('En pause', '⏸️', 'Pause')}${btn('Terminé', '✅', 'Chantier fini')}</div>${log}
+      ${owner ? `<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${btn('En cours', '▶️', st === 'En pause' ? 'Reprendre' : 'Démarrer', 'p')}${btn('En pause', '⏸️', 'Pause')}${btn('Terminé', '✅', 'Chantier fini')}</div>${log}` : ''}
       <details data-cxd="${esc(c.id)}"${cxOpen.has(c.id) ? ' open' : ''} style="margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:6px 10px"><summary style="cursor:pointer"><b>🧾 Liste de matériel</b> ${n ? `<span class="px-badge" style="position:static">${n}</span>` : '<small class="mute">à remplir</small>'}</summary>
       <p class="mute" style="font-size:13px;margin:6px 0">Mets seulement les quantités. Elles s'enregistrent toutes seules.${c.matPar ? ' Dernière modif : ' + esc(c.matPar) + '.' : ''}</p>
       ${CX_CAT.map((g) => `<div style="margin:10px 0 4px;font-weight:700">${g.g}</div>` + g.it.map((it) => `<div style="display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--line)"><span style="flex:1;font-size:14px">${esc(it.t)}</span>${cxUnits(it).map(({ u, key }) => `<label style="display:flex;flex-direction:column;align-items:center;font-size:11px;color:var(--mute)"><input type="number" min="0" step="1" inputmode="numeric" data-cxq="${esc(c.id)}" data-k="${esc(key)}" value="${num(m[key]) > 0 ? esc(m[key]) : ''}" placeholder="0" style="width:58px;text-align:center;padding:6px 4px">${esc(u)}</label>`).join('')}</div>`).join('')).join('')}
@@ -183,7 +183,7 @@
     const t = e.target.closest('[data-cxst],[data-cxsend],[data-cxclear]'); if (!t) return;
     const f = arFs(); if (!f) return;
     if (t.dataset.cxst) {
-      const c = list('chantiers').find((x) => x.id === t.dataset.cxst); if (!c) return; const s = t.dataset.s;
+      const c = list('chantiers').find((x) => x.id === t.dataset.cxst); if (!c || !owner) return; const s = t.dataset.s;
       if (s === 'Terminé' && !t.dataset.arm) { t.dataset.arm = 1; t.textContent = '✅ Appuie encore pour confirmer'; return; }
       try {
         await f.doc('chantiers/' + c.id).update({ statut: s, statutT: Date.now(), statutPar: cxMe() });
