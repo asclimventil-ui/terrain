@@ -130,11 +130,74 @@
   // Chantiers en cours : adresses pour toute l'équipe
   P.chantiers = {
     t: 'Chantiers', ic: '🏗️', d: 'Adresses, accès et contacts des chantiers en cours', coll: 'chantiers', addOwnerOnly: 1,
-    fields: [{ k: 'nom', l: 'Nom du chantier', req: 1, ph: 'Ex. : Immeuble Épicure, Caviste Chennevières…' }, { k: 'client', l: 'Client', list: 'clients' }, { k: 'adresse', l: 'Adresse du chantier', req: 1 }, { k: 'acces', l: 'Accès (code, étage, parking, clés…)', t: 'area' }, { k: 'contact', l: 'Contact sur place' }, { k: 'tel', l: 'Téléphone du contact', t: 'tel' }, { k: 'debut', l: 'Début', t: 'date' }, { k: 'fin', l: 'Fin prévue', t: 'date' }, { k: 'statut', l: 'Statut', t: 'select', o: ['En cours', 'À venir', 'Terminé'] }, { k: 'plan', l: 'Plan ou photo de l\'accès (facultatif)', t: 'file', pdf: false }],
-    sort: (a, b) => ['En cours', 'À venir', 'Terminé'].indexOf(a.statut) - ['En cours', 'À venir', 'Terminé'].indexOf(b.statut) || String(a.nom).localeCompare(String(b.nom)),
+    fields: [{ k: 'nom', l: 'Nom du chantier', req: 1, ph: 'Ex. : Immeuble Épicure, Caviste Chennevières…' }, { k: 'client', l: 'Client', list: 'clients' }, { k: 'adresse', l: 'Adresse du chantier', req: 1 }, { k: 'acces', l: 'Accès (code, étage, parking, clés…)', t: 'area' }, { k: 'contact', l: 'Contact sur place' }, { k: 'tel', l: 'Téléphone du contact', t: 'tel' }, { k: 'debut', l: 'Début', t: 'date' }, { k: 'fin', l: 'Fin prévue', t: 'date' }, { k: 'statut', l: 'Statut', t: 'select', o: ['À venir', 'En cours', 'En pause', 'Terminé'] }, { k: 'travaux', l: 'Travaux à faire (visible par l\'équipe, sans prix)', t: 'area' }, { k: 'plan', l: 'Plan ou photo de l\'accès (facultatif)', t: 'file', pdf: false }],
+    sort: (a, b) => ['En cours', 'En pause', 'À venir', 'Terminé'].indexOf(a.statut || 'En cours') - ['En cours', 'En pause', 'À venir', 'Terminé'].indexOf(b.statut || 'En cours') || String(a.nom).localeCompare(String(b.nom)),
     card: (c) => `${tag(c.statut || 'En cours', c.statut === 'Terminé' ? '' : 't-ent')}<b>${esc(c.nom)}</b>${c.client ? `<small>${esc(c.client)}</small>` : ''}<small>📍 ${esc(c.adresse || '')}</small>${c.acces ? `<small>🔑 ${esc(c.acces)}</small>` : ''}${c.contact || c.tel ? `<small>👤 ${esc([c.contact, c.tel].filter(Boolean).join(' · '))}</small>` : ''}${c.debut || c.fin ? `<small>${c.debut ? 'du ' + esc(fmtD(c.debut)) : ''}${c.fin ? ' au ' + esc(fmtD(c.fin)) : ''}</small>` : ''}
       <div class="row">${c.adresse ? `<a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.adresse)}">Itinéraire</a><a class="btn" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(c.adresse)}&navigate=yes">Waze</a>` : ''}${telHref(c.tel) ? `<a class="btn" href="${telHref(c.tel)}">Appeler</a>` : ''}${c.plan ? `<button class="btn" type="button" data-pxfile="${esc(c.id)}" data-f="plan">Plan</button>` : ''}<button class="btn p" type="button" data-otdos="${esc(c.id)}">📁 Dossier</button>${owner ? `<button class="btn" type="button" data-pxedit="${esc(c.id)}">Modifier</button>` : ''}</div>`,
   };
+
+
+  /* ---------- chantiers : démarrer / pause / fini + liste de matériel à remplir ---------- */
+  const CX_CU = ['1/4', '3/8', '1/2', '5/8', '3/4', '7/8', '1 1/8'];
+  const CX_CAB = ['Câble bus 2 x 0,75 blindé', 'Câble bus 2 x 1,5', 'Câble 3G1,5', 'Câble 3G2,5', 'Câble 3G4', 'Câble 3G6', 'Câble 4G1,5', 'Câble 4G2,5', 'Câble 5G1,5', 'Câble 5G2,5', 'Câble 5G4', 'Câble 5G6', 'Câble 5G10'];
+  const CX_CAT = [
+    { g: '🟠 Cuivre frigorifique', it: CX_CU.map((d) => ({ k: 'cu' + d.replace(/\W/g, ''), t: 'Cuivre ' + d + '"', u: d === '7/8' || d === '1 1/8' ? ['barre 5 m'] : ['couronne 20 m'] })).concat(CX_CU.map((d) => ({ k: 'is' + d.replace(/\W/g, ''), t: 'Isolant ' + d + '" (Armaflex)', u: ['longueur 2 m'] }))) },
+    { g: '⚡ Câbles bus et alimentation', it: CX_CAB.map((t) => ({ k: 'cb' + t.replace(/\W/g, ''), t, u: ['touret 50 m', 'touret 100 m'] })) },
+    { g: '🔌 Protection électrique', it: [['cp20', 'Coupure de proximité 2P 20 A'], ['cp32', 'Coupure de proximité 2P 32 A'], ['cp4p25', 'Coupure de proximité 4P 25 A'], ['cp4p40', 'Coupure de proximité 4P 40 A'], ['dj16', 'Disjoncteur 16 A courbe D'], ['dj20', 'Disjoncteur 20 A courbe D'], ['dj25', 'Disjoncteur 25 A courbe D'], ['dj32', 'Disjoncteur 32 A courbe D'], ['dd25', 'Disjoncteur différentiel 25 A 30 mA'], ['boite', 'Boîte de dérivation étanche']].map(([k, t]) => ({ k, t, u: ['pièce'] })) },
+    { g: '💧 Condensats', it: [['prangle', "Pompe de relevage d'angle (type Sauermann Si-30)"], ['prderr', 'Pompe de relevage derrière la clim (type Sauermann Si-10 / Mini)'], ['prbac', 'Pompe de relevage à bac (gainable / cassette)'], ['cristal6', 'Tube cristal 6 mm'], ['pvc16', 'Tube PVC 16 mm'], ['pvc20', 'Tube PVC 20 mm'], ['pvc32', 'Tube PVC 32 mm'], ['siphon', 'Siphon / clapet anti-odeur'], ['racpvc', 'Raccords PVC (coudes, manchons)']].map(([k, t]) => ({ k, t, u: [/Tube/.test(t) ? 'mètre' : 'pièce'] })) },
+    { g: '🔩 Supportage', it: [['mupro', 'Barre Müpro (rail) 2 m'], ['tige8', 'Tige filetée M8 (1 m)'], ['tige10', 'Tige filetée M10 (1 m)'], ['collier', 'Colliers isophoniques'], ['chaise', 'Chaise murale groupe extérieur'], ['rubber', 'Rubber foot / support au sol'], ['plots', 'Plots anti-vibratiles (jeu de 4)'], ['console', 'Console / équerre']].map(([k, t]) => ({ k, t, u: ['pièce'] })) },
+    { g: '🪛 Fixations', it: [['molly', 'Chevilles placo (Molly)'], ['chev6', 'Chevilles béton 6 mm'], ['chev8', 'Chevilles béton 8 mm'], ['frapper', 'Chevilles à frapper'], ['vis', 'Vis (boîte)'], ['scell', 'Scellement chimique (cartouche)'], ['rilsan', 'Colliers Rilsan (sachet)']].map(([k, t]) => ({ k, t, u: [/boîte|sachet|cartouche/.test(t) ? 'unité' : 'boîte de 100'] })) },
+    { g: '📦 Goulotte et finition', it: [['g6045', 'Goulotte 60 x 45 (2 m)'], ['g8060', 'Goulotte 80 x 60 (2 m)'], ['g11075', 'Goulotte 110 x 75 (2 m)'], ['gacc', 'Accessoires goulotte (angles, coudes, embouts)'], ['manch', 'Manchon / fourreau de traversée'], ['mousse', 'Mousse expansive'], ['mastic', 'Mastic / silicone'], ['scotch', 'Scotch PVC / adhésif isolant']].map(([k, t]) => ({ k, t, u: ['pièce'] })) },
+    { g: '🧪 Fluide et consommables', it: [['r32', 'Bouteille R32'], ['r410', 'Bouteille R410A'], ['azote', 'Bouteille azote'], ['brasure', 'Baguettes de brasure'], ['dudgeon', 'Écrous flare (dudgeon)']].map(([k, t]) => ({ k, t, u: ['pièce'] })) },
+  ];
+  const cxUnits = (it) => it.u.map((u, i) => ({ u, key: it.k + (it.u.length > 1 ? '_' + i : '') }));
+  const cxOpen = new Set();
+  function cxCount(c) { const m = c.mat || {}; return Object.keys(m).filter((k) => num(m[k]) > 0).length + (c.matNote ? 1 : 0); }
+  function cxText(c) {
+    const m = c.mat || {}, L = [];
+    CX_CAT.forEach((g) => g.it.forEach((it) => cxUnits(it).forEach(({ u, key }) => { if (num(m[key]) > 0) L.push('- ' + it.t + ' : ' + m[key] + ' × ' + u); })));
+    return 'Matériel pour le chantier ' + c.nom + (c.adresse ? ' (' + c.adresse + ')' : '') + '\n\n' + (L.join('\n') || '(rien)') + (c.matNote ? '\n\nAutre : ' + c.matNote : '');
+  }
+  function cxExtra(c) {
+    const st = c.statut || 'En cours', m = c.mat || {}, n = cxCount(c);
+    const btn = (s, ic, lb, cls) => `<button class="btn${cls ? ' ' + cls : ''}" type="button" data-cxst="${esc(c.id)}" data-s="${s}"${st === s ? ' disabled' : ''}>${ic} ${lb}</button>`;
+    const log = c.statutT ? `<small class="mute">${esc(st)} depuis le ${esc(new Date(c.statutT).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}${c.statutPar ? ' · ' + esc(c.statutPar) : ''}</small>` : '';
+    return `${c.travaux ? `<details style="margin-top:6px"><summary style="cursor:pointer"><b>🛠️ Travaux à faire</b></summary><div style="white-space:pre-wrap;font-size:14px;margin-top:4px">${esc(c.travaux)}</div></details>` : ''}
+      <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${btn('En cours', '▶️', st === 'En pause' ? 'Reprendre' : 'Démarrer', 'p')}${btn('En pause', '⏸️', 'Pause')}${btn('Terminé', '✅', 'Chantier fini')}</div>${log}
+      <details data-cxd="${esc(c.id)}"${cxOpen.has(c.id) ? ' open' : ''} style="margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:6px 10px"><summary style="cursor:pointer"><b>🧾 Liste de matériel</b> ${n ? `<span class="px-badge" style="position:static">${n}</span>` : '<small class="mute">à remplir</small>'}</summary>
+      <p class="mute" style="font-size:13px;margin:6px 0">Mets seulement les quantités. Elles s'enregistrent toutes seules.${c.matPar ? ' Dernière modif : ' + esc(c.matPar) + '.' : ''}</p>
+      ${CX_CAT.map((g) => `<div style="margin:10px 0 4px;font-weight:700">${g.g}</div>` + g.it.map((it) => `<div style="display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--line)"><span style="flex:1;font-size:14px">${esc(it.t)}</span>${cxUnits(it).map(({ u, key }) => `<label style="display:flex;flex-direction:column;align-items:center;font-size:11px;color:var(--mute)"><input type="number" min="0" step="1" inputmode="numeric" data-cxq="${esc(c.id)}" data-k="${esc(key)}" value="${num(m[key]) > 0 ? esc(m[key]) : ''}" placeholder="0" style="width:58px;text-align:center;padding:6px 4px">${esc(u)}</label>`).join('')}</div>`).join('')).join('')}
+      <div class="f" style="margin-top:10px"><label for="cx-o-${esc(c.id)}">Autre matériel (un par ligne)</label><textarea id="cx-o-${esc(c.id)}" data-cxo="${esc(c.id)}" rows="3" placeholder="Ex. 2 supports de groupe sur toiture…">${esc(c.matNote || '')}</textarea></div>
+      ${owner ? `<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn p" type="button" data-cxsend="${esc(c.id)}">📤 Envoyer la liste (fournisseur)</button><button class="btn" type="button" data-cxclear="${esc(c.id)}">Vider la liste</button></div>` : ''}
+      </details>`;
+  }
+  { const base = P.chantiers.card; P.chantiers.card = (c) => base(c) + cxExtra(c); }
+  document.addEventListener('toggle', (e) => { const d = e.target; if (d && d.dataset && d.dataset.cxd) { if (d.open) cxOpen.add(d.dataset.cxd); else cxOpen.delete(d.dataset.cxd); } }, true);
+  const cxMe = () => { try { const m = (cache.rtmembres || []).find((x) => x.uid === uid); return (m && m.nom) || (owner ? 'le patron' : email) || ''; } catch (e) { return ''; } };
+  document.addEventListener('change', (e) => {
+    const t = e.target, f = arFs(); if (!f) return;
+    if (t.dataset && t.dataset.cxq) { const v = Math.max(0, Math.round(num(t.value))); f.doc('chantiers/' + t.dataset.cxq).update({ ['mat.' + t.dataset.k]: v, matMaj: Date.now(), matPar: cxMe() }).catch(() => toast('Quantité non enregistrée')); return; }
+    if (t.dataset && t.dataset.cxo) { f.doc('chantiers/' + t.dataset.cxo).update({ matNote: t.value.trim().slice(0, 2000), matMaj: Date.now(), matPar: cxMe() }).then(() => toast('Enregistré')).catch(() => toast('Non enregistré')); }
+  });
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-cxst],[data-cxsend],[data-cxclear]'); if (!t) return;
+    const f = arFs(); if (!f) return;
+    if (t.dataset.cxst) {
+      const c = list('chantiers').find((x) => x.id === t.dataset.cxst); if (!c) return; const s = t.dataset.s;
+      if (s === 'Terminé' && !t.dataset.arm) { t.dataset.arm = 1; t.textContent = '✅ Appuie encore pour confirmer'; return; }
+      try {
+        await f.doc('chantiers/' + c.id).update({ statut: s, statutT: Date.now(), statutPar: cxMe() });
+        toast(s === 'En cours' ? 'Chantier démarré' : s === 'En pause' ? 'Chantier en pause' : 'Chantier terminé');
+        if (!owner && window.__nfPush) window.__nfPush('owner', (s === 'En cours' ? '▶️ ' : s === 'En pause' ? '⏸️ ' : '✅ ') + cxMe() + (s === 'En cours' ? ' a démarré' : s === 'En pause' ? ' a mis en pause' : ' a terminé') + ' le chantier ' + c.nom, '#plus/chantiers');
+      } catch (er) { toast('Impossible de changer le statut'); }
+      return;
+    }
+    const c = list('chantiers').find((x) => x.id === (t.dataset.cxsend || t.dataset.cxclear)); if (!c || !owner) return;
+    if (t.dataset.cxclear) { if (!t.dataset.arm) { t.dataset.arm = 1; t.textContent = 'Appuie encore'; return; } await f.doc('chantiers/' + c.id).update({ mat: {}, matNote: '', matMaj: Date.now(), matPar: cxMe() }).catch(() => {}); toast('Liste vidée'); return; }
+    const txt = cxText(c);
+    try { if (navigator.share) { await navigator.share({ title: 'Matériel ' + c.nom, text: txt }); return; } } catch (er) { if (er && er.name === 'AbortError') return; }
+    location.href = 'mailto:?subject=' + encodeURIComponent('Commande matériel – ' + c.nom) + '&body=' + encodeURIComponent(txt);
+  });
 
   // 3. Matériel à charger
   P.materiel = {
@@ -911,7 +974,7 @@
 
   /* ---------- documents du personnel : fiches de paie, attestations ---------- */
   P.docsal = { t: 'Fiches de paie et documents', ic: '🗂️', d: 'Fiches de paie, attestations : à télécharger ou imprimer', custom: 1 };
-  const DS_TYPES = ['Fiche de paie', 'Attestation', 'Contrat / avenant', 'Autre document'];
+  const DS_TYPES = ['Fiche de paie', 'Attestation', 'Formation / habilitation', 'Contrat / avenant', 'Autre document'];
   const dsStore = () => { try { return window.firebase && firebase.storage ? firebase.storage() : null; } catch (e) { return null; } };
   const dsT = (ms) => { if (!ms) return ''; const d = new Date(ms); return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
   let dsList = [], dsOn = false, dsFor = '';
@@ -933,7 +996,7 @@
       <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn" type="button" data-dsact="vu" data-dsid="${esc(d.id)}">👁️ Voir</button><button class="btn" type="button" data-dsact="dl" data-dsid="${esc(d.id)}">⬇️ Télécharger</button><button class="btn" type="button" data-dsact="imp" data-dsid="${esc(d.id)}">🖨️ Imprimer</button>${owner ? `<button class="btn r" type="button" data-dsdel="${esc(d.id)}">Supprimer</button>` : ''}</div></div>`;
     if (!owner) {
       sec.innerHTML = pageHead({ t: '🗂️ Mes fiches de paie et documents' }) + `<p class="mute">Tes fiches de paie, attestations et documents envoyés par le patron. Tu peux les voir, les télécharger ou les imprimer.</p>` +
-        (dsList.length ? DS_TYPES.map((ty) => { const L = dsList.filter((d) => (d.type || 'Autre document') === ty); return L.length ? `<h3>${esc(ty === 'Fiche de paie' ? 'Fiches de paie' : ty === 'Attestation' ? 'Attestations' : ty)}</h3>` + L.map(card).join('') : ''; }).join('') : '<div class="empty">Aucun document pour l\'instant.</div>');
+        (dsList.length ? DS_TYPES.map((ty) => { const L = dsList.filter((d) => (d.type || 'Autre document') === ty); return L.length ? `<h3>${esc(ty === 'Fiche de paie' ? 'Fiches de paie' : ty === 'Attestation' ? 'Attestations' : ty === 'Formation / habilitation' ? 'Formations et habilitations' : ty)}</h3>` + L.map(card).join('') : ''; }).join('') : '<div class="empty">Aucun document pour l\'instant.</div>');
       return;
     }
     const M = (cache.rtmembres || []).filter((m) => m.uid);
