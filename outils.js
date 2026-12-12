@@ -136,6 +136,15 @@
   const storage = () => { try { return window.firebase && firebase.storage ? firebase.storage() : null; } catch (e) { return null; } };
   const jpeg = (src, max, lim) => new Promise((ok, ko) => { const im = new Image(); im.onload = () => { let s = Math.min(1, max / Math.max(im.width, im.height)), q = .82, out; for (let n = 0; n < 7; n++) { const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height); out = c.toDataURL('image/jpeg', q); if (out.length < lim) break; if (q > .55) q -= .1; else s *= .82; } ok(out); }; im.onerror = ko; im.src = src; });
   const fileURL = (f) => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = ko; r.readAsDataURL(f); });
+  // photo du téléphone -> JPEG lisible (gère les très grosses photos et le format HEIC des téléphones)
+  let heicP = null; const loadHeic = () => heicP || (heicP = new Promise((ok, ko) => { if (window.heic2any) return ok(window.heic2any); const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/heic2any/0.0.4/heic2any.min.js'; s.onload = () => ok(window.heic2any); s.onerror = () => { heicP = null; ko(new Error('HEIC')); }; document.head.appendChild(s); }));
+  async function photoURL(f, max) {
+    const viaBitmap = async (b) => { const bm = await createImageBitmap(b); const s = Math.min(1, max / Math.max(bm.width, bm.height)), c = document.createElement('canvas'); c.width = Math.round(bm.width * s); c.height = Math.round(bm.height * s); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bm, 0, 0, c.width, c.height); bm.close && bm.close(); return c.toDataURL('image/jpeg', .88); };
+    try { if (window.createImageBitmap) return await viaBitmap(f); } catch (e) {}
+    try { const src = await fileURL(f); await imgOf(src); return src; } catch (e) {}
+    if (/hei[cf]/i.test(f.type) || /\.hei[cf]$/i.test(f.name || '') || !f.type) { const h = await loadHeic(); let b = await h({ blob: f, toType: 'image/jpeg', quality: .85 }); if (Array.isArray(b)) b = b[0]; try { return await viaBitmap(b); } catch (e) { return await fileURL(b); } }
+    throw new Error('photo illisible (' + (f.type || f.name || 'format inconnu') + ')');
+  }
   const thumb = (src) => jpeg(src, 320, 40000);
   // filigrane « CHANTIER AS CLIMVENTIL » sur les photos, et bloc AS CLIMVENTIL qui remplace le cartouche des plans
   let logoIm = null; const logoImg = () => logoIm || (logoIm = new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = 'logo.png'; }));
@@ -143,12 +152,14 @@
   async function wmPhoto(src) {
     const im = await imgOf(src), lg = await logoImg(), W = im.width, H = im.height, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
     g.drawImage(im, 0, 0); const T = 'CHANTIER AS CLIMVENTIL';
-    // une seule ligne au milieu de la photo
-    g.font = '800 100px Arial, sans-serif'; let fs = Math.max(14, Math.round(100 * W * .8 / g.measureText(T).width)); g.font = '800 ' + fs + 'px Arial, sans-serif';
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = Math.max(1, fs / 16); g.strokeStyle = 'rgba(0,0,0,.25)'; g.strokeText(T, W / 2, H / 2); g.fillStyle = 'rgba(255,255,255,.45)'; g.fillText(T, W / 2, H / 2);
-    const bh = Math.round(Math.max(28, Math.min(W, H) * .075)); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, H - bh, W, bh);
-    let x0 = bh * .25; if (lg) { g.drawImage(lg, x0, H - bh * .9, bh * .8, bh * .8); x0 += bh; }
-    g.fillStyle = '#fff'; g.font = '700 ' + Math.round(bh * .42) + 'px Arial, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('AS CLIMVENTIL · 06 99 09 58 97 · asclimventil.fr', x0, H - bh / 2, W - x0 - bh * .25);
+    // une bande au milieu de la photo : logo + « CHANTIER AS CLIMVENTIL »
+    const bh = Math.round(Math.max(36, Math.min(W, H) * .11)), by = Math.round(H / 2 - bh / 2);
+    g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, by, W, bh);
+    const ls = lg ? bh * .78 : 0; let fs = Math.round(bh * .5); g.font = '800 ' + fs + 'px Arial, sans-serif';
+    while (fs > 10 && g.measureText(T).width + ls * 1.3 > W * .92) { fs--; g.font = '800 ' + fs + 'px Arial, sans-serif'; }
+    const tw = g.measureText(T).width, x0 = (W - tw - (ls ? ls * 1.3 : 0)) / 2;
+    if (lg) g.drawImage(lg, x0, by + (bh - ls) / 2, ls, ls);
+    g.fillStyle = 'rgba(255,255,255,.92)'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(T, x0 + (ls ? ls * 1.3 : 0), by + bh / 2);
     return c.toDataURL('image/jpeg', .9);
   }
   // bloc AS CLIMVENTIL dessiné dans un rectangle
@@ -250,13 +261,13 @@
             if (masq && raw) await fs.doc('plansOrig/' + rf.id).set({ img: raw, chantier: curCh.id, nom: nomP, t: Date.now() }).catch(() => {});
           }
         } else {
-          st.textContent = (type === 'plan' ? 'Ajout du plan' : 'Ajout de la photo') + '…';
-          const src = await fileURL(f); let img = await jpeg(src, type === 'plan' ? 2400 : 1600, type === 'plan' ? 900000 : 600000);
+          st.textContent = (type === 'plan' ? 'Ajout du plan' : 'Ajout de la photo') + (files.length > 1 ? ' ' + (n + 1) + ' / ' + files.length : '') + '…';
+          const src = await photoURL(f, type === 'plan' ? 2400 : 1600); let img = await jpeg(src, type === 'plan' ? 2400 : 1600, type === 'plan' ? 900000 : 600000);
           if (type === 'photo') img = await jpeg(await wmPhoto(img), 1600, 600000);
           await coll.add({ ...base, img, mini: await thumb(img), nom: type === 'plan' ? (f.name || 'Plan').replace(/\.[a-z0-9]+$/i, '') : '', ...(type === 'photo' ? { wm: true } : {}) });
         }
         n++;
-      } catch (e) { toast(type === 'video' ? 'Envoi de la vidéo impossible : vérifie la connexion.' : 'Ajout impossible : ' + (e && e.message ? e.message : 'réessaie')); }
+      } catch (e) { toast(type === 'video' ? 'Envoi de la vidéo impossible : vérifie la connexion.' : 'Photo « ' + (f.name || '') + ' » non ajoutée : ' + (e && e.message ? e.message : 'réessaie')); }
     }
     st.textContent = '';
     if (n && window.__nfPush) {
@@ -304,10 +315,10 @@
     sc.addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); const r = sc.getBoundingClientRect(); set(st.z * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX - r.left, e.clientY - r.top); } }, { passive: false });
     st.set = set;
   }
-  const WM_CSS = "position:absolute;inset:0 0 48px 0;pointer-events:none;background:center/80% auto no-repeat url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='40'><text x='200' y='29' text-anchor='middle' font-family='Arial' font-weight='800' font-size='30' fill='white' fill-opacity='0.45' stroke='black' stroke-opacity='0.25' stroke-width='1'>CHANTIER AS CLIMVENTIL</text></svg>\")";
+  const WM_CSS = "position:absolute;inset:0 0 48px 0;pointer-events:none;display:flex;align-items:center", WM_BAND = '<div style="width:100%;background:rgba(0,0,0,.45);color:rgba(255,255,255,.92);font:800 clamp(14px,5vw,34px) Arial,sans-serif;text-align:center;padding:.35em 0;letter-spacing:.03em">CHANTIER AS CLIMVENTIL</div>';
   function view(m) {
     if (m.type === 'plan') return planView(m);
-    if (m.type === 'video') vw.innerHTML = `<div class="sc" style="align-items:center"><div style="position:relative;display:inline-block;max-width:100%"><video src="${esc(m.url)}" controls playsinline autoplay controlsList="nodownload noremoteplayback" disablePictureInPicture oncontextmenu="return false" style="display:block;max-width:100%"></video><div style="${WM_CSS}"></div></div></div><div class="bar"><button class="btn" type="button" data-otvx>Fermer</button></div>`;
+    if (m.type === 'video') vw.innerHTML = `<div class="sc" style="align-items:center"><div style="position:relative;display:inline-block;max-width:100%"><video src="${esc(m.url)}" controls playsinline autoplay controlsList="nodownload noremoteplayback" disablePictureInPicture oncontextmenu="return false" style="display:block;max-width:100%"></video><div style="${WM_CSS}">${WM_BAND}</div></div></div><div class="bar"><button class="btn" type="button" data-otvx>Fermer</button></div>`;
     else { vw.innerHTML = `<div class="sc" id="ph-sc"><div id="ph-w" style="display:inline-block;width:100%"><img src="${esc(m.img)}" alt="" oncontextmenu="return false" draggable="false" style="width:100%;max-width:none;display:block"></div></div><div class="bar"><button class="btn" type="button" data-zm="-1" aria-label="Dézoomer">➖</button><button class="btn" type="button" data-zm="1" aria-label="Zoomer">➕</button><button class="btn" type="button" data-otvx>Fermer</button></div>`; vw._zs = { z: 1 }; zoomable($('#ph-sc'), $('#ph-w'), vw._zs); }
     vw.hidden = false;
   }
@@ -819,7 +830,7 @@
     if (t.matches('[data-aiav]')) { const f = t.files[0]; t.value = ''; if (!f || !isBoss()) return; fileURL(f).then((u) => jpeg(u, 240, 60000)).then(async (d) => { aiPhoto = d; try { await fs.doc('config/assistant').set({ photo: d, maj: Date.now() }, { merge: true }); toast('Photo enregistrée'); } catch (er) { toast('Photo non enregistrée'); } const h = $('#ai-hd'); if (h) h.innerHTML = aiAv(34) + ' ' + esc(AI_NOM); const b = $('[data-otai]'); if (b) b.innerHTML = aiAv(30) + ' <span>' + esc(AI_NOM) + '</span>'; aiRender(); }).catch(() => toast('Photo illisible')); return; }
     if (t.matches('[data-aiph]')) { const f = t.files[0]; t.value = ''; if (!f) return; fileURL(f).then((u) => jpeg(u, 1400, 700000)).then((d) => { if (aiImgs.length < 3) aiImgs.push({ type: 'image/jpeg', data: d.split(',')[1] }); aiRender(); }).catch(() => toast('Photo illisible')); return; }
     if (t.matches('[data-scanin]')) { const f = t.files[0]; t.value = ''; if (!f) return; const m0 = $('#sc-m'); m0.textContent = 'Lecture du QR code…'; decodeQR(f).then((v) => { const m = String(v || '').match(/#eq\/([a-z0-9]+)/); if (m) showEq(m[1]); else m0.textContent = 'QR code non reconnu : reprends la photo de plus près, bien nette.'; }).catch(() => { m0.textContent = 'Lecture impossible : vérifie la connexion internet.'; }); return; }
-    if (t.matches('[data-otin]')) { const fl = [...t.files]; t.value = ''; if (!fl.length) return; if (t.dataset.otin === 'galerie') { (async () => { const im = fl.filter((f) => !/^video\//.test(f.type)), vi = fl.filter((f) => /^video\//.test(f.type)); if (im.length) await addMedia('photo', im, $('#ot-st')); if (vi.length) await addMedia('video', vi, $('#ot-st')); })(); } else addMedia(t.dataset.otin, fl, $('#ot-st')); return; }
+    if (t.matches('[data-otin]')) { const fl = [...t.files]; t.value = ''; if (!fl.length) return; if (t.dataset.otin === 'galerie') { (async () => { const isV = (f) => /^video\//.test(f.type) || /\.(mp4|mov|3gp|webm|mkv|m4v)$/i.test(f.name || ''); const im = fl.filter((f) => !isV(f)), vi = fl.filter(isV); if (im.length) await addMedia('photo', im, $('#ot-st')); if (vi.length) await addMedia('video', vi, $('#ot-st')); })(); } else addMedia(t.dataset.otin, fl, $('#ot-st')); return; }
     if (t.matches('[data-viph]')) { const fl = [...t.files]; t.value = ''; if (fl.length) viAddPh(fl); return; }
     if (t.matches('[data-tkph]')) { const f = t.files[0]; t.value = ''; if (!f) return; fileURL(f).then((u) => jpeg(u, 1200, 300000)).then((d) => { tkPhoto = d; $('#tk-phs').textContent = '✅ Photo jointe'; }).catch(() => toast('Photo illisible')); return; }
     if (t.matches('[data-gzph-in]')) { const f = t.files[0]; t.value = ''; return gzPhoto(f); }
