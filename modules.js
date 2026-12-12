@@ -559,8 +559,40 @@
     sec.innerHTML = pageHead(P.reglages) + `<form class="card" id="rg-f">
       <div class="f"><label for="rg-avis">Lien vers ta page d'avis Google</label><input id="rg-avis" value="${esc(cfg.avis || '')}" placeholder="https://g.page/r/…"></div>
       <p class="mute" style="margin:0 0 12px">Ce lien est ajouté au mail de la fiche d'intervention et affiché en QR code à la fin de la fiche, pour que le client laisse un avis.</p>
-      <button class="btn p w" type="submit">Enregistrer les réglages</button></form>`;
+      <button class="btn p w" type="submit">Enregistrer les réglages</button></form>
+      <div class="card"><h3 style="font-size:20px;margin:0 0 6px">Tampon et signature</h3>
+      <p class="mute" style="margin:0 0 10px">Mis automatiquement en bas de chaque liste de matériel en PDF. Prends en photo ton tampon avec ta signature sur une feuille blanche : le blanc est enlevé tout seul. Visible par toi et Céline seulement.</p>
+      <div id="tp-prev" style="min-height:60px;margin-bottom:10px"></div>
+      <input type="file" id="tp-file" accept="image/*" hidden>
+      <div class="row"><button class="btn p" type="button" data-tpadd>📷 Ajouter ou changer</button><button class="btn r" type="button" data-tpdel>Supprimer</button></div></div>`;
+    tpShow();
   };
+  let tpImg; // undefined = pas encore lu, '' = aucun
+  async function tpGet() { if (tpImg === undefined) { try { const d = await db.doc('config/tampon').get(); tpImg = (d.exists && d.data().img) || ''; } catch (e) { tpImg = ''; } } return tpImg; }
+  async function tpShow() { const el = $('#tp-prev'); if (!el) return; const im = await tpGet(); el.innerHTML = im ? `<img src="${im}" alt="Tampon et signature" style="max-width:240px;max-height:140px;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px;border:1px solid var(--line);border-radius:8px;padding:6px">` : '<div class="empty" style="padding:14px;background:none">Aucun tampon pour l\'instant.</div>'; }
+  async function tpMake(file) {
+    const url = URL.createObjectURL(file), img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = url; });
+    const k = Math.min(1, 700 / Math.max(img.width, img.height)), w = Math.round(img.width * k), h = Math.round(img.height * k);
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.drawImage(img, 0, 0, w, h); URL.revokeObjectURL(url);
+    const d = x.getImageData(0, 0, w, h), p = d.data; let x0 = w, y0 = h, x1 = 0, y1 = 0;
+    for (let i = 0; i < p.length; i += 4) { const m = Math.min(p[i], p[i + 1], p[i + 2]), a = m > 215 ? 0 : m > 170 ? Math.round(255 * (215 - m) / 45) : 255; p[i + 3] = a; if (a > 40) { const px = (i / 4) % w, py = Math.floor(i / 4 / w); if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; } }
+    x.putImageData(d, 0, 0);
+    if (x1 <= x0 || y1 <= y0) throw new Error('Rien trouvé sur la photo');
+    const pad = 6, cw = Math.min(w, x1 - x0 + 2 * pad), ch = Math.min(h, y1 - y0 + 2 * pad), o = document.createElement('canvas'); o.width = cw; o.height = ch;
+    o.getContext('2d').drawImage(c, Math.max(0, x0 - pad), Math.max(0, y0 - pad), cw, ch, 0, 0, cw, ch);
+    return o.toDataURL('image/png');
+  }
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-tpadd]')) { $('#tp-file').click(); return; }
+    const del = e.target.closest('[data-tpdel]'); if (!del || !owner) return;
+    if (!del.dataset.arm) { del.dataset.arm = 1; del.textContent = 'Appuie encore'; return; }
+    db.doc('config/tampon').delete().then(() => { tpImg = ''; tpShow(); toast('Tampon supprimé'); delete del.dataset.arm; del.textContent = 'Supprimer'; }).catch(() => toast('Impossible'));
+  });
+  document.addEventListener('change', async (e) => {
+    if (!e.target || e.target.id !== 'tp-file' || !owner) return; const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { toast('Préparation du tampon…'); const im = await tpMake(f); if (im.length > 900000) throw new Error('Photo trop lourde'); await db.doc('config/tampon').set({ img: im, maj: Date.now() }); tpImg = im; tpShow(); toast('Tampon enregistré'); }
+    catch (er) { toast((er && er.message) || 'Photo illisible'); }
+  });
   /* ---------- arrivée / départ sur chantier, avec l'heure du serveur et la position au moment du pointage ---------- */
   let arNom = '', arDay = today(), arBusy = false;
   const arFs = () => (window.firebase && firebase.firestore) ? firebase.firestore() : null;
@@ -1306,6 +1338,8 @@
     if (autres.length) { need(44); txt('AUTRE MATÉRIEL', M + 8, t + 6, 9, B, blue); t += 20; autres.forEach((a) => row(a, '', '')); }
     const nb = rows.reduce((x, r) => x + r[1].length, 0) + autres.length;
     need(30); t += 8; txt(nb + ' ligne' + (nb > 1 ? 's' : ''), M + 8, t, 9, F, grey);
+    const tp = await tpGet();
+    if (tp) { try { const si = await doc.embedPng(tp), bw = 200, bh = 110; need(bh + 30); t += 14; const bx = PW - M - bw; txt('Cachet et signature', bx, t, 9, B, grey); const sc = Math.min((bw - 10) / si.width, (bh - 10) / si.height); const iw = si.width * sc, ih = si.height * sc; pg.drawImage(si, { x: bx + (bw - iw) / 2, y: PH - t - 14 - bh + (bh - ih) / 2, width: iw, height: ih }); t += bh + 14; } catch (e) {} }
     doc.getPages().forEach((p2, i) => { pg = p2; txt('AS CLIMVENTIL SASU au capital de 30 000 € - SIRET 895 116 002 00018 - TVA FR18895116002', M, PH - 30, 7, F, grey); txt('Page ' + (i + 1) + ' / ' + n, PW - M, PH - 30, 7, F, grey, 'r'); });
     const out = await doc.save();
     await dl.save({ filename: safeName('Liste materiel ' + c.nom) + '.pdf', data: new Blob([out], { type: 'application/pdf' }), text: 'Bonjour,\n\nVeuillez trouver ci-joint la liste de matériel pour le chantier ' + c.nom + '.\n\nCordialement,\nAS CLIMVENTIL' });
