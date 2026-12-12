@@ -468,7 +468,7 @@
   let suPre = null;
   const suTok = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return [...a].map((b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join(''); };
   let suAdm = {};
-  const suTechs = () => [{ uid, nom: 'Moi' }, ...Object.entries(suAdm).filter(([u]) => u !== uid).map(([u, n]) => ({ uid: u, nom: n })), ...(cache.rtmembres || []).filter((m) => m.uid && m.uid !== uid).map((m) => ({ uid: m.uid, nom: m.nom || 'Salarié' }))];
+  const suTechs = () => [{ uid, nom: 'Moi' }, ...Object.entries(suAdm).filter(([u]) => u !== uid && !(cache.rtmembres || []).some((m) => m.uid === u)).map(([u, n]) => ({ uid: u, nom: n })), ...(cache.rtmembres || []).filter((m) => m.uid && m.uid !== uid).map((m) => ({ uid: m.uid, nom: m.nom || 'Salarié' }))];
   const suTxt = (d) => `Bonjour${d.client ? ' ' + d.client : ''},\n\nVotre technicien AS CLIMVENTIL${d.tech && d.tech !== 'Moi' ? ' (' + d.tech.split(' ')[0] + ')' : ''} est en route. Suivez son arrivée en direct ici :\n${SU_URL + d.id}\n\nAS CLIMVENTIL - 06 99 09 58 97`;
   CUSTOM.suivi = () => {
     if (!cache.suivi) watch('suivi');
@@ -507,7 +507,7 @@
     const b = e.target.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'Création du lien…';
     try {
       const dest = await suGeo(adr); if (!dest) toast('Adresse non trouvée sur la carte : le client verra quand même le technicien');
-      const id = suTok(), d = { adresse: adr, client: v('su-cl'), uid: techUid, tech: tech === 'Moi' ? (cxMe() || 'Le technicien') : tech, statut: 'en route', dest: dest || null, cree: Date.now(), exp: Date.now() + 4 * 3600e3, par: uid, chantier: v('su-ch'), nom: v('su-nom') };
+      const id = suTok(), d = { adresse: adr, client: v('su-cl'), uid: techUid, tech: tech === 'Moi' ? (suAdm[uid] || (owner && /^asclimventil@/i.test(email) ? 'André' : cxMe()) || 'Le technicien') : tech, statut: 'en route', dest: dest || null, cree: Date.now(), exp: Date.now() + 4 * 3600e3, par: uid, chantier: v('su-ch'), nom: v('su-nom') };
       await db.doc('suivi/' + id).set(d);
       toast('Lien créé'); await suShare({ id, ...d }, v('su-tel'));
       CUSTOM.suivi();
