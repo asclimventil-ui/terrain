@@ -94,7 +94,7 @@
     subs[coll] = q.limit(800).onSnapshot((s) => { cache[coll] = s.docs.map((d) => ({ id: d.id, ...d.data() })); refresh(); }, () => { cache[coll] = cache[coll] || []; });
   }
   // coordonnées des clients des chantiers : rangées à part (chantiersPriv), lisibles par le gérant seulement
-  const CX_PRIV = ['client', 'contact', 'tel'];
+  const CX_PRIV = ['client', 'contact', 'tel', 'partage'];
   const list = (c) => {
     const L = cache[c] || []; if (c !== 'chantiers' || !owner || !(cache.chantiersPriv || []).length) return L;
     const pv = {}; cache.chantiersPriv.forEach((x) => { pv[x.id] = x; });
@@ -161,7 +161,7 @@
     group: (c) => ({ 'En cours': '▶️ En cours', 'En pause': '⏸️ En pause', 'À venir': '📅 À venir', 'Terminé': '✅ Terminés' })[c.statut || 'En cours'] || 'Autres', fold: ['✅ Terminés'],
     card: (c) => `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><b style="font-size:18px;line-height:1.2">${esc(c.nom)}</b>${tag(c.statut || 'En cours', c.statut === 'Terminé' ? '' : c.statut === 'En pause' ? 't-dep' : 't-ent')}</div>
       <small>📍 ${esc(c.adresse || '')}</small>${c.acces ? `<small>🔑 ${esc(c.acces)}</small>` : ''}${c.debut || c.fin ? `<small>📅 ${c.debut ? 'du ' + esc(fmtD(c.debut)) : ''}${c.fin ? ' au ' + esc(fmtD(c.fin)) : ''}</small>` : ''}${owner && (c.client || c.contact || c.tel) ? `<small>🔒 ${esc([c.client, c.contact, c.tel].filter(Boolean).join(' · '))}</small>` : ''}
-      <div class="row">${c.adresse ? `<a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.adresse)}">🧭 Itinéraire</a><a class="btn" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(c.adresse)}&navigate=yes">Waze</a>` : ''}<button class="btn" type="button" data-otdos="${esc(c.id)}">📁 Dossier</button>${c.plan ? `<button class="btn" type="button" data-pxfile="${esc(c.id)}" data-f="plan">Plan</button>` : ''}${owner && telHref(c.tel) ? `<a class="btn" href="${telHref(c.tel)}">📞 Appeler</a>` : ''}${owner ? `<button class="btn" type="button" data-sugo="${esc(c.id)}">📍 Suivi client</button><button class="btn" type="button" data-pxedit="${esc(c.id)}">✏️ Modifier</button>` : ''}</div>`,
+      <div class="row">${c.adresse ? `<a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.adresse)}">🧭 Itinéraire</a><a class="btn" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(c.adresse)}&navigate=yes">Waze</a>` : ''}<button class="btn" type="button" data-otdos="${esc(c.id)}">📁 Dossier</button>${c.plan ? `<button class="btn" type="button" data-pxfile="${esc(c.id)}" data-f="plan">Plan</button>` : ''}${owner && telHref(c.tel) ? `<a class="btn" href="${telHref(c.tel)}">📞 Appeler</a>` : ''}${owner ? `<button class="btn" type="button" data-pagive="${esc(c.id)}">🤝 Sous-traitant</button><button class="btn" type="button" data-sugo="${esc(c.id)}">📍 Suivi client</button><button class="btn" type="button" data-pxedit="${esc(c.id)}">✏️ Modifier</button>` : ''}</div>`,
   };
 
 
@@ -463,6 +463,60 @@
 
   /* ---------- pages sur mesure ---------- */
   const CUSTOM = {};
+  /* ---------- dossier chantier pour un sous-traitant : lien WhatsApp, sans client ni coordonnées ---------- */
+  const PA_URL = 'https://asclimventil-ui.github.io/terrain/dossier.html?t=';
+  const paVille = (a) => { const m = String(a || '').match(/\d{5}\s*(.+)$/); return m ? m[1].trim() : ''; };
+  function paPanel(c) {
+    $('#pa-ov') && $('#pa-ov').remove();
+    const tok = c.partage, d = document.createElement('div'); d.id = 'pa-ov';
+    d.style.cssText = 'position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center';
+    d.innerHTML = `<form class="card" id="pa-f" data-id="${esc(c.id)}" style="width:100%;max-width:560px;margin:0;border-radius:18px 18px 0 0;max-height:92vh;overflow:auto">
+      <h3 style="font-size:22px;margin:0 0 6px">🤝 Dossier pour un sous-traitant</h3>
+      <p class="mute" style="margin:0 0 10px">Il reçoit un lien sur WhatsApp. Il voit l'adresse, l'accès, les travaux, les plans, les photos et les vidéos. Jamais le nom du client, ses coordonnées ni les prix, et il n'a pas accès à l'appli.</p>
+      <div class="f"><label for="pa-nom">Nom affiché (sans le nom du client)</label><input id="pa-nom" value="${esc('Chantier' + (paVille(c.adresse) ? ' – ' + paVille(c.adresse) : ''))}"></div>
+      ${[['tr', 'Travaux à faire'], ['pl', 'Plans'], ['ph', 'Photos'], ['vi', 'Vidéos']].map(([k, l]) => `<label class="px-ck"><input type="checkbox" id="pa-${k}" checked><span>${l}</span></label>`).join('')}
+      <div class="f" style="margin-top:10px"><label for="pa-j">Le lien marche pendant</label><select id="pa-j"><option value="7">7 jours</option><option value="30" selected>30 jours</option><option value="90">3 mois</option></select></div>
+      <div class="mute" id="pa-st" style="min-height:20px;font-weight:600"></div>
+      <button class="btn p w" type="submit">📤 Créer le lien et l'envoyer</button>
+      ${tok ? `<button class="btn r w" type="button" data-paoff="${esc(c.id)}" style="margin-top:8px">Arrêter le lien déjà envoyé</button>` : ''}
+      <button class="btn w" type="button" data-paclose style="margin-top:8px">Annuler</button></form>`;
+    document.body.appendChild(d);
+  }
+  async function paClear(tok) {
+    const s = await db.collection('partages/' + tok + '/medias').get().catch(() => null);
+    if (s) for (const x of s.docs) await x.ref.delete().catch(() => {});
+  }
+  async function paSend(f) {
+    const c = list('chantiers').find((x) => x.id === f.dataset.id); if (!c || !owner) return;
+    const st = $('#pa-st'), on = (k) => $('#pa-' + k).checked, b = f.querySelector('button[type=submit]'); b.disabled = true;
+    try {
+      const tok = c.partage || suTok(), nom = ($('#pa-nom').value || '').trim() || 'Chantier';
+      st.textContent = 'Préparation du dossier…';
+      await db.doc('partages/' + tok).set({ actif: false, maj: Date.now() }, { merge: true });
+      await paClear(tok);
+      const ms = (await db.collection('chantiers/' + c.id + '/medias').get()).docs.map((x) => ({ id: x.id, ...x.data() }));
+      const keep = ms.filter((m) => (m.type === 'plan' && on('pl')) || (m.type === 'photo' && on('ph')) || (m.type === 'video' && on('vi')));
+      if (on('pl') && c.plan && /^data:image/.test(c.plan.data || '')) keep.push({ id: 'acces', type: 'plan', img: c.plan.data, nom: 'Plan d\'accès', t: 0 });
+      let n = 0;
+      for (const m of keep) { n++; st.textContent = 'Ajout ' + n + ' / ' + keep.length + '…'; const o = { type: m.type, t: m.t || 0, nom: m.type === 'plan' ? (m.nom || 'Plan') : '' }; if (m.type === 'video') o.url = m.url; else { o.img = m.img; o.mini = m.mini || ''; } await db.doc('partages/' + tok + '/medias/' + m.id).set(o); }
+      await db.doc('partages/' + tok).set({ actif: true, nom, adresse: c.adresse || '', acces: c.acces || '', travaux: on('tr') ? (c.travaux || '') : '', debut: c.debut || '', nb: keep.length, cree: Date.now(), exp: Date.now() + num($('#pa-j').value) * 864e5, chantier: c.id, par: uid });
+      await db.doc('chantiersPriv/' + c.id).set({ partage: tok }, { merge: true });
+      const txt = `Bonjour, voici le dossier du chantier « ${nom} » (adresse, plans, photos et vidéos) :\n${PA_URL + tok}\n\nAS CLIMVENTIL - 06 99 09 58 97`;
+      $('#pa-ov') && $('#pa-ov').remove(); toast('Lien créé');
+      try { if (navigator.share) { await navigator.share({ title: 'Dossier chantier AS CLIMVENTIL', text: txt }); return; } } catch (er) { if (er && er.name === 'AbortError') return; }
+      location.href = 'https://wa.me/?text=' + encodeURIComponent(txt);
+    } catch (er) { st.textContent = 'Impossible : ' + ((er && er.message) || 'réessaie'); b.disabled = false; }
+  }
+  document.addEventListener('submit', (e) => { if (e.target && e.target.id === 'pa-f') { e.preventDefault(); paSend(e.target); } });
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-pagive],[data-paclose],[data-paoff]'); if (!t || !owner) return;
+    if (t.dataset.pagive) { const c = list('chantiers').find((x) => x.id === t.dataset.pagive); if (c) paPanel(c); return; }
+    if (t.dataset.paclose !== undefined) { $('#pa-ov') && $('#pa-ov').remove(); return; }
+    const c = list('chantiers').find((x) => x.id === t.dataset.paoff); if (!c || !c.partage) return;
+    if (!t.dataset.arm) { t.dataset.arm = 1; t.textContent = 'Appuie encore pour couper le lien'; return; }
+    try { await db.doc('partages/' + c.partage).set({ actif: false, maj: Date.now() }, { merge: true }); await paClear(c.partage); toast('Lien coupé : le sous-traitant ne voit plus rien'); $('#pa-ov') && $('#pa-ov').remove(); } catch (er) { toast('Impossible'); }
+  });
+
   /* ---------- suivi client : le client voit le technicien arriver (comme une livraison) ---------- */
   const SU_URL = 'https://asclimventil-ui.github.io/terrain/suivi.html?t=';
   let suPre = null;

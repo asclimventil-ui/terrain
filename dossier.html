@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Dossier chantier – AS CLIMVENTIL</title>
+<link rel="icon" href="logo.png">
+<style>
+:root{color-scheme:light;--ink:#10212b;--mute:#5b6b76;--line:#dde3e8;--bp:#1f63c9;--bg:#f4f6f8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.top{display:flex;align-items:center;gap:12px;padding:12px 16px;background:#fff;border-bottom:1px solid var(--line)}
+.top img{width:44px;height:44px}.top b{display:block;font-size:20px}.top small{color:var(--mute)}
+.top a{margin-left:auto;background:var(--bp);color:#fff;text-decoration:none;font-weight:700;padding:10px 14px;border-radius:10px;white-space:nowrap}
+.wrap{max-width:760px;margin:0 auto;padding:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+h1{font-size:24px;margin:0 0 6px}h2{font-size:19px;margin:0 0 10px}
+.mute{color:var(--mute);font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--line);background:#fff;color:var(--ink);font-weight:600;text-decoration:none}
+.btn.p{background:var(--bp);border-color:var(--bp);color:#fff}
+.pre{white-space:pre-wrap}
+.gr{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.th{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fafbfc;cursor:pointer}
+.th img{display:block;width:100%;height:120px;object-fit:cover}.th small{display:block;padding:6px 8px;font-size:13px}
+video{width:100%;border-radius:10px;background:#000;max-height:60vh}
+#vw{position:fixed;inset:0;background:rgba(0,0,0,.94);z-index:50;display:none;flex-direction:column}
+#vw.on{display:flex}#vw .bar{display:flex;gap:8px;padding:10px;justify-content:flex-end}
+#vw .bar button{min-height:44px;padding:0 16px;border-radius:10px;border:0;font-weight:700;font-size:16px}
+#vw .sc{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}#vw img{display:block;width:100%;height:auto}
+.foot{text-align:center;color:var(--mute);font-size:13px;margin:20px 0 40px}
+</style>
+</head>
+<body>
+<div class="top"><img src="logo.png" alt="AS CLIMVENTIL"><div><b>AS CLIMVENTIL</b><small>Dossier chantier</small></div><a href="tel:+33699095897">📞 Appeler</a></div>
+<div class="wrap" id="app"><div class="card">Chargement…</div></div>
+<div id="vw"><div class="bar"><button type="button" id="vz">🔍 Zoom</button><button type="button" id="vx">✕ Fermer</button></div><div class="sc"><img id="vi" alt=""></div></div>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<script>
+(function () {
+  const app = document.getElementById('app');
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const tok = new URLSearchParams(location.search).get('t') || '';
+  const stop = (t, m) => { app.innerHTML = '<div class="card"><h2>' + t + '</h2><p class="mute">' + m + '</p></div>'; };
+  if (!/^[a-z0-9]{12,40}$/.test(tok)) return stop('Lien incomplet', 'Ouvrez le lien reçu en entier, ou appelez-nous au 06 99 09 58 97.');
+  const vw = document.getElementById('vw'), vi = document.getElementById('vi');
+  let z = 1; const setZ = (v) => { z = v; vi.style.width = (100 * z) + '%'; document.getElementById('vz').textContent = z > 1 ? '🔍 Taille normale' : '🔍 Zoom'; };
+  document.getElementById('vx').onclick = () => { vw.classList.remove('on'); vi.src = ''; };
+  document.getElementById('vz').onclick = () => setZ(z > 1 ? 1 : 2.5);
+  let M = [];
+  app.addEventListener('click', (e) => { const t = e.target.closest('[data-v]'); if (!t) return; const m = M[+t.dataset.v]; if (!m) return; setZ(1); vi.src = m.img; vw.classList.add('on'); });
+  firebase.initializeApp(window.APP_CONFIG.firebase);
+  const db = firebase.firestore();
+  db.doc('partages/' + tok).get().then(async (s) => {
+    const d = s.exists ? s.data() : null;
+    if (!d || !d.actif || (d.exp || 0) < Date.now()) return stop('Lien expiré', 'Ce dossier n\'est plus disponible. Demandez un nouveau lien à AS CLIMVENTIL (06 99 09 58 97).');
+    const ms = await db.collection('partages/' + tok + '/medias').get().then((q) => q.docs.map((x) => x.data())).catch(() => []);
+    const P = ms.filter((m) => m.type === 'plan').sort((a, b) => String(a.nom).localeCompare(String(b.nom), 'fr', { numeric: true }));
+    const F = ms.filter((m) => m.type === 'photo').sort((a, b) => (b.t || 0) - (a.t || 0)), V = ms.filter((m) => m.type === 'video').sort((a, b) => (b.t || 0) - (a.t || 0));
+    M = [...P, ...F];
+    const th = (m, i) => '<div class="th" data-v="' + i + '"><img src="' + esc(m.mini || m.img) + '" alt="" loading="lazy">' + (m.nom ? '<small>' + esc(m.nom) + '</small>' : '') + '</div>';
+    const a = encodeURIComponent(d.adresse || '');
+    app.innerHTML = '<div class="card"><h1>' + esc(d.nom || 'Chantier') + '</h1>'
+      + (d.adresse ? '<p style="margin:0">📍 ' + esc(d.adresse) + '</p><div class="row"><a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + a + '">🧭 Itinéraire</a><a class="btn" target="_blank" rel="noopener" href="https://waze.com/ul?q=' + a + '&navigate=yes">Waze</a></div>' : '')
+      + (d.acces ? '<p class="pre" style="margin:12px 0 0">🔑 ' + esc(d.acces) + '</p>' : '') + '</div>'
+      + (d.travaux ? '<div class="card"><h2>🛠️ Travaux à faire</h2><div class="pre">' + esc(d.travaux) + '</div></div>' : '')
+      + (P.length ? '<div class="card"><h2>📐 Plans (' + P.length + ')</h2><p class="mute" style="margin-top:-6px">Touchez un plan pour l\'agrandir.</p><div class="gr">' + P.map((m, i) => th(m, i)).join('') + '</div></div>' : '')
+      + (F.length ? '<div class="card"><h2>📷 Photos (' + F.length + ')</h2><div class="gr">' + F.map((m, i) => th(m, P.length + i)).join('') + '</div></div>' : '')
+      + (V.length ? '<div class="card"><h2>🎥 Vidéos (' + V.length + ')</h2>' + V.map((m) => '<video controls playsinline preload="metadata" src="' + esc(m.url) + '"></video>').join('<div style="height:10px"></div>') + '</div>' : '')
+      + '<p class="foot">Document transmis par AS CLIMVENTIL pour ce chantier.<br>Merci de ne pas le diffuser. Lien valable jusqu\'au ' + new Date(d.exp).toLocaleDateString('fr-FR') + '.</p>';
+  }).catch(() => stop('Dossier indisponible', 'Réessayez plus tard ou appelez-nous au 06 99 09 58 97.'));
+})();
+</script>
+</body>
+</html>
