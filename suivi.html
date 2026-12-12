@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Votre technicien arrive – AS CLIMVENTIL</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{color-scheme:light;--ink:#10212b;--mute:#5b6b76;--line:#dde3e8;--bp:#1f63c9;--ok:#1d7a4c;--bg:#f4f6f8}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.top{display:flex;align-items:center;gap:12px;padding:12px 16px;background:#fff;border-bottom:1px solid var(--line)}
+.top img{width:44px;height:44px}
+.top b{display:block;font-size:20px;letter-spacing:.01em}
+.top small{color:var(--mute)}
+.top a{margin-left:auto;background:var(--bp);color:#fff;text-decoration:none;font-weight:700;padding:10px 14px;border-radius:10px;white-space:nowrap}
+#map{height:52vh;min-height:280px;background:#e5e9ec}
+.card{background:#fff;margin:-28px 12px 16px;position:relative;z-index:500;border-radius:16px;padding:16px 18px;box-shadow:0 6px 24px rgba(0,0,0,.12)}
+.st{font-size:22px;font-weight:800;margin:0 0 4px}
+.eta{font-size:34px;font-weight:800;color:var(--bp);line-height:1.1}
+.mute{color:var(--mute);font-size:14px}
+.ok .st{color:var(--ok)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#2ecc71;margin-right:6px;animation:p 1.6s infinite}
+@keyframes p{0%{box-shadow:0 0 0 0 rgba(46,204,113,.6)}70%{box-shadow:0 0 0 10px rgba(46,204,113,0)}100%{box-shadow:0 0 0 0 rgba(46,204,113,0)}}
+.van{font-size:30px;line-height:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.3))}
+.home{font-size:26px;line-height:1}
+</style>
+</head>
+<body>
+<div class="top"><img src="logo.png" alt="AS CLIMVENTIL"><div><b>AS CLIMVENTIL</b><small>Climatisation · VMC</small></div><a href="tel:+33699095897">📞 Appeler</a></div>
+<div id="map"></div>
+<div class="card" id="card"><p class="st">Chargement…</p></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<script>
+(function () {
+  const card = document.getElementById('card');
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const tok = new URLSearchParams(location.search).get('t') || '';
+  const show = (h, ok) => { card.className = 'card' + (ok ? ' ok' : ''); card.innerHTML = h; };
+  if (!/^[a-z0-9]{12,40}$/.test(tok)) { show('<p class="st">Lien incomplet</p><p class="mute">Ouvrez le lien reçu par SMS en entier, ou appelez-nous au 06 99 09 58 97.</p>'); return; }
+  const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([48.74, 2.42], 11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+  const ic = (h, c) => L.divIcon({ html: '<div class="' + c + '">' + h + '</div>', className: '', iconSize: [34, 34], iconAnchor: [17, 17] });
+  let van = null, home = null, fitted = false, eta = null, etaAt = 0, etaFrom = null, D = null;
+  const dist = (a, b) => { const R = 6371e3, r = Math.PI / 180, x = (b.lat - a.lat) * r, y = (b.lng - a.lng) * r; const h = Math.sin(x / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(y / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+  const hm = (t) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', ' h ');
+  async function route(p, d) {
+    if (etaFrom && Date.now() - etaAt < 60000 && dist(etaFrom, p) < 300) return;
+    etaAt = Date.now(); etaFrom = p;
+    try {
+      const r = await fetch('https://router.project-osrm.org/route/v1/driving/' + p.lng + ',' + p.lat + ';' + d.lng + ',' + d.lat + '?overview=false');
+      const j = await r.json(); if (j.routes && j.routes[0]) { eta = j.routes[0].duration * 1.35; render(); return; }
+    } catch (e) {}
+    eta = dist(p, d) * 1.4 / (25000 / 3600); render();
+  }
+  function render() {
+    const d = D; if (!d) return;
+    if (d.statut === 'arrive') { show('<p class="st">✅ Votre technicien est arrivé</p><p class="mute">' + esc(d.tech ? d.tech.split(' ')[0] + ' est' : 'Il est') + ' sur place' + (d.arrive ? ' depuis ' + hm(d.arrive) : '') + '. Merci pour votre confiance.</p>', true); return; }
+    if (d.statut !== 'en route' || (d.exp || 0) < Date.now()) { show('<p class="st">Ce suivi est terminé</p><p class="mute">Pour toute question, appelez-nous au 06 99 09 58 97.</p>'); return; }
+    const p = d.pos, age = p ? Date.now() - p.t : null;
+    let h = '<p class="st"><span class="dot"></span>Votre technicien est en route</p>';
+    if (p && d.dest && eta != null) { const m = Math.max(1, Math.round(eta / 60)); h += '<div class="eta">vers ' + hm(Date.now() + eta * 1000) + '</div><p class="mute" style="margin:4px 0 0">Arrivée estimée dans ' + (m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0')) + ' (selon la circulation)</p>'; }
+    else if (!p) h += '<p class="mute">La position du technicien va apparaître dans quelques instants.</p>';
+    if (d.tech) h += '<p class="mute" style="margin-top:8px">🚐 ' + esc(d.tech.split(' ')[0]) + ' · AS CLIMVENTIL</p>';
+    if (age != null && age > 180000) h += '<p class="mute">Dernière position reçue à ' + hm(p.t) + '. Elle se mettra à jour dès que possible.</p>';
+    show(h);
+  }
+  firebase.initializeApp(window.APP_CONFIG.firebase);
+  firebase.firestore().doc('suivi/' + tok).onSnapshot((s) => {
+    if (!s.exists) { show('<p class="st">Lien introuvable</p><p class="mute">Ce suivi n\'existe plus. Appelez-nous au 06 99 09 58 97.</p>'); return; }
+    D = s.data();
+    if (D.dest && !home) home = L.marker([D.dest.lat, D.dest.lng], { icon: ic('🏠', 'home') }).addTo(map);
+    const live = D.statut === 'en route' && D.pos && (D.exp || 0) > Date.now();
+    if (live) {
+      const ll = [D.pos.lat, D.pos.lng];
+      if (!van) van = L.marker(ll, { icon: ic('🚐', 'van') }).addTo(map); else van.setLatLng(ll);
+      if (!fitted) { fitted = true; if (home) map.fitBounds(L.latLngBounds([ll, home.getLatLng()]).pad(.3)); else map.setView(ll, 14); }
+      if (D.dest) route(D.pos, D.dest);
+    } else {
+      if (van) { map.removeLayer(van); van = null; }
+      if (home && !fitted) { fitted = true; map.setView(home.getLatLng(), 15); }
+    }
+    render();
+  }, () => show('<p class="st">Suivi indisponible</p><p class="mute">Appelez-nous au 06 99 09 58 97.</p>'));
+  setInterval(render, 30000);
+})();
+</script>
+</body>
+</html>

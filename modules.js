@@ -161,7 +161,7 @@
     group: (c) => ({ 'En cours': '▶️ En cours', 'En pause': '⏸️ En pause', 'À venir': '📅 À venir', 'Terminé': '✅ Terminés' })[c.statut || 'En cours'] || 'Autres', fold: ['✅ Terminés'],
     card: (c) => `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><b style="font-size:18px;line-height:1.2">${esc(c.nom)}</b>${tag(c.statut || 'En cours', c.statut === 'Terminé' ? '' : c.statut === 'En pause' ? 't-dep' : 't-ent')}</div>
       <small>📍 ${esc(c.adresse || '')}</small>${c.acces ? `<small>🔑 ${esc(c.acces)}</small>` : ''}${c.debut || c.fin ? `<small>📅 ${c.debut ? 'du ' + esc(fmtD(c.debut)) : ''}${c.fin ? ' au ' + esc(fmtD(c.fin)) : ''}</small>` : ''}${owner && (c.client || c.contact || c.tel) ? `<small>🔒 ${esc([c.client, c.contact, c.tel].filter(Boolean).join(' · '))}</small>` : ''}
-      <div class="row">${c.adresse ? `<a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.adresse)}">🧭 Itinéraire</a><a class="btn" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(c.adresse)}&navigate=yes">Waze</a>` : ''}<button class="btn" type="button" data-otdos="${esc(c.id)}">📁 Dossier</button>${c.plan ? `<button class="btn" type="button" data-pxfile="${esc(c.id)}" data-f="plan">Plan</button>` : ''}${owner && telHref(c.tel) ? `<a class="btn" href="${telHref(c.tel)}">📞 Appeler</a>` : ''}${owner ? `<button class="btn" type="button" data-pxedit="${esc(c.id)}">✏️ Modifier</button>` : ''}</div>`,
+      <div class="row">${c.adresse ? `<a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.adresse)}">🧭 Itinéraire</a><a class="btn" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(c.adresse)}&navigate=yes">Waze</a>` : ''}<button class="btn" type="button" data-otdos="${esc(c.id)}">📁 Dossier</button>${c.plan ? `<button class="btn" type="button" data-pxfile="${esc(c.id)}" data-f="plan">Plan</button>` : ''}${owner && telHref(c.tel) ? `<a class="btn" href="${telHref(c.tel)}">📞 Appeler</a>` : ''}${owner ? `<button class="btn" type="button" data-sugo="${esc(c.id)}">📍 Suivi client</button><button class="btn" type="button" data-pxedit="${esc(c.id)}">✏️ Modifier</button>` : ''}</div>`,
   };
 
 
@@ -196,7 +196,7 @@
       <p class="mute" style="font-size:13px;margin:6px 0">Mets seulement les quantités. Elles s'enregistrent toutes seules.${c.matPar ? ' Dernière modif : ' + esc(c.matPar) + '.' : ''}</p>
       ${CX_CAT.map((g) => `<div style="margin:10px 0 4px;font-weight:700">${g.g}</div>` + g.it.map((it) => `<div style="display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--line)"><span style="flex:1;font-size:14px">${esc(it.t)}</span>${cxUnits(it).map(({ u, key }) => `<label style="display:flex;flex-direction:column;align-items:center;font-size:11px;color:var(--mute)"><input type="number" min="0" step="1" inputmode="numeric" data-cxq="${esc(c.id)}" data-k="${esc(key)}" value="${num(m[key]) > 0 ? esc(m[key]) : ''}" placeholder="0" style="width:58px;text-align:center;padding:6px 4px">${esc(u)}</label>`).join('')}</div>`).join('')).join('')}
       <div class="f" style="margin-top:10px"><label for="cx-o-${esc(c.id)}">Autre matériel (un par ligne)</label><textarea id="cx-o-${esc(c.id)}" data-cxo="${esc(c.id)}" rows="3" placeholder="Ex. 2 supports de groupe sur toiture…">${esc(c.matNote || '')}</textarea></div>
-      ${owner ? `<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn p" type="button" data-cxsend="${esc(c.id)}">📤 Envoyer la liste (fournisseur)</button><button class="btn" type="button" data-cxclear="${esc(c.id)}">Vider la liste</button></div>` : ''}
+      ${owner ? `<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn p" type="button" data-cxpdf="${esc(c.id)}">📄 PDF avec logo</button><button class="btn" type="button" data-cxsend="${esc(c.id)}">📤 Envoyer en texte</button><button class="btn" type="button" data-cxclear="${esc(c.id)}">Vider la liste</button></div>` : ''}
       </details>`;
   }
   { const base = P.chantiers.card; P.chantiers.card = (c) => base(c) + cxExtra(c); }
@@ -223,7 +223,7 @@
     if (t.dataset && t.dataset.cxo) { f.doc('chantiers/' + t.dataset.cxo).update({ matNote: t.value.trim().slice(0, 2000), matMaj: Date.now(), matPar: cxMe() }).then(() => toast('Enregistré')).catch(() => toast('Non enregistré')); }
   });
   document.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-cxst],[data-cxsend],[data-cxclear]'); if (!t) return;
+    const t = e.target.closest('[data-cxst],[data-cxsend],[data-cxclear],[data-cxpdf]'); if (!t) return;
     const f = arFs(); if (!f) return;
     if (t.dataset.cxst) {
       const c = list('chantiers').find((x) => x.id === t.dataset.cxst); if (!c || !owner) return; const s = t.dataset.s;
@@ -235,7 +235,8 @@
       } catch (er) { toast('Impossible de changer le statut'); }
       return;
     }
-    const c = list('chantiers').find((x) => x.id === (t.dataset.cxsend || t.dataset.cxclear)); if (!c || !owner) return;
+    const c = list('chantiers').find((x) => x.id === (t.dataset.cxsend || t.dataset.cxclear || t.dataset.cxpdf)); if (!c || !owner) return;
+    if (t.dataset.cxpdf) { try { await cxPdf(c); } catch (er) { toast('PDF impossible : ' + ((er && er.message) || 'erreur')); } return; }
     if (t.dataset.cxclear) { if (!t.dataset.arm) { t.dataset.arm = 1; t.textContent = 'Appuie encore'; return; } await f.doc('chantiers/' + c.id).update({ mat: {}, matNote: '', matMaj: Date.now(), matPar: cxMe() }).catch(() => {}); toast('Liste vidée'); return; }
     const txt = cxText(c);
     try { if (navigator.share) { await navigator.share({ title: 'Matériel ' + c.nom, text: txt }); return; } } catch (er) { if (er && er.name === 'AbortError') return; }
@@ -394,9 +395,10 @@
   P.calculs = { t: 'Charge additionnelle', ic: '🧮', d: 'Fluide à ajouter selon la marque et la longueur de ligne liquide', ot: 1 };
   P.stats = { t: 'Statistiques', ic: '📊', d: 'Interventions, fluides et heures par mois', own: 1, custom: 1 };
   P.pointage = { t: 'Pointage', ic: '🕒', d: 'Heures d\'arrivée et de départ', link: 'heures' };
+  P.suivi = { t: 'Suivi client', ic: '📍', d: 'Lien pour que le client voie arriver le technicien sur une carte', own: 1, custom: 1 };
   P.reglages = { t: 'Réglages', ic: '⚙️', d: 'Lien d\'avis Google', own: 1, custom: 1 };
 
-  const ORDER = ['chat', 'taches', 'docsal', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'clients', 'contrats', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'releve', 'arrivees', 'apprentis', 'heurech', 'rappels', 'bilan', 'stats', 'reglages'];
+  const ORDER = ['chat', 'taches', 'docsal', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'suivi', 'clients', 'contrats', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'releve', 'arrivees', 'apprentis', 'heurech', 'rappels', 'bilan', 'stats', 'reglages'];
 
   /* ---------- rendu ---------- */
   let cur = null, editId = null, month = today().slice(0, 7);
@@ -409,7 +411,7 @@
   }
   const MENU = [
     ['👥 Équipe', ['chat', 'taches', 'messages', 'docsal', 'conges', 'pointage', 'releve', 'arrivees', 'apprentis']],
-    ['🏗️ Chantiers', ['chantiers', 'visites', 'materiel', 'stock', 'reserves', 'attach', 'pv']],
+    ['🏗️ Chantiers', ['chantiers', 'suivi', 'visites', 'materiel', 'stock', 'reserves', 'attach', 'pv']],
     ['❄️ Fluides et technique', ['gaz', 'scan', 'calculs', 'bilan', 'outillage']],
     ['💼 Gestion', ['clients', 'contrats', 'rappels', 'frais', 'vehicules', 'documents', 'heurech', 'stats']],
   ];
@@ -456,11 +458,98 @@
     if (sec.hidden) return;
     const k = (location.hash.split('/')[1] || '');
     const ae = document.activeElement; if (ae && sec.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
-    if (!k) renderMenu(); else if (!$('#px-f') && !$('#dv-f')) renderPage(k);
+    if (!k) renderMenu(); else if (k === 'suivi' && $('#su-f')) suList(); else if (!$('#px-f') && !$('#dv-f')) renderPage(k);
   }
 
   /* ---------- pages sur mesure ---------- */
   const CUSTOM = {};
+  /* ---------- suivi client : le client voit le technicien arriver (comme une livraison) ---------- */
+  const SU_URL = 'https://asclimventil-ui.github.io/terrain/suivi.html?t=';
+  let suPre = null;
+  const suTok = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return [...a].map((b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join(''); };
+  let suAdm = {};
+  const suTechs = () => [{ uid, nom: 'Moi' }, ...Object.entries(suAdm).filter(([u]) => u !== uid).map(([u, n]) => ({ uid: u, nom: n })), ...(cache.rtmembres || []).filter((m) => m.uid && m.uid !== uid).map((m) => ({ uid: m.uid, nom: m.nom || 'Salarié' }))];
+  const suTxt = (d) => `Bonjour${d.client ? ' ' + d.client : ''},\n\nVotre technicien AS CLIMVENTIL${d.tech && d.tech !== 'Moi' ? ' (' + d.tech.split(' ')[0] + ')' : ''} est en route. Suivez son arrivée en direct ici :\n${SU_URL + d.id}\n\nAS CLIMVENTIL - 06 99 09 58 97`;
+  CUSTOM.suivi = () => {
+    if (!cache.suivi) watch('suivi');
+    const p = suPre || {}; suPre = null;
+    sec.innerHTML = pageHead(P.suivi) + `<form class="card" id="su-f">
+      <p class="mute" style="margin:0 0 10px">Le client reçoit un lien. Il voit sur une carte le technicien qui arrive et l'heure d'arrivée estimée. Le partage s'arrête tout seul à l'arrivée, ou au bout de 4 heures.</p>
+      <div class="f"><label for="su-adr">Adresse du client</label><input id="su-adr" required value="${esc(p.adresse || '')}" placeholder="Ex. : 12 rue de la Paix, 94290 Villeneuve-le-Roi"></div>
+      <div class="g2"><div class="f"><label for="su-cl">Nom du client (facultatif)</label><input id="su-cl" value="${esc(p.client || '')}" placeholder="Ex. : M. Dupont"></div>
+      <div class="f"><label for="su-tel">Portable du client (pour le SMS)</label><input id="su-tel" type="tel" value="${esc(p.tel || '')}" placeholder="06…"></div></div>
+      <div class="f"><label for="su-tech">Qui part chez le client ?</label><select id="su-tech">${suTechs().map((m) => `<option value="${esc(m.uid)}">${esc(m.nom)}</option>`).join('')}</select><small class="mute">C'est son téléphone qui envoie la position : il doit garder l'appli ouverte pendant le trajet.</small></div>
+      <input type="hidden" id="su-ch" value="${esc(p.chantier || '')}"><input type="hidden" id="su-nom" value="${esc(p.nom || '')}">
+      <button class="btn p w" type="submit">📍 Créer le lien et l'envoyer au client</button></form>
+      <div class="px-gh">En cours</div><div id="su-list"></div>`;
+    suList();
+  };
+  function suList() {
+    const el = $('#su-list'); if (!el) return;
+    const now = Date.now(), L = (cache.suivi || []).filter((d) => d.statut === 'en route' && (d.exp || 0) > now).sort((a, b) => (b.cree || 0) - (a.cree || 0));
+    el.innerHTML = L.length ? L.map((d) => `<div class="px-it"><b>${esc(d.client || d.nom || d.adresse)}</b><small>📍 ${esc(d.adresse || '')}</small><small>🚐 ${esc(d.tech || '')} · ${d.pos ? 'position reçue à ' + new Date(d.pos.t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : 'en attente de la position'}</small>
+      <div class="row"><button class="btn" type="button" data-sushare="${esc(d.id)}">📤 Renvoyer le lien</button><a class="btn" target="_blank" rel="noopener" href="${SU_URL + esc(d.id)}">👁️ Voir</a><button class="btn r" type="button" data-sustop="${esc(d.id)}">Arrêter</button></div></div>`).join('') : '<div class="empty">Aucun suivi en cours.</div>';
+  }
+  async function suShare(d, tel) {
+    const txt = suTxt(d);
+    try { if (navigator.share) { await navigator.share({ title: 'Suivi AS CLIMVENTIL', text: txt }); return; } } catch (er) { if (er && er.name === 'AbortError') return; }
+    const n = String(tel || d.tel || '').replace(/[^\d+]/g, '');
+    location.href = n ? 'sms:' + n + '?body=' + encodeURIComponent(txt) : 'mailto:?subject=' + encodeURIComponent('Votre technicien AS CLIMVENTIL arrive') + '&body=' + encodeURIComponent(txt);
+  }
+  async function suGeo(a) {
+    try { const r = await fetch('https://api-adresse.data.gouv.fr/search/?limit=1&q=' + encodeURIComponent(a)); const j = await r.json(); const f = j.features && j.features[0]; if (f && f.properties.score > .35) return { lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] }; } catch (e) {}
+    return null;
+  }
+  document.addEventListener('submit', async (e) => {
+    if (!e.target || e.target.id !== 'su-f') return; e.preventDefault(); if (!owner) return;
+    const v = (id) => ($('#' + id).value || '').trim(), adr = v('su-adr'); if (!adr) return toast('Mets l\'adresse du client');
+    const sel = $('#su-tech'), techUid = sel.value, tech = sel.options[sel.selectedIndex].text;
+    const b = e.target.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'Création du lien…';
+    try {
+      const dest = await suGeo(adr); if (!dest) toast('Adresse non trouvée sur la carte : le client verra quand même le technicien');
+      const id = suTok(), d = { adresse: adr, client: v('su-cl'), uid: techUid, tech: tech === 'Moi' ? (cxMe() || 'Le technicien') : tech, statut: 'en route', dest: dest || null, cree: Date.now(), exp: Date.now() + 4 * 3600e3, par: uid, chantier: v('su-ch'), nom: v('su-nom') };
+      await db.doc('suivi/' + id).set(d);
+      toast('Lien créé'); await suShare({ id, ...d }, v('su-tel'));
+      CUSTOM.suivi();
+    } catch (er) { toast('Impossible de créer le lien'); b.disabled = false; b.textContent = '📍 Créer le lien et l\'envoyer au client'; }
+  });
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-sugo],[data-sushare],[data-sustop],[data-suarr],[data-suend]'); if (!t) return;
+    if (t.dataset.sugo) { const c = list('chantiers').find((x) => x.id === t.dataset.sugo); if (c) suPre = { adresse: c.adresse, client: c.contact || c.client || '', tel: c.tel || '', chantier: c.id, nom: c.nom }; location.hash = '#plus/suivi'; return; }
+    if (t.dataset.sushare) { const d = (cache.suivi || []).find((x) => x.id === t.dataset.sushare); if (d) suShare(d); return; }
+    const id = t.dataset.sustop || t.dataset.suarr || t.dataset.suend; if (!id) return;
+    const st = t.dataset.suarr ? 'arrive' : 'fini';
+    try { await db.doc('suivi/' + id).update({ statut: st, maj: Date.now(), pos: firebase.firestore.FieldValue.delete(), ...(st === 'arrive' ? { arrive: Date.now() } : {}) }); toast(st === 'arrive' ? 'Le client voit que tu es arrivé' : 'Suivi arrêté'); } catch (er) { toast('Impossible'); }
+  });
+  // téléphone du technicien : envoie sa position tant qu'un suivi est actif
+  let suMine = [], suGeoW = null, suLast = 0, suLastPos = null, suLock = null;
+  const suDist = (a, b) => { const R = 6371e3, r = Math.PI / 180, dLa = (b.lat - a.lat) * r, dLo = (b.lng - a.lng) * r; const h = Math.sin(dLa / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+  function suWatch() {
+    if (!db || !uid) return;
+    if (owner) { const me = /^asclimventil@/i.test(email) ? 'André' : /counininha/i.test(email) ? 'Céline' : (email || 'Gérant'); db.doc('config/admins').set({ [uid]: me }, { merge: true }).catch(() => {}); db.doc('config/admins').onSnapshot((d) => { suAdm = (d.exists && d.data()) || {}; }, () => {}); }
+    db.collection('suivi').where('uid', '==', uid).where('statut', '==', 'en route').onSnapshot((s) => {
+      const now = Date.now(); suMine = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((d) => (d.exp || 0) > now);
+      s.docs.filter((d) => (d.data().exp || 0) <= now).forEach((d) => d.ref.update({ statut: 'fini', maj: now, pos: firebase.firestore.FieldValue.delete() }).catch(() => {}));
+      suRun();
+    }, () => {});
+  }
+  function suRun() {
+    let ban = document.getElementById('su-ban');
+    if (!suMine.length) { if (ban) ban.remove(); if (suGeoW !== null) { navigator.geolocation.clearWatch(suGeoW); suGeoW = null; } if (suLock) { suLock.release().catch(() => {}); suLock = null; } return; }
+    if (!ban) { ban = document.createElement('div'); ban.id = 'su-ban'; ban.style.cssText = 'position:sticky;top:0;z-index:40;background:#1f63c9;color:#fff;padding:10px 14px;font-weight:600'; const hd = document.querySelector('header.top'); if (hd) hd.after(ban); else document.body.prepend(ban); }
+    ban.innerHTML = suMine.map((d) => `<div style="max-width:760px;margin:0 auto">📍 Le client ${esc(d.client || '')} voit ta position jusqu'à ton arrivée. <span style="font-weight:400">Garde l'appli ouverte.</span><div style="display:flex;gap:8px;margin-top:6px"><button class="btn" type="button" data-suarr="${esc(d.id)}" style="background:#fff;color:#1f63c9;border:0;min-height:38px">✅ Je suis arrivé</button><button class="btn" type="button" data-suend="${esc(d.id)}" style="background:transparent;color:#fff;border-color:#fff;min-height:38px">Arrêter</button></div></div>`).join('');
+    if (suGeoW === null && navigator.geolocation) {
+      suGeoW = navigator.geolocation.watchPosition((p) => {
+        const pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy || 0), v: p.coords.speed || null, t: Date.now() }, now = Date.now();
+        const moved = !suLastPos || suDist(suLastPos, pos) > 40;
+        if (now - suLast < 15000 && !(moved && now - suLast > 5000)) return;
+        suLast = now; suLastPos = pos;
+        suMine.forEach((d) => { const arr = d.dest && suDist(pos, d.dest) < 120; db.doc('suivi/' + d.id).update(arr ? { pos: firebase.firestore.FieldValue.delete(), statut: 'arrive', arrive: now, maj: now } : { pos, maj: now }).catch(() => {}); if (arr) toast('Arrivé : le client est prévenu'); });
+      }, (er) => { if (er && er.code === 1) toast('Autorise la position pour que le client te voie arriver'); }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+    }
+    if (!suLock && navigator.wakeLock) navigator.wakeLock.request('screen').then((l) => { suLock = l; l.addEventListener('release', () => { suLock = null; }); }).catch(() => {});
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && suMine.length) { suLast = 0; suRun(); } });
   CUSTOM.reglages = () => {
     sec.innerHTML = pageHead(P.reglages) + `<form class="card" id="rg-f">
       <div class="f"><label for="rg-avis">Lien vers ta page d'avis Google</label><input id="rg-avis" value="${esc(cfg.avis || '')}" placeholder="https://g.page/r/…"></div>
@@ -1164,6 +1253,50 @@
   function dvSum() { const el = $('#dv-sum'); if (!el) return; dvRead(); const t = dvTot({ lignes: dvLines, tva: $('#dv-t').value }); el.innerHTML = `Total HT <b>${eur(t.ht)}</b> · ${t.r ? 'TVA ' + eur(t.tva) + ' · TTC <b>' + eur(t.ttc) + '</b>' : 'TVA autoliquidée'} · acompte 40 % : ${eur(t.ttc * .4)}`; }
   let plP = null; const loadPdfLib = () => plP || (plP = new Promise((ok, ko) => { if (window.PDFLib) return ok(window.PDFLib); const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js'; s.onload = () => ok(window.PDFLib); s.onerror = () => { plP = null; ko(new Error('Module PDF indisponible')); }; document.head.appendChild(s); }));
   const logoP = () => fetch('logo.png').then((r) => r.arrayBuffer()).catch(() => null);
+  async function cxPdf(c) {
+    if (!dl) return toast('Téléchargement indisponible');
+    const m = c.mat || {}, rows = [];
+    CX_CAT.forEach((g) => { const it = []; g.it.forEach((x) => cxUnits(x).forEach(({ u, key }) => { if (num(m[key]) > 0) it.push([x.t, u, String(m[key])]); })); if (it.length) rows.push([g.g.replace(/^\S+\s+/, ''), it]); });
+    const autres = String(c.matNote || '').split('\n').map((x) => x.trim()).filter(Boolean);
+    if (!rows.length && !autres.length) return toast('La liste est vide : mets des quantités d\'abord');
+    toast('Préparation du PDF…');
+    const [L, lg] = await Promise.all([loadPdfLib(), logoP()]);
+    const doc = await L.PDFDocument.create(), F = await doc.embedFont(L.StandardFonts.Helvetica), B = await doc.embedFont(L.StandardFonts.HelveticaBold);
+    const blue = L.rgb(.12, .39, .79), ink = L.rgb(.1, .13, .17), grey = L.rgb(.42, .45, .48), line = L.rgb(.86, .89, .91), soft = L.rgb(.93, .96, 1), PW = 595.28, PH = 841.89, M = 36, W = PW - 2 * M;
+    const clean = (x) => String(x ?? '').replace(/[^\n\x20-\x7E\xA0-\xFFŒœ€‘’“”–—…•]/g, '').trim();
+    let im = null; if (lg) { try { im = await doc.embedPng(lg); } catch (e) {} }
+    let pg, t, n = 0;
+    const txt = (x, X, top, sz = 10, f = F, col = ink, al) => { x = clean(x); const w = f.widthOfTextAtSize(x, sz); pg.drawText(x, { x: al === 'r' ? X - w : X, y: PH - top - sz * .8, size: sz, font: f, color: col }); };
+    const fit = (x, sz, w, f = F) => { x = clean(x); while (x && f.widthOfTextAtSize(x, sz) > w) x = x.slice(0, -2); return x; };
+    const newPage = () => {
+      pg = doc.addPage([PW, PH]); n++;
+      if (im) pg.drawImage(im, { x: M, y: PH - 96, width: 64, height: 64 });
+      txt('AS CLIMVENTIL', 110, 36, 15, B, blue);
+      ['Climatisation - VMC - Installation, dépannage, entretien', '8 avenue de la Carelle, 94290 Villeneuve-le-Roi', '06 99 09 58 97 - asclimventil@yahoo.com - asclimventil.fr'].forEach((l, k) => txt(l, 110, 56 + k * 12, 9, F, grey));
+      txt('LISTE DE MATÉRIEL', PW - M, 36, 15, B, ink, 'r'); txt(new Date().toLocaleDateString('fr-FR'), PW - M, 56, 10, F, grey, 'r');
+      pg.drawLine({ start: { x: M, y: PH - 108 }, end: { x: PW - M, y: PH - 108 }, thickness: 1.2, color: blue });
+      t = 120;
+      if (n === 1) {
+        pg.drawRectangle({ x: M, y: PH - t - 46, width: W, height: 46, color: soft });
+        txt('Chantier', M + 10, t + 8, 9, F, grey); txt(fit(c.nom, 12, W - 90, B), M + 80, t + 7, 12, B);
+        txt('Adresse', M + 10, t + 27, 9, F, grey); txt(fit(c.adresse || '', 10, W - 90), M + 80, t + 27, 10);
+        t += 60;
+      }
+      pg.drawRectangle({ x: M, y: PH - t - 20, width: W, height: 20, color: blue });
+      txt('Désignation', M + 8, t + 6, 9.5, B, L.rgb(1, 1, 1)); txt('Conditionnement', M + W - 170, t + 6, 9.5, B, L.rgb(1, 1, 1)); txt('Quantité', PW - M - 8, t + 6, 9.5, B, L.rgb(1, 1, 1), 'r');
+      t += 24;
+    };
+    const need = (h) => { if (t + h > PH - 60) newPage(); };
+    newPage();
+    const row = (a, b, q) => { need(20); txt(fit(a, 10, W - 200), M + 8, t + 4, 10); txt(b, M + W - 170, t + 4, 10, F, grey); txt(q, PW - M - 8, t + 3, 11, B, ink, 'r'); pg.drawLine({ start: { x: M, y: PH - t - 18 }, end: { x: PW - M, y: PH - t - 18 }, thickness: .6, color: line }); t += 20; };
+    rows.forEach(([g, it]) => { need(44); txt(g.toUpperCase(), M + 8, t + 6, 9, B, blue); t += 20; it.forEach((r) => row(...r)); t += 4; });
+    if (autres.length) { need(44); txt('AUTRE MATÉRIEL', M + 8, t + 6, 9, B, blue); t += 20; autres.forEach((a) => row(a, '', '')); }
+    const nb = rows.reduce((x, r) => x + r[1].length, 0) + autres.length;
+    need(30); t += 8; txt(nb + ' ligne' + (nb > 1 ? 's' : ''), M + 8, t, 9, F, grey);
+    doc.getPages().forEach((p2, i) => { pg = p2; txt('AS CLIMVENTIL SASU au capital de 30 000 € - SIRET 895 116 002 00018 - TVA FR18895116002', M, PH - 30, 7, F, grey); txt('Page ' + (i + 1) + ' / ' + n, PW - M, PH - 30, 7, F, grey, 'r'); });
+    const out = await doc.save();
+    await dl.save({ filename: safeName('Liste materiel ' + c.nom) + '.pdf', data: new Blob([out], { type: 'application/pdf' }), text: 'Bonjour,\n\nVeuillez trouver ci-joint la liste de matériel pour le chantier ' + c.nom + '.\n\nCordialement,\nAS CLIMVENTIL' });
+  }
   async function pvPdf(d) {
     if (!dl) return toast('Téléchargement indisponible');
     toast('Préparation du PV…');
@@ -1430,7 +1563,7 @@
       const u = await window.claude.use('user'); owner = await u.isOwner(); uid = await u.id(); email = (u.email && await u.email()) || '';
     } catch (e) { return; }
     if (!db) return;
-    watch('messages'); watch('chantiers'); if (owner) watch('chantiersPriv'); arWatch(); chWatch(); dsWatch();
+    watch('messages'); watch('chantiers'); if (owner) watch('chantiersPriv'); arWatch(); chWatch(); dsWatch(); suWatch();
     if (owner) {
       ['vehicules', 'contrats', 'documents', 'stock', 'clients', 'outillage'].forEach((c) => watch(c));
       watch('conges', 1);
