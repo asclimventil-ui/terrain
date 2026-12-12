@@ -211,7 +211,7 @@ details.pl summary{cursor:pointer;font-weight:700;color:var(--dk)}
   function zoneCheck() {
     var el = document.getElementById('zn'), a = document.getElementById('ad'); if (!el || !a) return Promise.resolve(null);
     var v = a.value; return checkZone(v).then(function (z) { if (!document.getElementById('ad') || document.getElementById('ad').value !== v) return z; zone = z;
-      el.innerHTML = !z.trouve ? (z.raison === 'Adresse trop courte' ? '' : '<div class="zone ko">' + esc(z.raison) + ' : vérifiez l\'adresse (rue, code postal, ville).</div>') : z.ok ? '<div class="zone ok">✅ ' + esc(z.adresse) + ' : nous intervenons chez vous.</div>' : '<div class="zone ko">⛔ ' + esc(z.adresse) + ' : c\'est hors de notre zone (Île-de-France et moins de 2 h de Paris). Appelez-nous pour en parler.</div>';
+      el.innerHTML = !z.trouve ? (z.raison === 'Adresse trop courte' ? '' : '<div class="zone ko">' + esc(z.raison) + ' : vérifiez l\'adresse (rue, code postal, ville).</div>') : z.ok ? '<div class="zone ok">✅ ' + esc(z.cp + ' ' + z.ville) + ' : nous intervenons chez vous.</div>' : '<div class="zone ko">⛔ ' + esc(z.cp + ' ' + z.ville) + ' : c\'est hors de notre zone (Île-de-France et moins de 2 h de Paris). Appelez-nous pour en parler.</div>';
       return z; });
   }
   function drawPh() { var el = document.getElementById('ph'); if (!el) return; el.innerHTML = photos.map(function (p, i) { return '<div><img src="' + p + '" alt=""><button type="button" data-rm="' + i + '">×</button></div>'; }).join(''); }
@@ -236,7 +236,7 @@ details.pl summary{cursor:pointer;font-weight:700;color:var(--dk)}
       if (z && z.trouve && !z.ok) { b.disabled = false; st.textContent = 'Adresse hors de notre zone : appelez-nous au ' + TELF + '.'; return; }
       st.textContent = 'Envoi…';
       var typ = slot ? 'rdv' : mode;
-      return sendDemande({ type: typ, motif: mode, texte: tx, photos: photos, nom: o.nom, tel: o.tel, email: o.email, adresse: (z && z.adresse) || o.adresse, km: z && z.km, creneau: slot }).then(function () {
+      return sendDemande({ type: typ, motif: mode, texte: tx, photos: photos, nom: o.nom, tel: o.tel, email: o.email, adresse: o.adresse, km: z && z.km, creneau: slot }).then(function () {
         app.innerHTML = '<div class="card" style="text-align:center"><div style="font-size:52px">✅</div><h1>C\'est envoyé !</h1><p>' + (slot ? 'Vous avez demandé le <b>' + esc(slotTxt(slot)) + '</b>. André vous confirme le rendez-vous très vite.' : 'André a reçu votre demande et vous recontacte rapidement.') + '</p>'
           + (mode === 'depannage' ? '<a class="btn r w" href="tel:' + TEL + '" style="margin-bottom:10px">📞 C\'est urgent : appeler maintenant</a>' : '')
           + '<button class="btn p w" type="button" data-home>Retour à l\'accueil</button></div>';
@@ -286,7 +286,7 @@ details.pl summary{cursor:pointer;font-weight:700;color:var(--dk)}
     ].join('\n\n');
   }
   var TOOLS = {
-    verifier_zone: function (a) { return checkZone(a.adresse).then(function (z) { return z.trouve ? { dans_la_zone: z.ok, adresse_trouvee: z.adresse, distance_km_de_paris: z.km } : { dans_la_zone: null, erreur: z.raison }; }); },
+    verifier_zone: function (a) { return checkZone(a.adresse).then(function (z) { return z.trouve ? { dans_la_zone: z.ok, ville: z.cp + ' ' + z.ville, distance_km_de_paris: z.km } : { dans_la_zone: null, erreur: z.raison }; }); },
     creneaux_libres: function (a) { return freeSlots(a.motif, 10).then(function (L) { return { creneaux: L.map(function (c) { return { code: c, texte: slotTxt(c) }; }) }; }); },
     demander_rdv: function (a) {
       return freeSlots(a.motif, 60).then(function (L) {
@@ -294,7 +294,7 @@ details.pl summary{cursor:pointer;font-weight:700;color:var(--dk)}
         if (String(a.telephone || '').replace(/\D/g, '').length < 10) return { ok: false, erreur: 'Numéro de téléphone invalide.' };
         return checkZone(a.adresse).then(function (z) {
           if (z.trouve && !z.ok) return { ok: false, erreur: 'Adresse hors zone.' };
-          return sendDemande({ type: 'rdv', motif: a.motif, texte: a.details || '', nom: a.nom, tel: a.telephone, email: a.email, adresse: z.adresse || a.adresse, km: z.km, creneau: a.creneau, ia: true }).then(function () { return { ok: true, statut: 'Demande envoyée, en attente de confirmation par André.' }; });
+          return sendDemande({ type: 'rdv', motif: a.motif, texte: a.details || '', nom: a.nom, tel: a.telephone, email: a.email, adresse: a.adresse, km: z.km, creneau: a.creneau, ia: true }).then(function () { return { ok: true, statut: 'Demande envoyée, en attente de confirmation par André.' }; });
         });
       });
     },

@@ -4,7 +4,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const fs = () => firebase.firestore();
-  const toast = (m) => (window.toast ? window.toast(m) : alert(m));
+  const toast = (m) => { if (typeof window.toast === 'function') return window.toast(m); const t = document.getElementById('toast'); if (t && t.classList) { t.textContent = m; t.classList.add('on'); clearTimeout(toast.k); toast.k = setTimeout(() => t.classList.remove('on'), 2600); } };
   const URL0 = 'https://asclimventil-ui.github.io/terrain/client.html?k=';
   const tok = () => { const a = 'abcdefghijkmnpqrstuvwxyz23456789'; let s = ''; crypto.getRandomValues(new Uint8Array(20)).forEach((x) => { s += a[x % a.length]; }); return s; };
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };

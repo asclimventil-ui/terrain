@@ -5,7 +5,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const fs = () => firebase.firestore();
-  const toast = (m) => { if (window.toast) return window.toast(m); const t = document.createElement('div'); t.textContent = m; t.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#222;color:#fff;padding:12px 16px;border-radius:12px;z-index:100000;font-size:15px;max-width:90vw'; document.body.appendChild(t); setTimeout(() => t.remove(), 3500); };
+  const toast = (m) => { if (typeof window.toast === 'function') return window.toast(m); const t = document.createElement('div'); t.textContent = m; t.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#222;color:#fff;padding:12px 16px;border-radius:12px;z-index:100000;font-size:15px;max-width:90vw'; document.body.appendChild(t); setTimeout(() => t.remove(), 3500); };
   const FIN_URL = 'https://asclimventil-ui.github.io/terrain/fin.html?t=';
   const TARIF0 = { mono: 150, multiG: 150, multiUI: 50, vrvG: 300, vrvUI: 40 };
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
