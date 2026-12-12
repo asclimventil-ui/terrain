@@ -21,11 +21,25 @@
   /* ---------- styles ---------- */
   const css = document.createElement('style');
   css.textContent = `
-  .px-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  .px-tile{display:flex;flex-direction:column;gap:4px;align-items:flex-start;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;min-height:96px;cursor:pointer;color:inherit;font:inherit}
-  .px-tile b{font:700 19px/1.1 "Barlow Condensed",sans-serif}.px-tile small{color:var(--mute);font-size:13px;line-height:1.3}
-  .px-tile .px-ic{font-size:22px}
-  .px-tile .px-badge{background:var(--hp);color:#fff;border-radius:20px;padding:0 8px;font-size:12px;font-weight:700}
+  .px-menu{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .px-tile{position:relative;display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 6px;min-height:96px;cursor:pointer;color:inherit;font:inherit;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+  .px-tile:active{transform:scale(.97)}
+  .px-tile b{font:700 15px/1.15 Barlow,sans-serif;overflow-wrap:anywhere}.px-tile small{display:none}
+  .px-tile .px-ic{font-size:28px;line-height:1}
+  .px-tile .px-badge{position:absolute;top:6px;right:6px;background:var(--hp);color:#fff;border-radius:20px;padding:0 7px;font-size:12px;font-weight:700;line-height:20px;min-width:20px}
+  .px-tile .px-badge:empty{display:none}
+  .px-gh{display:flex;align-items:center;gap:8px;font:700 20px/1.1 "Barlow Condensed",sans-serif;margin:18px 0 8px}
+  .px-n{font:600 13px/20px Barlow,sans-serif;color:var(--mute);background:var(--soft);border-radius:20px;padding:0 8px}
+  .px-gr>summary{cursor:pointer;list-style:none}.px-gr>summary::-webkit-details-marker{display:none}.px-gr>summary::after{content:'▾';color:var(--mute);font-size:16px}
+  .px-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+  .px-card>b{display:flex;align-items:center;gap:6px;font:700 19px/1.15 "Barlow Condensed",sans-serif;margin-bottom:4px}
+  .px-line{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line);color:inherit;text-decoration:none;font-size:15px}
+  .px-line:first-of-type{border-top:0}.px-line span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.px-line i{font-style:normal;color:var(--mute);font-size:13px;white-space:nowrap}
+  button.px-line{width:100%;background:none;border:0;border-top:1px solid var(--line);text-align:left;cursor:pointer;font:inherit;color:inherit;min-height:42px}
+  .px-sub{font:700 12px/1 Barlow,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:12px 0 2px}
+  .px-sub+.px-line{border-top:0}
+  #px-top:empty,#px-home:empty{display:none}#px-home{margin-top:16px}
+  @media(max-width:340px){.px-menu{grid-template-columns:repeat(2,minmax(0,1fr))}}
   .px-it{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px}
   .px-it b{display:block;font-size:17px}.px-it small{display:block;color:var(--mute);font-size:14px}
   .px-it .row{margin-top:8px;gap:6px}.px-it .row .btn{min-height:40px;padding:0 12px;font-size:14px;text-decoration:none}
@@ -79,9 +93,21 @@
     if (mine && !owner) q = q.where('auteur', '==', uid);
     subs[coll] = q.limit(800).onSnapshot((s) => { cache[coll] = s.docs.map((d) => ({ id: d.id, ...d.data() })); refresh(); }, () => { cache[coll] = cache[coll] || []; });
   }
-  const list = (c) => cache[c] || [];
-  const save = async (coll, id, data) => { data.maj = Date.now(); if (id) await db.doc(coll + '/' + id).set(data, { merge: true }); else { data.cree = Date.now(); if (!data.auteur) data.auteur = uid; const r = await db.collection(coll).add(data); return r.id; } return id; };
-  const del = (coll, id) => db.doc(coll + '/' + id).delete();
+  // coordonnées des clients des chantiers : rangées à part (chantiersPriv), lisibles par le gérant seulement
+  const CX_PRIV = ['client', 'contact', 'tel'];
+  const list = (c) => {
+    const L = cache[c] || []; if (c !== 'chantiers' || !owner || !(cache.chantiersPriv || []).length) return L;
+    const pv = {}; cache.chantiersPriv.forEach((x) => { pv[x.id] = x; });
+    return L.map((x) => { const q = pv[x.id]; if (!q) return x; const o = { ...x }; CX_PRIV.forEach((k) => { if (q[k] !== undefined) o[k] = q[k]; }); return o; });
+  };
+  const save = async (coll, id, data) => {
+    data.maj = Date.now(); const pv = {};
+    if (coll === 'chantiers') CX_PRIV.forEach((k) => { if (k in data) { pv[k] = data[k]; if (id) data[k] = firebase.firestore.FieldValue.delete(); else delete data[k]; } });
+    if (id) await db.doc(coll + '/' + id).set(data, { merge: true }); else { data.cree = Date.now(); if (!data.auteur) data.auteur = uid; const r = await db.collection(coll).add(data); id = r.id; }
+    if (coll === 'chantiers' && owner && Object.keys(pv).length) await db.doc('chantiersPriv/' + id).set(pv, { merge: true });
+    return id;
+  };
+  const del = (coll, id) => { if (coll === 'chantiers' && owner) db.doc('chantiersPriv/' + id).delete().catch(() => {}); return db.doc(coll + '/' + id).delete(); };
 
   /* ---------- formulaire générique ---------- */
   function fieldHtml(f, v) {
@@ -129,11 +155,13 @@
 
   // Chantiers en cours : adresses pour toute l'équipe
   P.chantiers = {
-    t: 'Chantiers', ic: '🏗️', d: 'Adresses, accès et contacts des chantiers en cours', coll: 'chantiers', addOwnerOnly: 1,
-    fields: [{ k: 'nom', l: 'Nom du chantier', req: 1, ph: 'Ex. : Immeuble Épicure, Caviste Chennevières…' }, { k: 'client', l: 'Client', list: 'clients' }, { k: 'adresse', l: 'Adresse du chantier', req: 1 }, { k: 'acces', l: 'Accès (code, étage, parking, clés…)', t: 'area' }, { k: 'contact', l: 'Contact sur place' }, { k: 'tel', l: 'Téléphone du contact', t: 'tel' }, { k: 'debut', l: 'Début', t: 'date' }, { k: 'fin', l: 'Fin prévue', t: 'date' }, { k: 'statut', l: 'Statut', t: 'select', o: ['À venir', 'En cours', 'En pause', 'Terminé'] }, { k: 'travaux', l: 'Travaux à faire (visible par l\'équipe, sans prix)', t: 'area' }, { k: 'plan', l: 'Plan ou photo de l\'accès (facultatif)', t: 'file', pdf: false }],
-    sort: (a, b) => ['En cours', 'En pause', 'À venir', 'Terminé'].indexOf(a.statut || 'En cours') - ['En cours', 'En pause', 'À venir', 'Terminé'].indexOf(b.statut || 'En cours') || String(a.nom).localeCompare(String(b.nom)),
-    card: (c) => `${tag(c.statut || 'En cours', c.statut === 'Terminé' ? '' : 't-ent')}<b>${esc(c.nom)}</b>${c.client ? `<small>${esc(c.client)}</small>` : ''}<small>📍 ${esc(c.adresse || '')}</small>${c.acces ? `<small>🔑 ${esc(c.acces)}</small>` : ''}${c.contact || c.tel ? `<small>👤 ${esc([c.contact, c.tel].filter(Boolean).join(' · '))}</small>` : ''}${c.debut || c.fin ? `<small>${c.debut ? 'du ' + esc(fmtD(c.debut)) : ''}${c.fin ? ' au ' + esc(fmtD(c.fin)) : ''}</small>` : ''}
-      <div class="row">${c.adresse ? `<a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.adresse)}">Itinéraire</a><a class="btn" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(c.adresse)}&navigate=yes">Waze</a>` : ''}${telHref(c.tel) ? `<a class="btn" href="${telHref(c.tel)}">Appeler</a>` : ''}${c.plan ? `<button class="btn" type="button" data-pxfile="${esc(c.id)}" data-f="plan">Plan</button>` : ''}<button class="btn p" type="button" data-otdos="${esc(c.id)}">📁 Dossier</button>${owner ? `<button class="btn" type="button" data-pxedit="${esc(c.id)}">Modifier</button>` : ''}</div>`,
+    t: 'Chantiers', ic: '🏗️', d: 'Adresse, accès, travaux à faire et liste de matériel', coll: 'chantiers', addOwnerOnly: 1,
+    fields: [{ k: 'nom', l: 'Nom du chantier', req: 1, ph: 'Ex. : Immeuble Épicure, Caviste Chennevières…' }, { k: 'adresse', l: 'Adresse du chantier', req: 1 }, { k: 'acces', l: 'Accès (code, étage, parking, clés…)', t: 'area' }, { k: 'debut', l: 'Début', t: 'date' }, { k: 'fin', l: 'Fin prévue', t: 'date' }, { k: 'statut', l: 'Statut', t: 'select', o: ['À venir', 'En cours', 'En pause', 'Terminé'] }, { k: 'travaux', l: 'Travaux à faire (visible par l\'équipe, sans prix)', t: 'area' }, { k: 'plan', l: 'Plan ou photo de l\'accès (facultatif)', t: 'file', pdf: false }, { k: 'client', l: '🔒 Client (toi seulement)', list: 'clients' }, { k: 'contact', l: '🔒 Contact sur place (toi seulement)' }, { k: 'tel', l: '🔒 Téléphone du contact (toi seulement)', t: 'tel' }],
+    sort: (a, b) => ['En cours', 'En pause', 'À venir', 'Terminé'].indexOf(a.statut || 'En cours') - ['En cours', 'En pause', 'À venir', 'Terminé'].indexOf(b.statut || 'En cours') || (b.cree || 0) - (a.cree || 0),
+    group: (c) => ({ 'En cours': '▶️ En cours', 'En pause': '⏸️ En pause', 'À venir': '📅 À venir', 'Terminé': '✅ Terminés' })[c.statut || 'En cours'] || 'Autres', fold: ['✅ Terminés'],
+    card: (c) => `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><b style="font-size:18px;line-height:1.2">${esc(c.nom)}</b>${tag(c.statut || 'En cours', c.statut === 'Terminé' ? '' : c.statut === 'En pause' ? 't-dep' : 't-ent')}</div>
+      <small>📍 ${esc(c.adresse || '')}</small>${c.acces ? `<small>🔑 ${esc(c.acces)}</small>` : ''}${c.debut || c.fin ? `<small>📅 ${c.debut ? 'du ' + esc(fmtD(c.debut)) : ''}${c.fin ? ' au ' + esc(fmtD(c.fin)) : ''}</small>` : ''}${owner && (c.client || c.contact || c.tel) ? `<small>🔒 ${esc([c.client, c.contact, c.tel].filter(Boolean).join(' · '))}</small>` : ''}
+      <div class="row">${c.adresse ? `<a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.adresse)}">🧭 Itinéraire</a><a class="btn" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(c.adresse)}&navigate=yes">Waze</a>` : ''}<button class="btn" type="button" data-otdos="${esc(c.id)}">📁 Dossier</button>${c.plan ? `<button class="btn" type="button" data-pxfile="${esc(c.id)}" data-f="plan">Plan</button>` : ''}${owner && telHref(c.tel) ? `<a class="btn" href="${telHref(c.tel)}">📞 Appeler</a>` : ''}${owner ? `<button class="btn" type="button" data-pxedit="${esc(c.id)}">✏️ Modifier</button>` : ''}</div>`,
   };
 
 
@@ -175,14 +203,17 @@
   // accueil : les chantiers à venir, pour que toute l'équipe sache ce qui arrive
   const cxSeen = () => { try { return JSON.parse(localStorage.getItem('cxSeen') || '[]'); } catch (e) { return []; } };
   function cxHome() {
-    const L = list('chantiers').filter((c) => c.statut === 'À venir').sort((a, b) => (b.cree || 0) - (a.cree || 0));
-    if (!L.length) return '';
-    const vu = cxSeen(), nv = L.filter((c) => !vu.includes(c.id)).length;
-    const ville = (a) => { const m = String(a || '').match(/\d{5}\s*(.+)$/); return m ? m[1] : String(a || ''); };
-    return `<div class="px-msg" style="background:var(--card);border-color:${nv ? '#ff9800' : 'var(--line)'}"><b>🏗️ Chantiers à venir (${L.length})${nv ? ` <span class="px-badge" style="position:static">${nv} nouveau${nv > 1 ? 'x' : ''}</span>` : ''}</b>
-      ${L.slice(0, 6).map((c) => `<small style="display:block;margin-top:4px">${vu.includes(c.id) ? '•' : '🆕'} <b>${esc(c.nom)}</b>${c.adresse && !String(c.nom).includes(ville(c.adresse)) ? ' — ' + esc(ville(c.adresse)) : ''}${c.debut ? ' · à partir du ' + esc(fmtD(c.debut)) : ''}</small>`).join('')}${L.length > 6 ? `<small class="mute">… et ${L.length - 6} autre${L.length - 6 > 1 ? 's' : ''}</small>` : ''}
-      <button class="btn p w" type="button" data-pxgo="chantiers" data-cxseen style="margin-top:8px">Voir les chantiers</button></div>`;
+    const all = list('chantiers'), ec = all.filter((c) => ['En cours', 'En pause'].includes(c.statut || 'En cours')), av = all.filter((c) => c.statut === 'À venir').sort((a, b) => (b.cree || 0) - (a.cree || 0));
+    if (!ec.length && !av.length) return '';
+    const vu = cxSeen(), nv = av.filter((c) => !vu.includes(c.id)).length;
+    const ville = (a) => { const m = String(a || '').match(/\d{5}\s*(.+)$/); return m ? m[1] : ''; };
+    const line = (c, ic) => `<button class="px-line" type="button" data-pxgo="chantiers" data-cxseen><span>${ic} ${esc(c.nom)}</span>${ville(c.adresse) && !String(c.nom).toLowerCase().includes(ville(c.adresse).toLowerCase()) ? `<i>${esc(ville(c.adresse))}</i>` : ''}</button>`;
+    return `<div class="px-card"${nv ? ' style="border-color:#ff9800;border-width:2px"' : ''}><b>🏗️ Chantiers${nv ? ` <span class="px-badge" style="position:static;background:#ff9800;color:#fff;border-radius:20px;padding:0 8px;font:700 13px/22px Barlow,sans-serif">${nv} nouveau${nv > 1 ? 'x' : ''}</span>` : ''}</b>
+      ${ec.length ? `<div class="px-sub">En cours</div>${ec.slice(0, 4).map((c) => line(c, c.statut === 'En pause' ? '⏸️' : '▶️')).join('')}` : ''}
+      ${av.length ? `<div class="px-sub">À venir · ${av.length}</div>${av.slice(0, 5).map((c) => line(c, vu.includes(c.id) ? '📅' : '🆕')).join('')}${av.length > 5 ? `<small class="mute">+ ${av.length - 5} autre${av.length - 5 > 1 ? 's' : ''}</small>` : ''}` : ''}
+      <button class="btn p w" type="button" data-pxgo="chantiers" data-cxseen style="margin-top:10px">Voir les chantiers</button></div>`;
   }
+
   document.addEventListener('click', (e) => { if (!e.target.closest('[data-cxseen]')) return; try { localStorage.setItem('cxSeen', JSON.stringify(list('chantiers').map((c) => c.id))); } catch (er) {} });
   document.addEventListener('toggle', (e) => { const d = e.target; if (d && d.dataset && d.dataset.cxd) { if (d.open) cxOpen.add(d.dataset.cxd); else cxOpen.delete(d.dataset.cxd); } }, true);
   const cxMe = () => { try { const m = (cache.rtmembres || []).find((x) => x.uid === uid); return (m && m.nom) || (owner ? 'le patron' : email) || ''; } catch (e) { return ''; } };
@@ -376,8 +407,30 @@
     if (!p.coll || !p.alerts) { if (k === 'stock') { const n = list('stock').filter((s) => num(s.qte) <= num(s.mini)).length; return n ? `<span class="px-badge">${n}</span>` : ''; } return ''; }
     const n = p.alerts(list(p.coll)).length; return n ? `<span class="px-badge">${n}</span>` : '';
   }
+  const MENU = [
+    ['👥 Équipe', ['chat', 'taches', 'messages', 'docsal', 'conges', 'pointage', 'releve', 'arrivees', 'apprentis']],
+    ['🏗️ Chantiers', ['chantiers', 'visites', 'materiel', 'stock', 'reserves', 'attach', 'pv']],
+    ['❄️ Fluides et technique', ['gaz', 'scan', 'calculs', 'bilan', 'outillage']],
+    ['💼 Gestion', ['clients', 'contrats', 'rappels', 'devis', 'frais', 'vehicules', 'documents', 'heurech', 'stats']],
+  ];
   function renderMenu() {
-    sec.innerHTML = `<div class="sec" style="margin-top:0"><h2>Plus</h2></div><div class="px-menu">${ORDER.filter(visible).map((k) => `<button class="px-tile" type="button" ${P[k].ot === 'ai' ? 'data-otai' : P[k].ot === 'scan' ? 'data-otscan' : P[k].ot === 'gaz' ? 'data-otgaz' : P[k].ot === 'tk' ? 'data-ottk' : P[k].ot === 'vi' ? 'data-otvi' : P[k].ot ? 'data-otcalc' : `data-pxgo="${k}"`}><span class="px-ic">${P[k].ic}</span><b>${esc(P[k].t)} ${badge(k)}</b><small>${esc(P[k].d)}</small></button>`).join('')}</div>`;
+    const tile = (k) => `<button class="px-tile" type="button" title="${esc(P[k].d || '')}" data-pxs="${esc((P[k].t + ' ' + (P[k].d || '')).toLowerCase())}" ${P[k].ot === 'ai' ? 'data-otai' : P[k].ot === 'scan' ? 'data-otscan' : P[k].ot === 'gaz' ? 'data-otgaz' : P[k].ot === 'tk' ? 'data-ottk' : P[k].ot === 'vi' ? 'data-otvi' : P[k].ot ? 'data-otcalc' : `data-pxgo="${k}"`}><span class="px-ic">${P[k].ic}</span><b>${esc(P[k].t)}</b>${badge(k)}</button>`;
+    const used = new Set(MENU.flatMap((g) => g[1])), rest = ORDER.filter((k) => !used.has(k) && k !== 'reglages');
+    const G = [...MENU, ['📦 Autres', rest]].map(([g, ks]) => [g, ks.filter((k) => P[k] && ORDER.includes(k) && visible(k))]).filter((g) => g[1].length);
+    sec.innerHTML = `<div class="sec" style="margin-top:0"><h2>Plus</h2>${visible('reglages') ? '<button class="btn" type="button" data-pxgo="reglages">⚙️ Réglages</button>' : ''}</div>
+      <input type="search" data-pxfind placeholder="🔍 Rechercher (ex. : chantier, paie, gaz…)" style="margin-bottom:6px">` +
+      G.map(([g, ks]) => `<div class="px-grp"><div class="px-gh">${esc(g)}</div><div class="px-menu">${ks.map(tile).join('')}</div></div>`).join('');
+  }
+  document.addEventListener('input', (e) => {
+    const t = e.target; if (!t.matches || !t.matches('[data-pxfind]')) return; const q = t.value.trim().toLowerCase();
+    sec.querySelectorAll('.px-tile').forEach((b) => { b.hidden = !!q && !b.dataset.pxs.includes(q); });
+    sec.querySelectorAll('.px-grp').forEach((g) => { g.hidden = ![...g.querySelectorAll('.px-tile')].some((b) => !b.hidden); });
+  });
+
+  function pxGroups(p, L) {
+    const G = []; L.forEach((x) => { const g = p.group(x); let e = G.find((y) => y.g === g); if (!e) G.push(e = { g, L: [] }); e.L.push(x); });
+    return G.map((e) => { const body = e.L.map((x) => `<div class="px-it">${p.card(x)}</div>`).join(''), h = `${esc(e.g)} <span class="px-n">${e.L.length}</span>`;
+      return (p.fold || []).includes(e.g) ? `<details class="px-gr"><summary class="px-gh">${h}</summary>${body}</details>` : `<div class="px-gh">${h}</div>${body}`; }).join('');
   }
   function pageHead(p) { return `<div class="sec" style="margin-top:0"><button class="btn" type="button" data-pxgo="">‹ Plus</button><h2 style="flex:1;margin-left:10px">${esc(p.t)}</h2></div>`; }
   function renderPage(k) {
@@ -396,7 +449,7 @@
       + (canAdd && !editing ? `<button class="btn p w" type="button" data-pxnew style="margin-bottom:12px">+ Ajouter</button>` : '')
       + (editing ? `<form class="card" id="px-f"><h3 style="font-size:20px;margin-bottom:10px">${old ? 'Modifier' : 'Ajouter'}</h3>${p.fields.map((f) => fieldHtml(f, old ? (f.k === 'liste' ? (old.items || []).map((x) => x.t).join('\n') : old[f.k]) : undefined)).join('')}
           <div class="row"><button class="btn p" type="submit" style="flex:1">Enregistrer</button><button class="btn" type="button" data-pxcancel>Annuler</button>${old && (owner || old.auteur === uid) ? '<button class="btn r" type="button" data-pxdelform>Supprimer</button>' : ''}</div></form>` : '')
-      + (L.length ? L.map((x) => `<div class="px-it">${p.card(x)}</div>`).join('') : `<div class="empty">Rien pour l'instant.</div>`);
+      + (L.length ? (p.group ? pxGroups(p, L) : L.map((x) => `<div class="px-it">${p.card(x)}</div>`).join('')) : `<div class="empty">Rien pour l'instant.</div>`);
   }
   function refresh() {
     renderHome();
@@ -1243,24 +1296,26 @@
 
   /* ---------- accueil : messages et alertes ---------- */
   const homeBox = document.createElement('div'); homeBox.id = 'px-home';
-  const acc = $('#v-accueil'); if (acc) acc.insertBefore(homeBox, acc.querySelector('.hero'));
+  const topBox = document.createElement('div'); topBox.id = 'px-top';
+  const acc = $('#v-accueil'); if (acc) { acc.insertBefore(topBox, acc.querySelector('.hero')); const k = acc.querySelector('.kpi'); acc.insertBefore(homeBox, k ? k.nextSibling : acc.querySelector('.hero')); }
   const arBox = document.createElement('div'); arBox.id = 'ar-heures';
   const vh = $('#v-heures'); if (vh) { const lk = $('#h-lock', vh); vh.insertBefore(arBox, lk || vh.children[1] || null); }
   function renderHome() {
     const now = today();
     const msgs = list('messages').filter((m) => !m.jusqua || m.jusqua >= now).sort((a, b) => (b.cree || 0) - (a.cree || 0)).slice(0, 3);
-    const ch = list('chantiers').filter((c) => (c.statut || 'En cours') === 'En cours');
-    let chH = ch.length ? `<div class="px-msg" style="background:var(--card);border-color:var(--line)"><b>🏗️ Chantiers en cours</b>${ch.slice(0, 5).map((c) => `<a class="lk" style="display:block;margin-top:6px" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.adresse || '')}">${esc(c.nom)} — ${esc(c.adresse || '')}</a>`).join('')}${ch.length > 5 ? `<button class="lk" type="button" data-pxgo="chantiers" style="display:block;margin-top:6px">Voir les ${ch.length} chantiers</button>` : ''}</div>` : '';
-    let h = msgs.map((m) => `<div class="px-msg">📣 ${esc(m.texte)}<small>Message du gérant</small></div>`).join('');
+    const top = msgs.map((m) => `<div class="px-msg">📣 ${esc(m.texte)}<small>Message du gérant</small></div>`).join('');
+    let h = '';
     if (owner) {
       const al = ['vehicules', 'contrats', 'documents', 'conges'].flatMap((k) => P[k].alerts(list(P[k].coll)));
       const low = list('stock').filter((s) => num(s.qte) <= num(s.mini));
       if (low.length) al.push({ d: now, t: low.length + ' article' + (low.length > 1 ? 's' : '') + ' à racheter pour les camions', p: 'stock' });
       if (al.length) h += `<div class="px-msg" style="background:var(--soft);border-color:var(--line)"><b>À surveiller</b>${al.sort((a, b) => String(a.d).localeCompare(String(b.d))).slice(0, 6).map((a) => `<button class="lk" type="button" data-pxgo="${a.p}" style="display:block;margin-top:4px">${esc(a.t)}${a.d && a.d !== now ? ' — ' + esc(fmtD(a.d)) : ''}</button>`).join('')}</div>`;
     }
-    if (owner) h += rlHome() + cxHome() + rtHome() + apHome(); else if (uid) { const n = dsNew(); h = arHome() + cxHome() + (n ? `<div class="px-msg" style="background:#e3f2fd;border-color:#90caf9"><b>🗂️ ${n} nouveau${n > 1 ? 'x' : ''} document${n > 1 ? 's' : ''} pour toi</b><small>Fiche de paie ou attestation envoyée par le patron.</small><button class="btn p w" type="button" data-pxgo="docsal" style="margin-top:8px">Ouvrir mes documents</button></div>` : '') + h; }
+    let top2 = '';
+    if (owner) h = rlHome() + cxHome() + h + rtHome() + apHome(); else if (uid) { const n = dsNew(); h = arHome() + cxHome() + h; if (n) top2 = `<div class="px-msg" style="background:#e3f2fd;border-color:#90caf9"><b>🗂️ ${n} nouveau${n > 1 ? 'x' : ''} document${n > 1 ? 's' : ''} pour toi</b><small>Fiche de paie ou attestation envoyée par le patron.</small><button class="btn p w" type="button" data-pxgo="docsal" style="margin-top:8px">Ouvrir mes documents</button></div>`; }
     arBox.innerHTML = !owner && uid ? arHome() : '';
-    homeBox.innerHTML = h + chH;
+    topBox.innerHTML = top + top2;
+    homeBox.innerHTML = h;
   }
 
   /* ---------- fiche : envoyer le compte rendu au client ---------- */
@@ -1379,7 +1434,7 @@
       const u = await window.claude.use('user'); owner = await u.isOwner(); uid = await u.id(); email = (u.email && await u.email()) || '';
     } catch (e) { return; }
     if (!db) return;
-    watch('messages'); watch('chantiers'); arWatch(); chWatch(); dsWatch();
+    watch('messages'); watch('chantiers'); if (owner) watch('chantiersPriv'); arWatch(); chWatch(); dsWatch();
     if (owner) {
       ['vehicules', 'contrats', 'documents', 'stock', 'clients', 'outillage'].forEach((c) => watch(c));
       watch('conges', 1);
