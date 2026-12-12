@@ -29,6 +29,7 @@ video{width:100%;border-radius:10px;background:#000;max-height:60vh}
 #vw.on{display:flex}#vw .bar{display:flex;gap:8px;padding:10px;justify-content:flex-end}
 #vw .bar button{min-height:44px;padding:0 16px;border-radius:10px;border:0;font-weight:700;font-size:16px}
 #vw .sc{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}#vw img{display:block;width:100%;height:auto}
+.wm{position:absolute;inset:0 0 48px 0;pointer-events:none;background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='160'><text x='180' y='90' transform='rotate(-30 180 80)' text-anchor='middle' font-family='Arial' font-weight='800' font-size='22' fill='white' fill-opacity='0.35' stroke='black' stroke-opacity='0.2' stroke-width='0.8'>CHANTIER AS CLIMVENTIL</text></svg>")}
 .foot{text-align:center;color:var(--mute);font-size:13px;margin:20px 0 40px}
 </style>
 </head>
@@ -69,7 +70,7 @@ video{width:100%;border-radius:10px;background:#000;max-height:60vh}
       + (d.travaux ? '<div class="card"><h2>🛠️ Travaux à faire</h2><div class="pre">' + esc(d.travaux) + '</div></div>' : '')
       + (P.length ? '<div class="card"><h2>📐 Plans (' + P.length + ')</h2><p class="mute" style="margin-top:-6px">Touchez un plan pour l\'agrandir.</p><div class="gr">' + P.map((m, i) => th(m, i)).join('') + '</div></div>' : '')
       + (F.length ? '<div class="card"><h2>📷 Photos (' + F.length + ')</h2><div class="gr">' + F.map((m, i) => th(m, P.length + i)).join('') + '</div></div>' : '')
-      + (V.length ? '<div class="card"><h2>🎥 Vidéos (' + V.length + ')</h2>' + V.map((m) => '<video controls playsinline preload="metadata" src="' + esc(m.url) + '"></video>').join('<div style="height:10px"></div>') + '</div>' : '')
+      + (V.length ? '<div class="card"><h2>🎥 Vidéos (' + V.length + ')</h2>' + V.map((m) => '<div style="position:relative"><video controls playsinline preload="metadata" controlsList="nodownload" disablePictureInPicture oncontextmenu="return false" src="' + esc(m.url) + '"></video><div class="wm"></div></div>').join('<div style="height:10px"></div>') + '</div>' : '')
       + '<p class="foot">Document transmis par AS CLIMVENTIL pour ce chantier.<br>Merci de ne pas le diffuser. Lien valable jusqu\'au ' + new Date(d.exp).toLocaleDateString('fr-FR') + '.</p>';
   }).catch(() => stop('Dossier indisponible', 'Réessayez plus tard ou appelez-nous au 06 99 09 58 97.'));
 })();
