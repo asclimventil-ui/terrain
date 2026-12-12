@@ -549,7 +549,7 @@
     p = document.createElement('div'); p.id = 'pl-ech'; p.style.cssText = 'background:#1b1f24;color:#eee;padding:10px 12px;font-size:15px';
     const known = !!pv.m.pts;
     p.innerHTML = `<b>1. L'échelle écrite sur le plan</b> <span style="color:#aaa">(dans le cartouche, ex. « Éch. 1/50 »)</span>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${[20, 50, 100, 200].map((n) => `<button class="btn" type="button" data-pln="${n}"${pv.ech === n ? ' style="outline:3px solid #4caf50"' : ''}>1/${n}</button>`).join('')}<input id="plv-n" inputmode="numeric" placeholder="autre : 75" style="width:110px;min-height:44px"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${[20, 25, 50, 75, 100, 200].map((n) => `<button class="btn" type="button" data-pln="${n}"${pv.ech === n ? ' style="outline:3px solid #4caf50"' : ''}>1/${n}</button>`).join('')}<input id="plv-n" inputmode="numeric" placeholder="autre : 75" style="width:110px;min-height:44px"></div>
       ${known ? '<div style="color:#8fd18f;margin-bottom:6px">Plan PDF : la taille du papier est connue, il suffit de l\'échelle.</div>' : `<b>2. Le format du papier du plan</b><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${Object.keys(PL_FMT).map((f) => `<button class="btn" type="button" data-plf="${f}"${(pv.fmt || 'A3') === f ? ' style="outline:3px solid #4caf50"' : ''}>${f}</button>`).join('')}</div>`}
       <button class="btn p" type="button" data-plok>✅ Valider l'échelle</button>
       <div style="margin-top:10px;color:#aaa">Plan en photo, ou tu n'es pas sûr ? <button class="btn" type="button" data-plm="cal">📏 Mesurer sur une longueur connue</button></div>`;
