@@ -405,7 +405,7 @@
 
   // ---------- envoi par mail et WhatsApp ----------
   const waNum = (t) => { let d = String(t || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (/^0[1-9]\d{8}$/.test(d)) d = '33' + d.slice(1); return d; };
-  const msgOf = (X) => `Bonjour${X.contact ? ' ' + X.contact : ''},\n\nMerci pour votre confiance. Voici le dossier de fin de chantier : ${X.docs.map((d) => d.nom.split(' – ')[0].toLowerCase()).join(', ')}.\n\n📂 Vos documents : ${FIN_URL + X.t}\n${X.avis ? '\n⭐ Votre avis nous aide beaucoup, il prend 1 minute : ' + X.avis + '\n' : ''}\nAndré – AS CLIMVENTIL\n06 99 09 58 97`;
+  const msgOf = (X) => `Bonjour${X.contact ? ' ' + X.contact : ''},\n\nMerci pour votre confiance. Voici le dossier de fin de chantier : ${X.docs.map((d) => d.nom.split(' – ')[0]).join(', ')}.\n\n📂 Vos documents : ${FIN_URL + X.t}\n${X.avis ? '\n⭐ Votre avis nous aide beaucoup, il prend 1 minute : ' + X.avis + '\n' : ''}\nAndré – AS CLIMVENTIL\n06 99 09 58 97`;
   let waPending = null;
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && waPending) { const u = waPending; waPending = null; setTimeout(() => { location.href = u; }, 600); } });
   function sendPanel(X) {
