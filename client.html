@@ -98,7 +98,7 @@ textarea{min-height:120px;resize:vertical}
     h += contacts();
     if (E && E.fins && E.fins.length) h += '<div class="card"><h2>📂 Mes documents</h2><div id="docs" class="mute">Chargement…</div></div>';
     var H = hist(); if (H.length) h += '<div class="card"><h2>Mes demandes</h2><div class="hist">' + H.slice(0, 8).map(function (x) { return '<div><b>' + esc(x.l) + '</b> · ' + esc(x.d) + '<br><span class="mute">' + esc(x.t.slice(0, 120)) + '</span></div>'; }).join('') + '</div></div>';
-    if (!E) h = '<div class="card"><h1>Bienvenue chez AS CLIMVENTIL</h1><p class="mute" style="margin:0">Pour retrouver vos documents et nous envoyer une demande, ouvrez le lien personnel que nous vous avons envoyé.</p></div>' + contacts();
+    if (!E) h = '<div class="card"><h1>Bienvenue chez AS CLIMVENTIL</h1><p class="mute" style="margin:0 0 10px">Pour retrouver vos documents, votre entretien et nous envoyer une demande, collez ici le lien personnel reçu par SMS, WhatsApp ou mail.</p><input id="lk" placeholder="Collez votre lien AS CLIMVENTIL" autocomplete="off"><button class="btn p w" type="button" data-lk style="margin-top:8px">Ouvrir mon espace</button><p class="mute" id="lks" style="margin:8px 0 0">Pas de lien ? Appelez-nous, on vous l\'envoie.</p></div>' + contacts();
     h += '<div class="foot">AS ClimVentil · SASU · SIRET 89511600200018<br>3 Rue du Mont Cassin, 94480 Ablon-sur-Seine · Attestation de capacité fluides SOCOTEC</div>';
     app.innerHTML = h; if (deferred) { var b = document.getElementById('inst'); if (b) b.classList.remove('hide'); }
     if (E && E.fins && E.fins.length) loadDocs();
@@ -154,7 +154,8 @@ textarea{min-height:120px;resize:vertical}
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/calendar' })); a.download = 'entretien-as-climventil.ics'; document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); }, 1000);
   }
   app.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-go],[data-home],[data-send],[data-rm],[data-ics],[data-inst]'); if (!t) return;
+    var t = e.target.closest('[data-go],[data-home],[data-send],[data-rm],[data-ics],[data-inst],[data-lk]'); if (!t) return;
+    if (t.hasAttribute('data-lk')) { var v = (document.getElementById('lk').value || '').trim(), m = v.match(/[?&]k=([a-z0-9]{12,40})/) || v.match(/^([a-z0-9]{12,40})$/); if (!m) { document.getElementById('lks').textContent = 'Lien non reconnu : copiez le lien en entier.'; return; } LS.set('asc_k', m[1]); location.href = location.pathname + '?k=' + m[1]; return; }
     if (t.hasAttribute('data-go')) return form(t.getAttribute('data-go'));
     if (t.hasAttribute('data-home')) return home();
     if (t.hasAttribute('data-send')) return send();
