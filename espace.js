@@ -1,0 +1,87 @@
+/* Appli client : espace personnel de chaque client (lien unique) et demandes reçues (devis, dépannage, entretien).
+   Côté gérant / administratrice seulement. */
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const fs = () => firebase.firestore();
+  const toast = (m) => (window.toast ? window.toast(m) : alert(m));
+  const URL0 = 'https://asclimventil-ui.github.io/terrain/client.html?k=';
+  const tok = () => { const a = 'abcdefghijkmnpqrstuvwxyz23456789'; let s = ''; crypto.getRandomValues(new Uint8Array(20)).forEach((x) => { s += a[x % a.length]; }); return s; };
+  const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const addM = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10); };
+  const low = (s) => String(s || '').trim().toLowerCase();
+  const waNum = (t) => { let d = String(t || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (/^0[1-9]\d{8}$/.test(d)) d = '33' + d.slice(1); return d; };
+
+  // crée l'espace du client, ou complète celui qui existe (même chantier ou même nom de client)
+  async function espaceFor(c, o = {}) {
+    const nom = (o.client || c.client || '').trim(); if (!nom) throw new Error('Nom du client manquant');
+    let k = c.espace || '';
+    if (!k) { const q = await fs().collection('espaces').where('nomL', '==', low(nom)).limit(1).get(); if (!q.empty) k = q.docs[0].id; }
+    const up = { actif: true, nom, nomL: low(nom), maj: Date.now() };
+    const set = (f, v) => { if (v) up[f] = v; };
+    set('contact', o.contact || c.contact); set('tel', o.tel || c.tel); set('email', o.mail || c.email); set('adresse', o.adresse || c.adresse);
+    if (o.date) { up.entretien = addM(o.date, 12); up.contrat = !!o.contrat; }
+    if (o.fin) up.fins = firebase.firestore.FieldValue.arrayUnion(o.fin);
+    if (c.id) up.chantiers = firebase.firestore.FieldValue.arrayUnion(c.id);
+    if (!k) { k = tok(); up.cree = Date.now(); }
+    await fs().doc('espaces/' + k).set(up, { merge: true });
+    if (c.id) await fs().doc('chantiersPriv/' + c.id).set({ espace: k }, { merge: true }).catch(() => {});
+    return k;
+  }
+  window.__espaceFor = espaceFor;
+  window.__espaceUrl = (k) => URL0 + k;
+
+  // fenêtre de partage du lien
+  function sharePanel(k, c) {
+    const msg = `Bonjour${c.contact ? ' ' + c.contact : ''},\n\nVoici votre espace AS CLIMVENTIL : vos documents, votre entretien, une demande de devis ou un dépannage en un appui.\n\n📲 ${URL0 + k}\n\nAjoutez-le sur l'écran d'accueil de votre téléphone pour nous joindre facilement.\n\nAndré – AS CLIMVENTIL\n06 99 09 58 97`;
+    const o = document.createElement('div'); o.id = 'es-ov';
+    o.style.cssText = 'position:fixed;inset:0;z-index:9000;background:var(--bg,#0f1115);color:var(--ink,#fff);overflow:auto;padding:14px';
+    o.innerHTML = `<div style="max-width:640px;margin:0 auto"><div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><button class="btn" type="button" data-esx>‹ Fermer</button><h2 style="flex:1;margin:0;font-size:22px">📲 Espace client</h2></div>
+      <p class="mute">Le client garde ce lien (ou l'installe comme une appli) : il voit ses documents et son entretien, et peut t'envoyer une demande de devis ou un dépannage avec photos. Tu reçois une notification.</p>
+      <div class="card" style="word-break:break-all"><b>${esc(c.client || '')}</b><br><a href="${URL0 + k}" target="_blank" rel="noopener">${URL0 + k}</a></div>
+      <textarea id="es-msg" style="width:100%;min-height:170px;font-size:16px">${esc(msg)}</textarea>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+      <button class="btn p" type="button" data-eswa="${esc(c.tel || '')}">🟢 WhatsApp</button><button class="btn" type="button" data-essms="${esc(c.tel || '')}">💬 SMS</button>
+      <button class="btn" type="button" data-esmail="${esc(c.email || '')}">✉ Mail</button><button class="btn" type="button" data-escp>📋 Copier le lien</button></div></div>`;
+    document.body.appendChild(o); o._k = k;
+  }
+  window.__espaceShare = async (c) => { try { const k = await espaceFor(c); sharePanel(k, c); } catch (e) { toast(e.message || 'Impossible'); } };
+
+  // page « Demandes des clients »
+  let unsub = null, dm = [], esp = [];
+  const LAB = { depannage: ['🚨 Dépannage', '#d93025'], devis: ['📝 Devis', '#4a90e2'], entretien: ['🛠 Entretien', '#1b8a3a'], message: ['💬 Message', '#7b5cc4'] };
+  function draw(box) {
+    if (!box || !document.body.contains(box)) { if (unsub) { unsub(); unsub = null; } return; }
+    const card = (d) => { const [l, col] = LAB[d.type] || ['Demande', '#555']; const e = esp.find((x) => x.id === d.k) || {}; const tel = d.tel || e.tel || '';
+      return `<div class="px-it" style="${d.statut === 'nouveau' ? 'border-left:5px solid ' + col : 'opacity:.75'}"><div style="display:flex;justify-content:space-between;gap:8px"><b style="color:${col}">${l}</b><small class="mute">${new Date(d.t).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</small></div>
+        <b style="font-size:17px">${esc(d.nom || e.nom || 'Client')}</b>${e.adresse ? `<small>📍 ${esc(e.adresse)}</small>` : ''}${d.texte ? `<p style="margin:6px 0;white-space:pre-wrap">${esc(d.texte)}</p>` : ''}
+        ${(d.photos || []).length ? `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 0">${d.photos.map((p, i) => `<img src="${p}" alt="" data-dmimg="${esc(d.id)}:${i}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px">`).join('')}</div>` : ''}
+        <div class="row">${tel ? `<a class="btn p" href="tel:${esc(tel.replace(/\s/g, ''))}">📞 Appeler</a><a class="btn" href="https://wa.me/${waNum(tel)}" target="_blank" rel="noopener">🟢 WhatsApp</a>` : ''}<button class="btn" type="button" data-dmst="${esc(d.id)}">${d.statut === 'nouveau' ? '✅ Traité' : '↩ À traiter'}</button><button class="btn r" type="button" data-dmdel="${esc(d.id)}">Supprimer</button></div></div>`; };
+    const nv = dm.filter((d) => d.statut === 'nouveau');
+    box.innerHTML = `<p class="mute">Ce que tes clients envoient depuis leur appli AS CLIMVENTIL. Pour donner l'appli à un client : bouton <b>📲 Espace client</b> sur son chantier (le lien est aussi mis tout seul dans le dossier de fin de chantier).</p>`
+      + (dm.length ? (nv.length ? `<div class="px-gh">À traiter <span class="px-n">${nv.length}</span></div>` + nv.map(card).join('') : '') + (dm.length > nv.length ? `<details class="px-gr"><summary class="px-gh">Traitées <span class="px-n">${dm.length - nv.length}</span></summary>${dm.filter((d) => d.statut !== 'nouveau').map(card).join('')}</details>` : '') : '<div class="empty">Aucune demande pour l\'instant.</div>')
+      + `<details class="px-gr"><summary class="px-gh">Espaces clients <span class="px-n">${esp.length}</span></summary>${esp.map((e) => `<div class="px-it"><b>${esc(e.nom)}</b>${e.adresse ? `<small>📍 ${esc(e.adresse)}</small>` : ''}<small>${e.entretien ? '🛠 Entretien : ' + esc(e.entretien.split('-').reverse().join('/')) + (e.contrat ? ' (contrat)' : '') : ''}${e.actif ? '' : ' · ⛔ coupé'}</small><div class="row"><button class="btn" type="button" data-essh="${esc(e.id)}">📲 Envoyer le lien</button><button class="btn" type="button" data-esoff="${esc(e.id)}">${e.actif ? '⛔ Couper l\'accès' : '✅ Rouvrir'}</button></div></div>`).join('')}</details>`;
+  }
+  window.__dmPage = (box) => {
+    if (unsub) unsub();
+    const a = fs().collection('demandesClients').orderBy('t', 'desc').limit(200).onSnapshot((s) => { dm = s.docs.map((d) => ({ id: d.id, ...d.data() })); draw(box); }, () => {});
+    const b = fs().collection('espaces').onSnapshot((s) => { esp = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((x, y) => String(x.nom).localeCompare(String(y.nom))); draw(box); }, () => {});
+    unsub = () => { a(); b(); }; draw(box);
+  };
+
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-esgo],[data-esx],[data-eswa],[data-essms],[data-esmail],[data-escp],[data-dmst],[data-dmdel],[data-dmimg],[data-essh],[data-esoff]'); if (!t) return;
+    if (t.dataset.esgo) { const c = (window.__chList ? window.__chList() : []).find((x) => x.id === t.dataset.esgo); if (c) window.__espaceShare(c); return; }
+    if (t.dataset.esx !== undefined) { $('#es-ov') && $('#es-ov').remove(); return; }
+    const o = $('#es-ov'), m = o && $('#es-msg', o) ? $('#es-msg', o).value : '';
+    if (t.dataset.eswa !== undefined) { const n = waNum(t.dataset.eswa); location.href = 'https://wa.me/' + (n || '') + '?text=' + encodeURIComponent(m); return; }
+    if (t.dataset.essms !== undefined) { location.href = 'sms:' + (t.dataset.essms || '').replace(/\s/g, '') + (/iphone|ipad/i.test(navigator.userAgent) ? '&' : '?') + 'body=' + encodeURIComponent(m); return; }
+    if (t.dataset.esmail !== undefined) { location.href = 'mailto:' + encodeURIComponent(t.dataset.esmail || '') + '?subject=' + encodeURIComponent('Votre espace AS CLIMVENTIL') + '&body=' + encodeURIComponent(m); return; }
+    if (t.dataset.escp !== undefined) { try { await navigator.clipboard.writeText(URL0 + o._k); toast('Lien copié'); } catch (er) { toast('Copie impossible'); } return; }
+    if (t.dataset.dmst) { const d = dm.find((x) => x.id === t.dataset.dmst); if (d) await fs().doc('demandesClients/' + d.id).update({ statut: d.statut === 'nouveau' ? 'traité' : 'nouveau', traite: Date.now() }).catch(() => toast('Impossible')); return; }
+    if (t.dataset.dmdel) { if (!confirm('Supprimer cette demande ?')) return; await fs().doc('demandesClients/' + t.dataset.dmdel).delete().catch(() => toast('Impossible')); return; }
+    if (t.dataset.dmimg) { const [id, i] = t.dataset.dmimg.split(':'); const d = dm.find((x) => x.id === id); if (!d) return; const v = document.createElement('div'); v.style.cssText = 'position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.95);display:flex;align-items:center;justify-content:center'; v.innerHTML = `<img src="${d.photos[+i]}" alt="" style="max-width:100%;max-height:100%">`; v.onclick = () => v.remove(); document.body.appendChild(v); return; }
+    if (t.dataset.essh) { const e2 = esp.find((x) => x.id === t.dataset.essh); if (e2) sharePanel(e2.id, { client: e2.nom, contact: e2.contact, tel: e2.tel, email: e2.email }); return; }
+    if (t.dataset.esoff) { const e2 = esp.find((x) => x.id === t.dataset.esoff); if (e2) await fs().doc('espaces/' + e2.id).update({ actif: !e2.actif }).catch(() => toast('Impossible')); }
+  });
+})();

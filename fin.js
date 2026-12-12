@@ -395,17 +395,18 @@
       for (const d of docs) { say('Envoi : ' + d.nom + '…'); const name = (d.f + ' ' + D.client).replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 80) + '.pdf'; const ref = S.ref('fins/' + t + '/' + name); await ref.put(new Blob([d.b], { type: 'application/pdf' }), { contentType: 'application/pdf' }); out.push({ nom: d.nom, url: await ref.getDownloadURL(), fichier: name, taille: d.b.length }); d.name = name; }
       say('Enregistrement…');
       await fs().doc('fins/' + t).set({ actif: true, num: D.num, client: D.client, chantier: D.chantier, adresse: D.adresse, date: D.date, docs: out, avis: D.avis || '', cree: Date.now() });
+      let k = ''; try { if (window.__espaceFor) k = await window.__espaceFor(cur, { fin: t, date: D.date, contrat: D.contrat && D.contratSigne, tel: D.tel, mail: D.mail, client: D.client, contact: D.signataire, adresse: D.adresse }); } catch (e) {}
       await fs().doc('chantiersPriv/' + cur.id).set({ fin: t, email: D.mail, ...(D.tel ? { tel: D.tel } : {}) }, { merge: true });
       await fs().doc('chantiers/' + cur.id).update({ statut: 'Terminé', fin: D.date, maj: Date.now() }).catch(() => {});
       if (D.contrat && D.contratSigne) await fs().collection('contrats').add({ client: D.client, adresse: D.adresse, tel: D.tel, equip: 'Installation ' + instTxt(D) + (D.marque ? ' – ' + D.marque : ''), freq: '12 mois', derniere: D.date, montant: Math.round(D.prix.ht * 100) / 100, debut: D.date, fin: t, num: 'CE' + D.num.slice(2), cree: Date.now() }).catch(() => {});
       window.__finFiles = docs.map((d) => new File([d.b], d.name, { type: 'application/pdf' }));
-      sendPanel({ t, client: D.client, contact: D.signataire, tel: D.tel, mail: D.mail, avis: D.avis, docs: out, contrat: D.contrat });
+      sendPanel({ t, k, client: D.client, contact: D.signataire, tel: D.tel, mail: D.mail, avis: D.avis, docs: out, contrat: D.contrat });
     } catch (e) { st.textContent = 'Impossible : ' + ((e && e.message) || e); btn.disabled = false; btn.textContent = '📄 Créer le dossier'; }
   }
 
   // ---------- envoi par mail et WhatsApp ----------
   const waNum = (t) => { let d = String(t || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (/^0[1-9]\d{8}$/.test(d)) d = '33' + d.slice(1); return d; };
-  const msgOf = (X) => `Bonjour${X.contact ? ' ' + X.contact : ''},\n\nMerci pour votre confiance. Voici le dossier de fin de chantier : ${X.docs.map((d) => d.nom.split(' – ')[0]).join(', ')}.\n\n📂 Vos documents : ${FIN_URL + X.t}\n${X.avis ? '\n⭐ Votre avis nous aide beaucoup, il prend 1 minute : ' + X.avis + '\n' : ''}\nAndré – AS CLIMVENTIL\n06 99 09 58 97`;
+  const msgOf = (X) => `Bonjour${X.contact ? ' ' + X.contact : ''},\n\nMerci pour votre confiance. Voici le dossier de fin de chantier : ${X.docs.map((d) => d.nom.split(' – ')[0]).join(', ')}.\n\n${X.k && window.__espaceUrl ? '📲 Votre espace AS CLIMVENTIL (documents, entretien, devis, dépannage) : ' + window.__espaceUrl(X.k) : '📂 Vos documents : ' + FIN_URL + X.t}\n${X.avis ? '\n⭐ Votre avis nous aide beaucoup, il prend 1 minute : ' + X.avis + '\n' : ''}\nAndré – AS CLIMVENTIL\n06 99 09 58 97`;
   let waPending = null;
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && waPending) { const u = waPending; waPending = null; setTimeout(() => { location.href = u; }, 600); } });
   function sendPanel(X) {
@@ -463,6 +464,6 @@
     if (t.dataset.fnshare !== undefined) { const F = window.__finFiles || []; try { if (F.length && navigator.canShare && navigator.canShare({ files: F })) { await navigator.share({ files: F, title: 'Dossier de fin de chantier', text: m }); return; } } catch (er) { if (er && er.name === 'AbortError') return; } toast('Partage de fichiers impossible ici : envoie le lien par mail ou WhatsApp'); }
   });
   window.__finOpen = (c) => open(c);
-  window.__finSend = async (t) => { try { const d = await fs().doc('fins/' + t).get(); if (!d.exists) return toast('Dossier introuvable'); const X = d.data(); if (!$('#fn-css')) { const s = document.createElement('style'); s.id = 'fn-css'; s.textContent = css; document.head.appendChild(s); } close(); const o = document.createElement('div'); o.id = 'fn-ov'; document.body.appendChild(o); window.__finFiles = []; const c = (window.__chList && window.__chList().find((x) => x.fin === t)) || {}; sendPanel({ t, client: X.client, contact: c.contact || '', tel: c.tel || '', mail: c.email || '', avis: X.avis, docs: X.docs || [] }); } catch (e) { toast('Impossible'); } };
+  window.__finSend = async (t) => { try { const d = await fs().doc('fins/' + t).get(); if (!d.exists) return toast('Dossier introuvable'); const X = d.data(); if (!$('#fn-css')) { const s = document.createElement('style'); s.id = 'fn-css'; s.textContent = css; document.head.appendChild(s); } close(); const o = document.createElement('div'); o.id = 'fn-ov'; document.body.appendChild(o); window.__finFiles = []; const c = (window.__chList && window.__chList().find((x) => x.fin === t)) || {}; sendPanel({ t, k: c.espace || '', client: X.client, contact: c.contact || '', tel: c.tel || '', mail: c.email || '', avis: X.avis, docs: X.docs || [] }); } catch (e) { toast('Impossible'); } };
   window.__finTest = { tarif, pdfRapport, pdfPV, pdfContrat, pdfCerfa, libs, getCfg };
 })();

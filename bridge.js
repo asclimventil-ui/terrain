@@ -549,7 +549,7 @@
 
   // modules ajoutés à l'appli (planning…)
   document.addEventListener('DOMContentLoaded', () => {
-    ['planning.js', 'modules.js', 'outils.js', 'fin.js'].forEach((f) => { const s = document.createElement('script'); s.src = f; document.body.appendChild(s); });
+    ['planning.js', 'modules.js', 'outils.js', 'fin.js', 'espace.js'].forEach((f) => { const s = document.createElement('script'); s.src = f; document.body.appendChild(s); });
   });
 
   window.claude = {

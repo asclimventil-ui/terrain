@@ -94,7 +94,7 @@
     subs[coll] = q.limit(800).onSnapshot((s) => { cache[coll] = s.docs.map((d) => ({ id: d.id, ...d.data() })); refresh(); }, () => { cache[coll] = cache[coll] || []; });
   }
   // coordonnées des clients des chantiers : rangées à part (chantiersPriv), lisibles par le gérant seulement
-  const CX_PRIV = ['client', 'contact', 'tel', 'partage', 'email', 'fin'];
+  const CX_PRIV = ['client', 'contact', 'tel', 'partage', 'email', 'fin', 'espace'];
   const list = (c) => {
     const L = cache[c] || []; if (c !== 'chantiers' || !owner || !(cache.chantiersPriv || []).length) return L;
     const pv = {}; cache.chantiersPriv.forEach((x) => { pv[x.id] = x; });
@@ -161,7 +161,7 @@
     group: (c) => ({ 'En cours': '▶️ En cours', 'En pause': '⏸️ En pause', 'À venir': '📅 À venir', 'Terminé': '✅ Terminés' })[c.statut || 'En cours'] || 'Autres', fold: ['✅ Terminés'],
     card: (c) => `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><b style="font-size:18px;line-height:1.2">${esc(c.nom)}</b>${tag(c.statut || 'En cours', c.statut === 'Terminé' ? '' : c.statut === 'En pause' ? 't-dep' : 't-ent')}</div>
       <small>📍 ${esc(c.adresse || '')}</small>${c.acces ? `<small>🔑 ${esc(c.acces)}</small>` : ''}${c.debut || c.fin ? `<small>📅 ${c.debut ? 'du ' + esc(fmtD(c.debut)) : ''}${c.fin ? ' au ' + esc(fmtD(c.fin)) : ''}</small>` : ''}${owner && (c.client || c.contact || c.tel) ? `<small>🔒 ${esc([c.client, c.contact, c.tel].filter(Boolean).join(' · '))}</small>` : ''}
-      <div class="row">${c.adresse ? `<a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.adresse)}">🧭 Itinéraire</a><a class="btn" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(c.adresse)}&navigate=yes">Waze</a>` : ''}<button class="btn" type="button" data-otdos="${esc(c.id)}">📁 Dossier</button>${c.plan ? `<button class="btn" type="button" data-pxfile="${esc(c.id)}" data-f="plan">Plan</button>` : ''}${owner && telHref(c.tel) ? `<a class="btn" href="${telHref(c.tel)}">📞 Appeler</a>` : ''}${owner ? `<button class="btn p" type="button" data-fingo="${esc(c.id)}">🏁 Fin de chantier</button>${c.fin ? `<button class="btn" type="button" data-finsend="${esc(c.fin)}">📤 Dossier client</button>` : ''}<button class="btn" type="button" data-pagive="${esc(c.id)}">🤝 Sous-traitant</button><button class="btn" type="button" data-sugo="${esc(c.id)}">📍 Suivi client</button><button class="btn" type="button" data-pxedit="${esc(c.id)}">✏️ Modifier</button>` : ''}</div>`,
+      <div class="row">${c.adresse ? `<a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.adresse)}">🧭 Itinéraire</a><a class="btn" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(c.adresse)}&navigate=yes">Waze</a>` : ''}<button class="btn" type="button" data-otdos="${esc(c.id)}">📁 Dossier</button>${c.plan ? `<button class="btn" type="button" data-pxfile="${esc(c.id)}" data-f="plan">Plan</button>` : ''}${owner && telHref(c.tel) ? `<a class="btn" href="${telHref(c.tel)}">📞 Appeler</a>` : ''}${owner ? `<button class="btn p" type="button" data-fingo="${esc(c.id)}">🏁 Fin de chantier</button><button class="btn" type="button" data-esgo="${esc(c.id)}">📲 Espace client</button>${c.fin ? `<button class="btn" type="button" data-finsend="${esc(c.fin)}">📤 Dossier client</button>` : ''}<button class="btn" type="button" data-pagive="${esc(c.id)}">🤝 Sous-traitant</button><button class="btn" type="button" data-sugo="${esc(c.id)}">📍 Suivi client</button><button class="btn" type="button" data-pxedit="${esc(c.id)}">✏️ Modifier</button>` : ''}</div>`,
   };
 
 
@@ -396,9 +396,10 @@
   P.stats = { t: 'Statistiques', ic: '📊', d: 'Interventions, fluides et heures par mois', own: 1, custom: 1 };
   P.pointage = { t: 'Pointage', ic: '🕒', d: 'Heures d\'arrivée et de départ', link: 'heures' };
   P.suivi = { t: 'Suivi client', ic: '📍', d: 'Lien pour que le client voie arriver le technicien sur une carte', own: 1, custom: 1 };
+  P.demandes = { t: 'Demandes des clients', ic: '📲', d: 'Devis, dépannages et entretiens envoyés depuis l\'appli client', own: 1, coll: 'demandesClients', custom: 1, alerts: (L) => L.filter((x) => x.statut === 'nouveau') };
   P.reglages = { t: 'Réglages', ic: '⚙️', d: 'Lien d\'avis Google', own: 1, custom: 1 };
 
-  const ORDER = ['chat', 'taches', 'docsal', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'suivi', 'clients', 'contrats', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'releve', 'arrivees', 'apprentis', 'heurech', 'rappels', 'bilan', 'stats', 'reglages'];
+  const ORDER = ['demandes', 'chat', 'taches', 'docsal', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'suivi', 'clients', 'contrats', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'releve', 'arrivees', 'apprentis', 'heurech', 'rappels', 'bilan', 'stats', 'reglages'];
 
   /* ---------- rendu ---------- */
   let cur = null, editId = null, month = today().slice(0, 7);
@@ -413,7 +414,7 @@
     ['👥 Équipe', ['chat', 'taches', 'messages', 'docsal', 'conges', 'pointage', 'releve', 'arrivees', 'apprentis']],
     ['🏗️ Chantiers', ['chantiers', 'suivi', 'visites', 'materiel', 'stock', 'reserves', 'attach', 'pv']],
     ['❄️ Fluides et technique', ['gaz', 'scan', 'calculs', 'bilan', 'outillage']],
-    ['💼 Gestion', ['clients', 'contrats', 'rappels', 'frais', 'vehicules', 'documents', 'heurech', 'stats']],
+    ['💼 Gestion', ['demandes', 'clients', 'contrats', 'rappels', 'frais', 'vehicules', 'documents', 'heurech', 'stats']],
   ];
   function renderMenu() {
     const tile = (k) => `<button class="px-tile" type="button" title="${esc(P[k].d || '')}" data-pxs="${esc((P[k].t + ' ' + (P[k].d || '')).toLowerCase())}" ${P[k].ot === 'ai' ? 'data-otai' : P[k].ot === 'scan' ? 'data-otscan' : P[k].ot === 'gaz' ? 'data-otgaz' : P[k].ot === 'tk' ? 'data-ottk' : P[k].ot === 'vi' ? 'data-otvi' : P[k].ot ? 'data-otcalc' : `data-pxgo="${k}"`}><span class="px-ic">${P[k].ic}</span><b>${esc(P[k].t)}</b>${badge(k)}</button>`;
@@ -617,6 +618,7 @@
     if (!suLock && navigator.wakeLock) navigator.wakeLock.request('screen').then((l) => { suLock = l; l.addEventListener('release', () => { suLock = null; }); }).catch(() => {});
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && suMine.length) { suLast = 0; suRun(); } });
+  CUSTOM.demandes = () => { sec.innerHTML = pageHead(P.demandes) + '<div id="dm-box"></div>'; if (window.__dmPage) window.__dmPage($('#dm-box')); else sec.innerHTML += '<div class="empty">Chargement…</div>'; };
   CUSTOM.reglages = () => {
     sec.innerHTML = pageHead(P.reglages) + `<form class="card" id="rg-f">
       <div class="f"><label for="rg-avis">Lien vers ta page d'avis Google</label><input id="rg-avis" value="${esc(cfg.avis || '')}" placeholder="https://g.page/r/…"></div>
@@ -1674,7 +1676,7 @@
     if (!db) return;
     watch('messages'); watch('chantiers'); if (owner) watch('chantiersPriv'); arWatch(); chWatch(); dsWatch(); suWatch();
     if (owner) {
-      ['vehicules', 'contrats', 'documents', 'stock', 'clients', 'outillage'].forEach((c) => watch(c));
+      ['vehicules', 'contrats', 'documents', 'stock', 'clients', 'outillage', 'demandesClients'].forEach((c) => watch(c));
       watch('conges', 1);
       db.doc('config/app').onSnapshot((d) => { cfg = d.exists ? d.data() : {}; }, () => {});
       db.collection('interventions').orderBy('date', 'desc').limit(1000).onSnapshot((s) => { cache.interventions = s.docs.map((d) => ({ id: d.id, ...d.data() })); refresh(); }, () => {});

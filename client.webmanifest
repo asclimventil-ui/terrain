@@ -1,0 +1,18 @@
+{
+ "id": "./client.html",
+ "name": "AS CLIMVENTIL – Mon espace client",
+ "short_name": "AS CLIMVENTIL",
+ "start_url": "./client.html",
+ "scope": "./client.html",
+ "display": "standalone",
+ "background_color": "#ffffff",
+ "theme_color": "#0b4f8a",
+ "icons": [
+  {
+   "src": "logo.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  }
+ ]
+}
