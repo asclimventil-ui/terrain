@@ -53,6 +53,7 @@ label.l{display:block;font-weight:700;font-size:14px;margin:6px 0 4px}
 .mg{max-width:88%;padding:10px 13px;border-radius:16px;white-space:pre-wrap;word-wrap:break-word;font-size:15px}
 .mg.a{background:#fff;border:1px solid var(--line);align-self:flex-start;border-bottom-left-radius:4px}
 .mg.u{background:var(--dk);color:#fff;align-self:flex-end;border-bottom-right-radius:4px}
+.wel{display:flex;gap:10px;align-items:flex-start}.wel .av{flex:0 0 42px;height:42px;border-radius:50%;background:var(--dk);color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px}.wel .bu{flex:1;background:#eef5fc;border-radius:16px;border-top-left-radius:4px;padding:12px 14px;font-size:15px;line-height:1.45}.wel .qs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.wel .qs button{border:1.5px solid var(--dk);background:#fff;color:var(--dk);border-radius:999px;padding:8px 12px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}.wx{float:right;border:0;background:none;font-size:18px;color:var(--mute);cursor:pointer;margin:-6px -6px 0 0}
 .mg.s{align-self:center;background:#e8f6ec;color:#145c28;font-size:14px}
 .cbar{position:sticky;bottom:0;background:var(--bg);padding:8px 0 calc(8px + env(safe-area-inset-bottom));display:flex;gap:8px}
 .cbar input{margin:0}.cbar .btn{flex:0 0 auto}
@@ -93,6 +94,7 @@ select{width:100%;font:inherit;font-size:16px;padding:12px;border:1.5px solid va
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; var b = document.getElementById('inst'); if (b) b.classList.remove('hide'); });
   var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   var ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  var nativeApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   var prof = function () { try { return JSON.parse(LS.get('asc_p') || '{}'); } catch (e) { return {}; } };
   var me = function () { var p = prof(); return { nom: (E && (E.contact || E.nom)) || p.nom || '', tel: (E && E.tel) || p.tel || '', email: (E && E.email) || p.email || '', adresse: (E && E.adresse) || p.adresse || '' }; };
   var msg = function () { var m = me(); return 'Bonjour André, ' + (m.nom ? 'c\'est ' + m.nom + (m.adresse ? ' (' + m.adresse + ')' : '') + '. ' : ''); };
@@ -171,7 +173,8 @@ select{width:100%;font:inherit;font-size:16px;padding:12px;border:1.5px solid va
     } else {
       h += '<div class="card"><h1>Bienvenue chez AS CLIMVENTIL</h1><p class="mute" style="margin:0">Installation, dépannage et entretien de climatisation et VMC, toutes marques, en Île-de-France et jusqu\'à 2 h de Paris. Envoyez votre demande ici, on vous répond vite.</p></div>';
     }
-    if (!standalone) h += '<div class="card inst"><b>📲 Gardez AS CLIMVENTIL sur votre téléphone</b><p class="mute" style="margin:4px 0 10px">' + (ios ? 'Appuyez sur <b>Partager</b> (le carré avec une flèche) puis <b>Sur l\'écran d\'accueil</b>.' : 'Installez l\'appli pour nous joindre en un appui.') + '</p>' + (ios ? '' : '<button class="btn p w hide" id="inst" type="button" data-inst>Installer l\'appli</button>') + '</div>';
+    if (!LS.get('asc_wel')) h += welcome();
+    if (!standalone && !nativeApp) h += '<div class="card inst"><b>📲 Gardez AS CLIMVENTIL sur votre téléphone</b><p class="mute" style="margin:4px 0 10px">' + (ios ? 'Appuyez sur <b>Partager</b> (le carré avec une flèche) puis <b>Sur l\'écran d\'accueil</b>.' : 'Installez l\'appli pour nous joindre en un appui.') + '</p>' + (ios ? '' : '<button class="btn p w hide" id="inst" type="button" data-inst>Installer l\'appli</button>') + '</div>';
     h += '<button class="big b-ai" type="button" data-ai><span>🤖</span><div>Assistant AS CLIMVENTIL<small>Une panne ? Essayons de la régler ensemble, ou prenez rendez-vous</small></div></button>';
     h += '<button class="big b-red" type="button" data-go="depannage"><span>🚨</span><div>J\'ai un problème<small>Panne, fuite, bruit, code erreur : on vous rappelle vite</small></div></button>';
     h += '<button class="big b-green" type="button" data-go="entretien"><span>🛠</span><div>Entretien de ma clim<small>Choisissez votre créneau, on confirme le rendez-vous</small></div></button>';
@@ -186,6 +189,20 @@ select{width:100%;font:inherit;font-size:16px;padding:12px;border:1.5px solid va
     if (E && E.fins && E.fins.length) loadDocs();
     window.scrollTo(0, 0);
   }
+  /* ---------- message de bienvenue de l'assistant + notification d'installation ---------- */
+  function welcome() {
+    var n = (me().nom || '').split(' ')[0];
+    var h = new Date().getHours(), sal = h >= 18 || h < 5 ? 'Bonsoir' : 'Bonjour';
+    var m = new Date().getMonth(), saison = m >= 4 && m <= 8 ? 'Envie de fraîcheur cet été ? Une clim bien posée, c\'est un vrai confort chez vous ou au bureau. ☀️' : 'Votre clim réversible chauffe aussi l\'hiver, pour moins cher qu\'un radiateur électrique : on vous conseille. 🔥';
+    return '<div class="card"><button class="wx" type="button" data-wgo="x" aria-label="Fermer">✕</button><div class="wel"><div class="av">🤖</div><div class="bu"><b>' + sal + (n ? ' ' + esc(n) : '') + ' et bienvenue chez AS CLIMVENTIL ! 👋</b><br>Je suis l\'assistant de l\'entreprise. Installation, dépannage ou entretien de climatisation et VMC, toutes marques, partout en Île-de-France.<br>' + saison + '<br><b>En quoi puis-je vous aider ?</b>'
+      + '<div class="qs"><button type="button" data-wgo="devis">📝 Un devis pour une clim</button><button type="button" data-wgo="panne">🚨 Ma clim est en panne</button><button type="button" data-wgo="entretien">🛠 L\'entretien de ma clim</button><button type="button" data-wgo="ai">💬 Poser une question</button></div></div></div></div>';
+  }
+  function notifInstall(how) {
+    if (LS.get('asc_inst')) return; LS.set('asc_inst', '1'); LS.set('asc_wel', '');
+    var n = me().nom;
+    db.collection('notifs/owner/items').add({ texte: '📲 Nouvelle installation de l\'appli client (' + how + ')' + (n ? ' – ' + n.slice(0, 60) : '') + (E ? ' – espace client' : ''), lien: '#plus/demandes', auteur: 'client', nom: 'Appli client', t: Date.now(), k: E ? K : 'public' }).catch(function () { LS.set('asc_inst', ''); });
+  }
+  window.addEventListener('appinstalled', function () { notifInstall(ios ? 'iPhone' : 'Android'); });
   function loadDocs() {
     Promise.all(E.fins.slice(-10).map(function (t) { return db.doc('fins/' + t).get().then(function (s) { return s.exists ? s.data() : null; }).catch(function () { return null; }); })).then(function (L) {
       var el = document.getElementById('docs'); if (!el) return;
@@ -446,7 +463,7 @@ select{width:100%;font:inherit;font-size:16px;padding:12px;border:1.5px solid va
   function aiPage() {
     mode = 'ai'; chat = null;
     app.innerHTML = '<div class="card" style="padding:12px"><div style="display:flex;align-items:center;gap:8px"><button class="btn" type="button" data-home>‹ Retour</button><b style="flex:1">🤖 Assistant AS CLIMVENTIL</b></div></div><div class="chat" id="chat"></div><div class="cbar"><input id="ci" placeholder="Écrivez votre message…" autocomplete="off" enterkeyhint="send"><button class="btn p" type="button" data-csend>Envoyer</button></div><p class="mute" style="font-size:12px;text-align:center">Assistant automatique : pour une urgence ou en cas de doute, appelez le <a href="tel:' + TEL + '">' + TELF + '</a>.</p>';
-    bubble('Bonjour ! Je suis l\'assistant d\'AS CLIMVENTIL. 😊\n\nJe peux vous aider à régler une petite panne de clim sans déplacement, ou vous proposer un rendez-vous (entretien, dépannage, visite pour un devis).\n\nQue se passe-t-il ?', 'a');
+    bubble('Bonjour et bienvenue ! Je suis l\'assistant d\'AS CLIMVENTIL. 😊\n\nJe peux vous aider à régler une petite panne de clim sans déplacement, vous orienter pour un devis d\'installation, ou vous proposer un rendez-vous (entretien, dépannage, visite technique).\n\nEn quoi puis-je vous aider ?', 'a');
     var c = document.getElementById('chat'), q = document.createElement('div'); q.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px';
     ['Ma clim ne refroidit plus', 'Ma clim fuit', 'Un code erreur s\'affiche', 'Prendre RDV pour l\'entretien'].forEach(function (s) { var b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.style.cssText = 'min-height:40px;font-size:14px'; b.textContent = s; b.setAttribute('data-quick', s); q.appendChild(b); });
     c.appendChild(q);
@@ -475,7 +492,8 @@ select{width:100%;font:inherit;font-size:16px;padding:12px;border:1.5px solid va
 
   /* ---------- événements ---------- */
   app.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-go],[data-home],[data-send],[data-rm],[data-ics],[data-inst],[data-lk],[data-slot],[data-ai],[data-csend],[data-quick],[data-rate],[data-star],[data-rsend],[data-flag],[data-dvc],[data-dvrm],[data-dvadd],[data-dvdel],[data-dvvrm],[data-dvsend]'); if (!t) return;
+    var t = e.target.closest('[data-go],[data-home],[data-send],[data-rm],[data-ics],[data-inst],[data-lk],[data-slot],[data-ai],[data-csend],[data-quick],[data-rate],[data-star],[data-rsend],[data-flag],[data-dvc],[data-dvrm],[data-dvadd],[data-dvdel],[data-dvvrm],[data-dvsend],[data-wgo]'); if (!t) return;
+    if (t.hasAttribute('data-wgo')) { var wg = t.getAttribute('data-wgo'); LS.set('asc_wel', '1'); if (wg === 'x') { var wc = t.closest('.card'); if (wc) wc.remove(); return; } if (wg === 'devis') return formDevis(); if (wg === 'entretien') return form('entretien'); aiPage(); if (wg === 'panne') aiSend('Ma clim est en panne'); return; }
     if (t.hasAttribute('data-dvc')) { syncDV(); var nm0 = t.getAttribute('data-dvc'), v0 = t.getAttribute('data-v');
       if (nm0 === 'marques') { var M = DV.marques, ix = M.indexOf(v0); if (ix >= 0) M.splice(ix, 1); else if (v0 === 'Pas de préférence') DV.marques = [v0]; else { M.push(v0); var pp = M.indexOf('Pas de préférence'); if (pp >= 0) M.splice(pp, 1); } }
       else if (nm0 === 'log') DV.log = DV.log === v0 ? '' : v0; else if (nm0 === 'proj') DV.proj = DV.proj === v0 ? '' : v0; else if (nm0 === 'extlieu') DV.ext.lieu = DV.ext.lieu === v0 ? '' : v0; else if (nm0 === 'tabtype') DV.tab.type = DV.tab.type === v0 ? '' : v0;
@@ -515,7 +533,7 @@ select{width:100%;font:inherit;font-size:16px;padding:12px;border:1.5px solid va
   });
   var info = db.doc('public/info').get().then(function (s) { INFO = s.exists ? s.data() : {}; }).catch(function () {});
   var esp = K ? db.doc('espaces/' + K).get().then(function (s) { E = s.exists && s.data().actif ? s.data() : null; }).catch(function () { E = null; }) : Promise.resolve();
-  Promise.all([info, esp]).then(function () { var h = location.hash; home(); if (h === '#assistant') aiPage(); else if (/^#(depannage|devis|entretien)$/.test(h)) form(h.slice(1)); });
+  Promise.all([info, esp]).then(function () { if (nativeApp) notifInstall(ios ? 'appli iPhone' : 'Play Store'); else if (standalone) notifInstall(ios ? 'iPhone, écran d\'accueil' : 'écran d\'accueil'); var h = location.hash; home(); if (h === '#assistant') aiPage(); else if (/^#(depannage|devis|entretien)$/.test(h)) form(h.slice(1)); });
 })();
 </script>
 </body>
