@@ -194,8 +194,22 @@ select{width:100%;font:inherit;font-size:16px;padding:12px;border:1.5px solid va
     var n = (me().nom || '').split(' ')[0];
     var h = new Date().getHours(), sal = h >= 18 || h < 5 ? 'Bonsoir' : 'Bonjour';
     var m = new Date().getMonth(), saison = m >= 4 && m <= 8 ? 'Envie de fraîcheur cet été ? Une clim bien posée, c\'est un vrai confort chez vous ou au bureau. ☀️' : 'Votre clim réversible chauffe aussi l\'hiver, pour moins cher qu\'un radiateur électrique : on vous conseille. 🔥';
-    return '<div class="card"><button class="wx" type="button" data-wgo="x" aria-label="Fermer">✕</button><div class="wel"><div class="av">🤖</div><div class="bu"><b>' + sal + (n ? ' ' + esc(n) : '') + ' et bienvenue chez AS CLIMVENTIL ! 👋</b><br>Je suis l\'assistant de l\'entreprise. Installation, dépannage ou entretien de climatisation et VMC, toutes marques, partout en Île-de-France.<br>' + saison + '<br><b>En quoi puis-je vous aider ?</b>'
+    return '<div class="card"><button class="wx" type="button" data-wgo="x" aria-label="Fermer">✕</button><div class="wel"><div class="av">🤖</div><div class="bu"><b>' + sal + (n ? ' ' + esc(n) : '') + ' et bienvenue chez AS CLIMVENTIL ! 👋</b><br>Je suis l\'assistant de l\'entreprise. Installation, dépannage ou entretien de climatisation et VMC, toutes marques, partout en Île-de-France.<br>' + saison + (LS.get('asc_ville') ? '' : '<div id="wvb" style="margin-top:10px"><b>📍 Dans quelle ville êtes-vous ?</b><div style="display:flex;gap:6px;margin-top:6px"><input id="wv" placeholder="Ville ou code postal" autocomplete="address-level2" style="margin:0"><button class="btn p" type="button" data-wville>OK</button></div></div>') + '<div id="wvr" style="font-size:14px;margin-top:6px"></div><br><b>En quoi puis-je vous aider ?</b>'
       + '<div class="qs"><button type="button" data-wgo="devis">📝 Un devis pour une clim</button><button type="button" data-wgo="panne">🚨 Ma clim est en panne</button><button type="button" data-wgo="entretien">🛠 L\'entretien de ma clim</button><button type="button" data-wgo="ai">💬 Poser une question</button></div></div></div></div>';
+  }
+  function wVille() {
+    var i = document.getElementById('wv'), r = document.getElementById('wvr'); if (!i || !r) return;
+    var v = i.value.trim(); if (v.length < 2) { r.textContent = 'Indiquez votre ville ou votre code postal.'; return; }
+    r.textContent = 'Un instant…';
+    fetch('https://api-adresse.data.gouv.fr/search/?type=municipality&limit=1&q=' + encodeURIComponent(v)).then(function (x) { return x.json(); }).catch(function () { return null; }).then(function (j) {
+      var f = j && j.features && j.features[0], p = f ? f.properties : null, nom = p ? (p.city || p.name) : v, cp = p ? p.postcode || '' : '', ok = null;
+      if (f) { var c = f.geometry.coordinates, d = Math.round(km(PARIS, [c[1], c[0]])); ok = /^(75|77|78|91|92|93|94|95)/.test(cp) || d <= ZONE_KM; }
+      var lib = String(nom).slice(0, 60) + (cp ? ' (' + cp + ')' : '');
+      LS.set('asc_ville', lib);
+      db.collection('notifs/owner/items').add({ texte: '📍 Client de l\'appli à ' + lib + (ok === false ? ' – hors zone' : ok ? ' – dans votre zone' : ''), lien: '#plus/demandes', auteur: 'client', nom: 'Appli client', t: Date.now(), k: E ? K : 'public' }).catch(function () {});
+      var b = document.getElementById('wvb'); if (b) b.remove();
+      r.innerHTML = ok === false ? '⛔ ' + esc(nom) + ' est hors de notre zone habituelle. Appelez-nous pour en parler : <a href="tel:' + TEL + '">' + TELF + '</a>.' : '✅ Super, nous intervenons à ' + esc(nom) + ' !';
+    });
   }
   function notifInstall(how) {
     if (LS.get('asc_inst')) return; LS.set('asc_inst', '1'); LS.set('asc_wel', '');
@@ -492,7 +506,8 @@ select{width:100%;font:inherit;font-size:16px;padding:12px;border:1.5px solid va
 
   /* ---------- événements ---------- */
   app.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-go],[data-home],[data-send],[data-rm],[data-ics],[data-inst],[data-lk],[data-slot],[data-ai],[data-csend],[data-quick],[data-rate],[data-star],[data-rsend],[data-flag],[data-dvc],[data-dvrm],[data-dvadd],[data-dvdel],[data-dvvrm],[data-dvsend],[data-wgo]'); if (!t) return;
+    var t = e.target.closest('[data-go],[data-home],[data-send],[data-rm],[data-ics],[data-inst],[data-lk],[data-slot],[data-ai],[data-csend],[data-quick],[data-rate],[data-star],[data-rsend],[data-flag],[data-dvc],[data-dvrm],[data-dvadd],[data-dvdel],[data-dvvrm],[data-dvsend],[data-wgo],[data-wville]'); if (!t) return;
+    if (t.hasAttribute('data-wville')) return wVille();
     if (t.hasAttribute('data-wgo')) { var wg = t.getAttribute('data-wgo'); LS.set('asc_wel', '1'); if (wg === 'x') { var wc = t.closest('.card'); if (wc) wc.remove(); return; } if (wg === 'devis') return formDevis(); if (wg === 'entretien') return form('entretien'); aiPage(); if (wg === 'panne') aiSend('Ma clim est en panne'); return; }
     if (t.hasAttribute('data-dvc')) { syncDV(); var nm0 = t.getAttribute('data-dvc'), v0 = t.getAttribute('data-v');
       if (nm0 === 'marques') { var M = DV.marques, ix = M.indexOf(v0); if (ix >= 0) M.splice(ix, 1); else if (v0 === 'Pas de préférence') DV.marques = [v0]; else { M.push(v0); var pp = M.indexOf('Pas de préférence'); if (pp >= 0) M.splice(pp, 1); } }
@@ -519,7 +534,7 @@ select{width:100%;font:inherit;font-size:16px;padding:12px;border:1.5px solid va
     if (t.hasAttribute('data-ics')) return ics();
     if (t.hasAttribute('data-inst') && deferred) { deferred.prompt(); deferred = null; t.classList.add('hide'); }
   });
-  app.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.id === 'ci') { e.preventDefault(); aiSend(e.target.value); } });
+  app.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.id === 'ci') { e.preventDefault(); aiSend(e.target.value); } if (e.key === 'Enter' && e.target.id === 'wv') { e.preventDefault(); wVille(); } });
   var zt = null;
   app.addEventListener('input', function (e) { if (e.target.id === 'ad') { clearTimeout(zt); zone = null; zt = setTimeout(zoneCheck, 700); } });
   app.addEventListener('change', function (e) {
