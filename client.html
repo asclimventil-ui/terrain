@@ -56,6 +56,7 @@ label.l{display:block;font-weight:700;font-size:14px;margin:6px 0 4px}
 .mg.s{align-self:center;background:#e8f6ec;color:#145c28;font-size:14px}
 .cbar{position:sticky;bottom:0;background:var(--bg);padding:8px 0 calc(8px + env(safe-area-inset-bottom));display:flex;gap:8px}
 .cbar input{margin:0}.cbar .btn{flex:0 0 auto}
+button.flag{display:block;margin-top:6px;background:none;border:0;padding:0;color:var(--mute);font:inherit;font-size:12px;cursor:pointer;text-decoration:underline}
 .dots:after{content:'…';animation:d 1s infinite}@keyframes d{50%{opacity:.2}}
 details.pl summary{cursor:pointer;font-weight:700;color:var(--dk)}
 </style>
@@ -135,7 +136,7 @@ details.pl summary{cursor:pointer;font-weight:700;color:var(--dk)}
     if (o.motif) d.motif = o.motif;
     if (o.note) d.note = o.note;
     if (o.ia) d.ia = true;
-    LS.set('asc_p', JSON.stringify({ nom: d.nom, tel: d.tel, email: d.email || '', adresse: d.adresse || '' }));
+    if (o.type !== 'avis') LS.set('asc_p', JSON.stringify({ nom: d.nom, tel: d.tel, email: d.email || '', adresse: d.adresse || '' }));
     return db.collection('demandesClients').add(d).then(function () {
       var tx = (LAB[o.type] || 'Demande') + (o.motif && o.type === 'rdv' ? ' ' + o.motif : '') + ' – ' + (d.nom || 'client') + (d.creneau ? ' – ' + slotTxt(d.creneau) : '') + (d.texte ? ' : ' + d.texte.slice(0, 140) : '');
       return db.collection('notifs/owner/items').add({ texte: tx.slice(0, 300), lien: '#plus/demandes', auteur: 'client', nom: 'Appli client', t: Date.now(), k: d.k }).catch(function () {});
@@ -347,17 +348,18 @@ details.pl summary{cursor:pointer;font-weight:700;color:var(--dk)}
         return r.response.text();
       };
       return chat.sendMessage(text).then(function (r) { return step(r, 0); });
-    }).then(function (t) { w.textContent = String(t || '').replace(/\*\*?/g, '').replace(/^#+\s*/gm, '').trim() || 'Pouvez-vous reformuler ?'; })
+    }).then(function (t) { w.textContent = String(t || '').replace(/\*\*?/g, '').replace(/^#+\s*/gm, '').trim() || 'Pouvez-vous reformuler ?'; var fl = document.createElement('button'); fl.type = 'button'; fl.className = 'flag'; fl.setAttribute('data-flag', ''); fl.textContent = '🚩 Signaler cette réponse'; w.appendChild(fl); })
       .catch(function (e) { console.warn(e); w.textContent = 'Désolé, l\'assistant ne répond pas pour le moment. Vous pouvez envoyer une demande avec les boutons de l\'accueil, ou appeler le ' + TELF + '.'; })
       .then(function () { busyAI = false; window.scrollTo(0, document.body.scrollHeight); var i = document.getElementById('ci'); if (i) i.focus(); });
   }
 
   /* ---------- événements ---------- */
   app.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-go],[data-home],[data-send],[data-rm],[data-ics],[data-inst],[data-lk],[data-slot],[data-ai],[data-csend],[data-quick],[data-rate],[data-star],[data-rsend]'); if (!t) return;
+    var t = e.target.closest('[data-go],[data-home],[data-send],[data-rm],[data-ics],[data-inst],[data-lk],[data-slot],[data-ai],[data-csend],[data-quick],[data-rate],[data-star],[data-rsend],[data-flag]'); if (!t) return;
     if (t.hasAttribute('data-lk')) { var v = (document.getElementById('lk').value || '').trim(), m = v.match(/[?&]k=([a-z0-9]{12,40})/) || v.match(/^([a-z0-9]{12,40})$/); if (!m) { document.getElementById('lks').textContent = 'Lien non reconnu : copiez le lien en entier.'; return; } LS.set('asc_k', m[1]); location.href = location.pathname + '?k=' + m[1]; return; }
     if (t.hasAttribute('data-ai')) { e.preventDefault(); return aiPage(); }
     if (t.hasAttribute('data-csend')) return aiSend(document.getElementById('ci').value);
+    if (t.hasAttribute('data-flag')) { var mb = t.parentNode, tx0 = mb.textContent.replace(t.textContent, ''); t.remove(); var p0 = me(); sendDemande({ type: 'avis', texte: '🚩 Signalement d\'une réponse de l\'assistant : ' + tx0.slice(0, 2800), nom: p0.nom || 'Anonyme', tel: p0.tel || '' }).catch(function () {}); bubble('Merci, la réponse a été signalée à AS CLIMVENTIL.', 's'); return; }
     if (t.hasAttribute('data-quick')) return aiSend(t.getAttribute('data-quick'));
     if (t.hasAttribute('data-rate')) return rate();
     if (t.hasAttribute('data-star')) { stars = +t.getAttribute('data-star'); return drawRate(); }
