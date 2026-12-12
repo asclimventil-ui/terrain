@@ -94,7 +94,7 @@
     subs[coll] = q.limit(800).onSnapshot((s) => { cache[coll] = s.docs.map((d) => ({ id: d.id, ...d.data() })); refresh(); }, () => { cache[coll] = cache[coll] || []; });
   }
   // coordonnées des clients des chantiers : rangées à part (chantiersPriv), lisibles par le gérant seulement
-  const CX_PRIV = ['client', 'contact', 'tel', 'partage'];
+  const CX_PRIV = ['client', 'contact', 'tel', 'partage', 'email', 'fin'];
   const list = (c) => {
     const L = cache[c] || []; if (c !== 'chantiers' || !owner || !(cache.chantiersPriv || []).length) return L;
     const pv = {}; cache.chantiersPriv.forEach((x) => { pv[x.id] = x; });
@@ -161,7 +161,7 @@
     group: (c) => ({ 'En cours': '▶️ En cours', 'En pause': '⏸️ En pause', 'À venir': '📅 À venir', 'Terminé': '✅ Terminés' })[c.statut || 'En cours'] || 'Autres', fold: ['✅ Terminés'],
     card: (c) => `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><b style="font-size:18px;line-height:1.2">${esc(c.nom)}</b>${tag(c.statut || 'En cours', c.statut === 'Terminé' ? '' : c.statut === 'En pause' ? 't-dep' : 't-ent')}</div>
       <small>📍 ${esc(c.adresse || '')}</small>${c.acces ? `<small>🔑 ${esc(c.acces)}</small>` : ''}${c.debut || c.fin ? `<small>📅 ${c.debut ? 'du ' + esc(fmtD(c.debut)) : ''}${c.fin ? ' au ' + esc(fmtD(c.fin)) : ''}</small>` : ''}${owner && (c.client || c.contact || c.tel) ? `<small>🔒 ${esc([c.client, c.contact, c.tel].filter(Boolean).join(' · '))}</small>` : ''}
-      <div class="row">${c.adresse ? `<a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.adresse)}">🧭 Itinéraire</a><a class="btn" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(c.adresse)}&navigate=yes">Waze</a>` : ''}<button class="btn" type="button" data-otdos="${esc(c.id)}">📁 Dossier</button>${c.plan ? `<button class="btn" type="button" data-pxfile="${esc(c.id)}" data-f="plan">Plan</button>` : ''}${owner && telHref(c.tel) ? `<a class="btn" href="${telHref(c.tel)}">📞 Appeler</a>` : ''}${owner ? `<button class="btn" type="button" data-pagive="${esc(c.id)}">🤝 Sous-traitant</button><button class="btn" type="button" data-sugo="${esc(c.id)}">📍 Suivi client</button><button class="btn" type="button" data-pxedit="${esc(c.id)}">✏️ Modifier</button>` : ''}</div>`,
+      <div class="row">${c.adresse ? `<a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.adresse)}">🧭 Itinéraire</a><a class="btn" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(c.adresse)}&navigate=yes">Waze</a>` : ''}<button class="btn" type="button" data-otdos="${esc(c.id)}">📁 Dossier</button>${c.plan ? `<button class="btn" type="button" data-pxfile="${esc(c.id)}" data-f="plan">Plan</button>` : ''}${owner && telHref(c.tel) ? `<a class="btn" href="${telHref(c.tel)}">📞 Appeler</a>` : ''}${owner ? `<button class="btn p" type="button" data-fingo="${esc(c.id)}">🏁 Fin de chantier</button>${c.fin ? `<button class="btn" type="button" data-finsend="${esc(c.fin)}">📤 Dossier client</button>` : ''}<button class="btn" type="button" data-pagive="${esc(c.id)}">🤝 Sous-traitant</button><button class="btn" type="button" data-sugo="${esc(c.id)}">📍 Suivi client</button><button class="btn" type="button" data-pxedit="${esc(c.id)}">✏️ Modifier</button>` : ''}</div>`,
   };
 
 
@@ -486,6 +486,13 @@
     const s = await db.collection('partages/' + tok + '/medias').get().catch(() => null);
     if (s) for (const x of s.docs) await x.ref.delete().catch(() => {});
   }
+  window.__chList = () => (owner ? list('chantiers') : []);
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-fingo],[data-finsend]'); if (!t || !owner) return;
+    if (!window.__finOpen) return toast('Module fin de chantier en cours de chargement, réessaie');
+    if (t.dataset.fingo) { const c = list('chantiers').find((x) => x.id === t.dataset.fingo); if (c) window.__finOpen(c); }
+    else window.__finSend(t.dataset.finsend);
+  });
   window.__chPartage = (id) => { if (!owner) return ''; const c = list('chantiers').find((x) => x.id === id); return (c && c.partage) || ''; };
   async function paSend(f) {
     const c = list('chantiers').find((x) => x.id === f.dataset.id); if (!c || !owner) return;
@@ -619,8 +626,8 @@
       <p class="mute" style="margin:0 0 10px">Mis automatiquement en bas de chaque liste de matériel en PDF. Prends en photo ton tampon avec ta signature sur une feuille blanche : le blanc est enlevé tout seul. Visible par toi et Céline seulement.</p>
       <div id="tp-prev" style="min-height:60px;margin-bottom:10px"></div>
       <input type="file" id="tp-file" accept="image/*" hidden>
-      <div class="row"><button class="btn p" type="button" data-tpadd>📷 Ajouter ou changer</button><button class="btn r" type="button" data-tpdel>Supprimer</button></div></div>`;
-    tpShow();
+      <div class="row"><button class="btn p" type="button" data-tpadd>📷 Ajouter ou changer</button><button class="btn r" type="button" data-tpdel>Supprimer</button></div></div><div id="fin-cfg"></div>`;
+    tpShow(); if (window.__finCfg) window.__finCfg($('#fin-cfg'));
   };
   let tpImg; // undefined = pas encore lu, '' = aucun
   async function tpGet() { if (tpImg === undefined) { try { const d = await db.doc('config/tampon').get(); tpImg = (d.exists && d.data().img) || ''; } catch (e) { tpImg = ''; } } return tpImg; }
