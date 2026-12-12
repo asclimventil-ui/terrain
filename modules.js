@@ -394,9 +394,9 @@
   P.calculs = { t: 'Charge additionnelle', ic: '🧮', d: 'Fluide à ajouter selon la marque et la longueur de ligne liquide', ot: 1 };
   P.stats = { t: 'Statistiques', ic: '📊', d: 'Interventions, fluides et heures par mois', own: 1, custom: 1 };
   P.pointage = { t: 'Pointage', ic: '🕒', d: 'Heures d\'arrivée et de départ', link: 'heures' };
-  P.reglages = { t: 'Réglages', ic: '⚙️', d: 'Lien d\'avis Google, taux horaire, banque', own: 1, custom: 1 };
+  P.reglages = { t: 'Réglages', ic: '⚙️', d: 'Lien d\'avis Google', own: 1, custom: 1 };
 
-  const ORDER = ['chat', 'taches', 'docsal', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'clients', 'contrats', 'devis', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'releve', 'arrivees', 'apprentis', 'heurech', 'rappels', 'bilan', 'stats', 'reglages'];
+  const ORDER = ['chat', 'taches', 'docsal', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'clients', 'contrats', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'releve', 'arrivees', 'apprentis', 'heurech', 'rappels', 'bilan', 'stats', 'reglages'];
 
   /* ---------- rendu ---------- */
   let cur = null, editId = null, month = today().slice(0, 7);
@@ -411,7 +411,7 @@
     ['👥 Équipe', ['chat', 'taches', 'messages', 'docsal', 'conges', 'pointage', 'releve', 'arrivees', 'apprentis']],
     ['🏗️ Chantiers', ['chantiers', 'visites', 'materiel', 'stock', 'reserves', 'attach', 'pv']],
     ['❄️ Fluides et technique', ['gaz', 'scan', 'calculs', 'bilan', 'outillage']],
-    ['💼 Gestion', ['clients', 'contrats', 'rappels', 'devis', 'frais', 'vehicules', 'documents', 'heurech', 'stats']],
+    ['💼 Gestion', ['clients', 'contrats', 'rappels', 'frais', 'vehicules', 'documents', 'heurech', 'stats']],
   ];
   function renderMenu() {
     const tile = (k) => `<button class="px-tile" type="button" title="${esc(P[k].d || '')}" data-pxs="${esc((P[k].t + ' ' + (P[k].d || '')).toLowerCase())}" ${P[k].ot === 'ai' ? 'data-otai' : P[k].ot === 'scan' ? 'data-otscan' : P[k].ot === 'gaz' ? 'data-otgaz' : P[k].ot === 'tk' ? 'data-ottk' : P[k].ot === 'vi' ? 'data-otvi' : P[k].ot ? 'data-otcalc' : `data-pxgo="${k}"`}><span class="px-ic">${P[k].ic}</span><b>${esc(P[k].t)}</b>${badge(k)}</button>`;
@@ -464,11 +464,7 @@
   CUSTOM.reglages = () => {
     sec.innerHTML = pageHead(P.reglages) + `<form class="card" id="rg-f">
       <div class="f"><label for="rg-avis">Lien vers ta page d'avis Google</label><input id="rg-avis" value="${esc(cfg.avis || '')}" placeholder="https://g.page/r/…"></div>
-      <div class="g2"><div class="f"><label for="rg-taux">Taux horaire (€ HT)</label><input id="rg-taux" inputmode="decimal" value="${esc(cfg.taux || '50')}"></div>
-      <div class="f"><label for="rg-coef">Coefficient matériel</label><input id="rg-coef" inputmode="decimal" value="${esc(cfg.coef || '1,30')}"></div></div>
-      <div class="f"><label for="rg-iban">IBAN (affiché sur les devis)</label><input id="rg-iban" value="${esc(cfg.iban || '')}"></div>
-      <div class="f"><label for="rg-bic">BIC</label><input id="rg-bic" value="${esc(cfg.bic || '')}"></div>
-      <div class="f"><label for="rg-cond">Conditions sur les devis</label><textarea id="rg-cond">${esc(cfg.cond || 'Acompte de 40 % à la commande, solde à la fin des travaux. Devis valable 30 jours.')}</textarea></div>
+      <p class="mute" style="margin:0 0 12px">Ce lien est ajouté au mail de la fiche d'intervention et affiché en QR code à la fin de la fiche, pour que le client laisse un avis.</p>
       <button class="btn p w" type="submit">Enregistrer les réglages</button></form>`;
   };
   /* ---------- arrivée / départ sur chantier, avec l'heure du serveur et la position au moment du pointage ---------- */
@@ -1416,8 +1412,8 @@
     }
     if (f.id === 'rg-f') {
       e.preventDefault(); const v = (id) => $('#' + id).value.trim();
-      cfg = { avis: v('rg-avis'), taux: v('rg-taux'), coef: v('rg-coef'), iban: v('rg-iban'), bic: v('rg-bic'), cond: v('rg-cond') };
-      try { await db.doc('config/app').set(cfg, { merge: true }); await db.doc('config/avis').set({ url: cfg.avis || '' }); toast('Réglages enregistrés'); } catch (er) { toast('Enregistrement impossible'); }
+      cfg = { ...cfg, avis: v('rg-avis') };
+      try { await db.doc('config/app').set({ avis: cfg.avis }, { merge: true }); await db.doc('config/avis').set({ url: cfg.avis || '' }); toast('Réglages enregistrés'); } catch (er) { toast('Enregistrement impossible'); }
     }
     if (f.id === 'dv-f') {
       e.preventDefault(); dvRead();
