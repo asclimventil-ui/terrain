@@ -59,6 +59,9 @@ label.l{display:block;font-weight:700;font-size:14px;margin:6px 0 4px}
 button.flag{display:block;margin-top:6px;background:none;border:0;padding:0;color:var(--mute);font:inherit;font-size:12px;cursor:pointer;text-decoration:underline}
 .dots:after{content:'…';animation:d 1s infinite}@keyframes d{50%{opacity:.2}}
 details.pl summary{cursor:pointer;font-weight:700;color:var(--dk)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.chips button{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:9px 13px;font:inherit;font-size:14px;font-weight:600;color:var(--ink);cursor:pointer}.chips button.on{background:var(--dk);border-color:var(--dk);color:#fff}
+.pc{border:1.5px solid var(--line);border-radius:14px;padding:12px;margin:0 0 10px}.pc .ph{grid-template-columns:repeat(3,1fr)}
+select{width:100%;font:inherit;font-size:16px;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);margin:6px 0 8px}
 </style>
 </head>
 <body>
@@ -66,6 +69,7 @@ details.pl summary{cursor:pointer;font-weight:700;color:var(--dk)}
 <div class="wrap" id="app"><div class="card">Chargement…</div></div>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-storage-compat.js"></script>
 <script src="config.js"></script>
 <script>
 (function () {
@@ -136,11 +140,13 @@ details.pl summary{cursor:pointer;font-weight:700;color:var(--dk)}
     if (o.motif) d.motif = o.motif;
     if (o.note) d.note = o.note;
     if (o.ia) d.ia = true;
+    if (o.medias) d.medias = Math.min(40, o.medias | 0);
+    var id = '';
     if (o.type !== 'avis') LS.set('asc_p', JSON.stringify({ nom: d.nom, tel: d.tel, email: d.email || '', adresse: d.adresse || '' }));
-    return db.collection('demandesClients').add(d).then(function () {
-      var tx = (LAB[o.type] || 'Demande') + (o.motif && o.type === 'rdv' ? ' ' + o.motif : '') + ' – ' + (d.nom || 'client') + (d.creneau ? ' – ' + slotTxt(d.creneau) : '') + (d.texte ? ' : ' + d.texte.slice(0, 140) : '');
+    return db.collection('demandesClients').add(d).then(function (ref) { id = ref.id;
+      var tx = (LAB[o.type] || 'Demande') + (o.motif && o.type === 'rdv' ? ' ' + o.motif : '') + ' – ' + (d.nom || 'client') + (d.creneau ? ' – ' + slotTxt(d.creneau) : '') + (d.medias ? ' – 📎 ' + d.medias + ' photo(s)/vidéo' : '') + (d.texte ? ' : ' + d.texte.slice(0, 140) : '');
       return db.collection('notifs/owner/items').add({ texte: tx.slice(0, 300), lien: '#plus/demandes', auteur: 'client', nom: 'Appli client', t: Date.now(), k: d.k }).catch(function () {});
-    }).then(function () { if (busy && d.creneau) { var m = d.creneau.match(/^(\S+) (\d{2})/); busy.push({ d: m[1], h: +m[2], dur: 2 }); } addH(LAB[o.type] || 'Demande', (d.creneau ? slotTxt(d.creneau) + ' · ' : '') + (d.texte || '')); });
+    }).then(function () { if (busy && d.creneau) { var m = d.creneau.match(/^(\S+) (\d{2})/); busy.push({ d: m[1], h: +m[2], dur: 2 }); } addH(LAB[o.type] || 'Demande', (d.creneau ? slotTxt(d.creneau) + ' · ' : '') + (d.texte || '')); return id; });
   }
 
   function contacts() {
@@ -169,7 +175,7 @@ details.pl summary{cursor:pointer;font-weight:700;color:var(--dk)}
     h += '<button class="big b-ai" type="button" data-ai><span>🤖</span><div>Assistant AS CLIMVENTIL<small>Une panne ? Essayons de la régler ensemble, ou prenez rendez-vous</small></div></button>';
     h += '<button class="big b-red" type="button" data-go="depannage"><span>🚨</span><div>J\'ai un problème<small>Panne, fuite, bruit, code erreur : on vous rappelle vite</small></div></button>';
     h += '<button class="big b-green" type="button" data-go="entretien"><span>🛠</span><div>Entretien de ma clim<small>Choisissez votre créneau, on confirme le rendez-vous</small></div></button>';
-    h += '<button class="big b-blue" type="button" data-go="devis"><span>📝</span><div>Demander un devis<small>Installation, remplacement, VMC : décrivez votre projet avec des photos</small></div></button>';
+    h += '<button class="big b-blue" type="button" data-go="devis"><span>📝</span><div>Demander un devis<small>Pièces, m², photos : recevez une estimation de prix</small></div></button>';
     h += '<button class="big b-white" type="button" data-rate><span>⭐</span><div>Noter AS CLIMVENTIL<small>Votre avis nous aide beaucoup</small></div></button>';
     h += contacts();
     if (E && E.fins && E.fins.length) h += '<div class="card"><h2>📂 Mes documents</h2><div id="docs" class="mute">Chargement…</div></div>';
@@ -190,6 +196,7 @@ details.pl summary{cursor:pointer;font-weight:700;color:var(--dk)}
 
   /* ---------- formulaires ---------- */
   function form(m) {
+    if (m === 'devis') return formDevis();
     mode = m; photos = []; slot = ''; zone = null;
     var p = me();
     var ph = { depannage: 'Décrivez le problème : ce qui se passe, depuis quand, le code erreur affiché, la marque, la pièce concernée…', devis: 'Décrivez votre projet : pièces à climatiser, surface, étage, où mettre le groupe extérieur…', entretien: 'Votre installation : nombre d\'unités intérieures, marque, date du dernier entretien… (facultatif)' }[m];
@@ -252,6 +259,119 @@ details.pl summary{cursor:pointer;font-weight:700;color:var(--dk)}
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/calendar' })); a.download = 'entretien-as-climventil.ics'; document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); }, 1000);
   }
 
+  /* ---------- demande de devis détaillée : estimation de prix avant la visite technique ---------- */
+  var MARQUES = ['Daikin', 'Mitsubishi Electric', 'Atlantic', 'Gree', 'Toshiba', 'Fujitsu', 'Pas de préférence'];
+  var PIECES = ['Chambre', 'Salon / séjour', 'Salle à manger', 'Bureau', 'Autre pièce'];
+  var DV = null, dvSlots = null;
+  function newDV() { var p = me(); return { log: '', etage: '', proj: '', marques: [], pieces: [{ type: 'Chambre', m2: '', ph: [] }], ext: { lieu: '', dist: '', ph: [] }, tab: { lieu: '', type: '', ph: [] }, video: null, c: { nom: p.nom, tel: p.tel, email: p.email, adresse: p.adresse, tx: '' } }; }
+  function dvArr(key) { return key === 'ext' ? DV.ext.ph : key === 'tab' ? DV.tab.ph : DV.pieces[+key.slice(1)].ph; }
+  function chips(name, list, sel, multi) { return '<div class="chips">' + list.map(function (x) { var on = multi ? sel.indexOf(x) >= 0 : sel === x; return '<button type="button" class="' + (on ? 'on' : '') + '" data-dvc="' + name + '" data-v="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>'; }
+  function thumbs(arr, key) { return arr.length ? '<div class="ph">' + arr.map(function (p, i) { return '<div><img src="' + p.u + '" alt=""><button type="button" data-dvrm="' + key + ':' + i + '">×</button></div>'; }).join('') + '</div>' : ''; }
+  function addPh(key, n, label) { return n < 3 ? '<label class="btn w" style="margin:4px 0 2px">📷 ' + label + (n ? ' (' + n + '/3)' : '') + '<input type="file" accept="image/*" multiple hidden data-dvf="' + key + '"></label>' : ''; }
+  function inp(path, val, ph, extra) { return '<input data-dvi="' + path + '" value="' + esc(val) + '" placeholder="' + esc(ph || '') + '"' + (extra || '') + '>'; }
+  function formDevis(keep) {
+    if (!keep) { DV = newDV(); mode = 'devis'; photos = []; slot = ''; zone = null; dvSlots = null; }
+    var c = DV.c, h = '';
+    h += '<div class="card"><button class="btn" type="button" data-home>‹ Retour</button><h1 style="margin-top:12px">📝 Demande de devis</h1><p class="mute" style="margin:0">Remplissez ces infos : André vous envoie une <b>estimation de prix</b>. Aucun devis n\'est validé sans une <b>visite technique</b> chez vous.</p></div>';
+    h += '<div class="card"><h2>1. Votre logement</h2>' + chips('log', ['Maison', 'Appartement', 'Local professionnel'], DV.log)
+      + (DV.log === 'Appartement' ? '<label class="l">Étage</label>' + inp('etage', DV.etage, 'ex. 3', ' inputmode="numeric"') : '')
+      + '<label class="l">Votre projet</label>' + chips('proj', ['Installation neuve', 'Remplacement d\'une clim'], DV.proj) + '</div>';
+    h += '<div class="card"><h2>2. Marque souhaitée</h2><p class="mute" style="margin:0 0 6px">Plusieurs choix possibles.</p>' + chips('marques', MARQUES, DV.marques, true) + '</div>';
+    h += '<div class="card"><h2>3. Pièces à climatiser</h2><p class="mute" style="margin:0 0 10px">Pour chaque pièce : la surface et 1 à 3 photos. On ne climatise pas les cuisines ni les salles de bain.</p>';
+    DV.pieces.forEach(function (pc, i) {
+      h += '<div class="pc"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Pièce ' + (i + 1) + '</b>' + (DV.pieces.length > 1 ? '<button type="button" class="btn" data-dvdel="' + i + '">Retirer</button>' : '') + '</div>'
+        + '<select data-dvi="pieces.' + i + '.type">' + PIECES.map(function (x) { return '<option' + (x === pc.type ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select>'
+        + '<label class="l">Surface (m²) *</label>' + inp('pieces.' + i + '.m2', pc.m2, 'ex. 12', ' inputmode="decimal"')
+        + thumbs(pc.ph, 'p' + i) + addPh('p' + i, pc.ph.length, 'Photos de la pièce') + '</div>';
+    });
+    if (DV.pieces.length < 8) h += '<button type="button" class="btn w" data-dvadd>+ Ajouter une pièce</button>';
+    h += '</div>';
+    h += '<div class="card"><h2>4. Unité extérieure</h2><p class="mute" style="margin:0 0 6px">Où peut-on poser le groupe extérieur ?</p>' + chips('extlieu', ['Balcon / terrasse', 'Jardin / au sol', 'En façade (sur le mur)', 'Toit / toit-terrasse', 'Je ne sais pas'], DV.ext.lieu)
+      + '<label class="l">Distance environ jusqu\'à la pièce la plus éloignée (m)</label>' + inp('ext.dist', DV.ext.dist, 'ex. 8', ' inputmode="decimal"')
+      + thumbs(DV.ext.ph, 'ext') + addPh('ext', DV.ext.ph.length, 'Photos de l\'emplacement') + '</div>';
+    h += '<div class="card"><h2>5. Tableau électrique</h2><label class="l">Où se trouve-t-il ?</label>' + inp('tab.lieu', DV.tab.lieu, 'ex. entrée, garage, cellier')
+      + '<label class="l">Type d\'alimentation</label>' + chips('tabtype', ['Monophasé', 'Triphasé', 'Je ne sais pas'], DV.tab.type)
+      + '<p class="mute" style="margin:4px 0 0">Prenez le tableau en photo, porte ouverte, pour qu\'on voie les disjoncteurs.</p>' + thumbs(DV.tab.ph, 'tab') + addPh('tab', DV.tab.ph.length, 'Photos du tableau') + '</div>';
+    h += '<div class="card"><h2>6. Vidéo (facultatif)</h2><p class="mute" style="margin:0 0 8px">Une courte vidéo des pièces et de l\'extérieur nous aide beaucoup (200 Mo max).</p>'
+      + (DV.video ? '<p style="margin:0 0 8px">🎬 ' + esc(DV.video.name) + ' (' + Math.max(1, Math.round(DV.video.size / 1048576)) + ' Mo) <button type="button" class="btn" data-dvvrm>Retirer</button></p>' : '<label class="btn w">🎬 Ajouter une vidéo<input type="file" accept="video/*" hidden data-dvv></label>') + '</div>';
+    h += '<div class="card"><h2>7. Vos coordonnées</h2><label class="l">Remarques</label><textarea data-dvi="c.tx" placeholder="Autre chose à savoir ? (hauteur sous plafond, contraintes, délai souhaité…)">' + esc(c.tx) + '</textarea>'
+      + '<label class="l" for="nm">Nom *</label><input id="nm" data-dvi="c.nom" autocomplete="name" value="' + esc(c.nom) + '">'
+      + '<label class="l" for="tl">Téléphone *</label><input id="tl" data-dvi="c.tel" type="tel" autocomplete="tel" value="' + esc(c.tel) + '">'
+      + '<label class="l" for="em">E-mail</label><input id="em" data-dvi="c.email" type="email" autocomplete="email" value="' + esc(c.email) + '">'
+      + '<label class="l" for="ad">Adresse du logement *</label><input id="ad" data-dvi="c.adresse" autocomplete="street-address" placeholder="N°, rue, code postal, ville" value="' + esc(c.adresse) + '"><div id="zn"></div>'
+      + '<label class="l">Visite technique : un créneau qui vous arrange (facultatif)</label><div class="sl" id="sl"><span class="mute">Chargement des créneaux…</span></div>'
+      + '<button class="btn p w" type="button" data-dvsend>Envoyer ma demande</button><p class="mute" id="st" style="margin:10px 0 0"></p></div>';
+    app.innerHTML = h;
+    if (dvSlots) drawSlots(dvSlots); else freeSlots('devis', 12).then(function (L) { dvSlots = L; drawSlots(L); });
+    if (c.adresse) zoneCheck();
+    if (!keep) window.scrollTo(0, 0);
+  }
+  function syncDV() {
+    if (!DV) return;
+    [].forEach.call(document.querySelectorAll('[data-dvi]'), function (el) {
+      var k = el.getAttribute('data-dvi').split('.'), o = DV;
+      for (var i = 0; i < k.length - 1; i++) { o = o[k[i]]; if (!o) return; }
+      o[k[k.length - 1]] = String(el.value || '').trim();
+    });
+  }
+  function dvRedraw() { syncDV(); var y = window.scrollY; formDevis(true); window.scrollTo(0, y); }
+  function shrinkBlob(f) {
+    return new Promise(function (ok, ko) {
+      var go = function (src) { var c = document.createElement('canvas'), s = Math.min(1, 1600 / Math.max(src.width, src.height)); c.width = Math.round(src.width * s); c.height = Math.round(src.height * s); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); c.toBlob(function (b) { if (b) ok({ b: b, u: URL.createObjectURL(b) }); else ko(); }, 'image/jpeg', 0.82); };
+      var fallback = function () { var r = new FileReader(); r.onload = function () { var im = new Image(); im.onload = function () { go(im); }; im.onerror = ko; im.src = r.result; }; r.onerror = ko; r.readAsDataURL(f); };
+      if (window.createImageBitmap) createImageBitmap(f).then(go).catch(fallback); else fallback();
+    });
+  }
+  var slug = function (s) { return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 20) || 'piece'; };
+  var num = function (s) { var n = parseFloat(String(s || '').replace(',', '.')); return isFinite(n) && n > 0 ? n : 0; };
+  function dvSend() {
+    syncDV();
+    var c = DV.c, st = document.getElementById('st'), b = document.querySelector('[data-dvsend]');
+    if (DV.pieces.some(function (p) { return !num(p.m2); })) { st.textContent = 'Indiquez la surface (m²) de chaque pièce.'; return; }
+    if (c.nom.length < 2) { st.textContent = 'Indiquez votre nom.'; return; }
+    if (c.tel.replace(/\D/g, '').length < 10) { st.textContent = 'Indiquez un numéro de téléphone valide.'; return; }
+    if (c.adresse.length < 6) { st.textContent = 'Indiquez l\'adresse du logement.'; return; }
+    var tot = DV.pieces.reduce(function (a, p) { return a + num(p.m2); }, 0);
+    var files = [];
+    DV.pieces.forEach(function (p, i) { p.ph.forEach(function (x, j) { files.push({ b: x.b, n: 'piece' + (i + 1) + '-' + slug(p.type) + '-' + (j + 1) + '.jpg', ct: 'image/jpeg' }); }); });
+    DV.ext.ph.forEach(function (x, j) { files.push({ b: x.b, n: 'exterieur-' + (j + 1) + '.jpg', ct: 'image/jpeg' }); });
+    DV.tab.ph.forEach(function (x, j) { files.push({ b: x.b, n: 'tableau-' + (j + 1) + '.jpg', ct: 'image/jpeg' }); });
+    if (DV.video) { var ext = (DV.video.name.match(/\.(mp4|mov|webm|m4v)$/i) || [0, 'mp4'])[1].toLowerCase(); files.push({ b: DV.video, n: 'video.' + ext, ct: /^video\//.test(DV.video.type) ? DV.video.type : 'video/mp4' }); }
+    var L = ['DEMANDE DE DEVIS – estimation avant visite technique',
+      'Logement : ' + (DV.log || 'non précisé') + (DV.log === 'Appartement' && DV.etage ? ', ' + DV.etage + (DV.etage === '0' ? ' (RDC)' : 'e étage') : '') + (DV.proj ? ' · ' + DV.proj : ''),
+      'Marque souhaitée : ' + (DV.marques.join(', ') || 'non précisée'),
+      'Pièces à climatiser (' + DV.pieces.length + ', ' + Math.round(tot * 10) / 10 + ' m² au total) :']
+      .concat(DV.pieces.map(function (p) { return '• ' + p.type + ' : ' + num(p.m2) + ' m²' + (p.ph.length ? ' (' + p.ph.length + ' photo' + (p.ph.length > 1 ? 's' : '') + ')' : ''); }))
+      .concat(['Unité extérieure : ' + (DV.ext.lieu || 'non précisé') + (num(DV.ext.dist) ? ' · environ ' + num(DV.ext.dist) + ' m jusqu\'à la pièce la plus éloignée' : '') + (DV.ext.ph.length ? ' (' + DV.ext.ph.length + ' photo' + (DV.ext.ph.length > 1 ? 's' : '') + ')' : ''),
+        'Tableau électrique : ' + (DV.tab.lieu || 'emplacement non précisé') + (DV.tab.type ? ' · ' + DV.tab.type : '') + (DV.tab.ph.length ? ' (' + DV.tab.ph.length + ' photo' + (DV.tab.ph.length > 1 ? 's' : '') + ')' : '')])
+      .concat(DV.video ? ['Vidéo : oui'] : []).concat(c.tx ? ['Remarques : ' + c.tx] : []);
+    b.disabled = true; st.textContent = 'Vérification de l\'adresse…';
+    (zone && zone.trouve && document.getElementById('ad').value.trim() === c.adresse ? Promise.resolve(zone) : zoneCheck()).then(function (z) {
+      if (z && z.trouve && !z.ok) { b.disabled = false; st.textContent = 'Adresse hors de notre zone : appelez-nous au ' + TELF + '.'; return; }
+      st.textContent = 'Envoi de la demande…';
+      return sendDemande({ type: slot ? 'rdv' : 'devis', motif: 'devis', texte: L.join('\n'), photos: [], nom: c.nom, tel: c.tel, email: c.email, adresse: c.adresse, km: z && z.km, creneau: slot, medias: files.length }).then(function (id) {
+        var ko = 0, S = files.length && firebase.storage ? firebase.storage() : null;
+        if (files.length && !S) ko = files.length;
+        return files.reduce(function (pr, f, i) {
+          return pr.then(function () {
+            if (!S) return;
+            return new Promise(function (res) {
+              var tsk = S.ref('devisClients/' + id + '/' + f.n).put(f.b, { contentType: f.ct });
+              tsk.on('state_changed', function (s) { var el = document.getElementById('st'); if (el) el.textContent = 'Envoi des photos et vidéos : ' + (i + 1) + '/' + files.length + (s.totalBytes ? ' (' + Math.round(100 * s.bytesTransferred / s.totalBytes) + ' %)' : '') + '… Gardez cette page ouverte.'; }, function () { ko++; res(); }, function () { res(); });
+            });
+          });
+        }, Promise.resolve()).then(function () {
+          var p = me();
+          app.innerHTML = '<div class="card" style="text-align:center"><div style="font-size:52px">✅</div><h1>C\'est envoyé !</h1><p>André étudie votre projet et vous envoie une <b>estimation de prix</b>. Le devis définitif est établi après la <b>visite technique</b>.</p>'
+            + (slot ? '<p>Vous avez proposé la visite le <b>' + esc(slotTxt(slot)) + '</b> : André vous la confirme très vite.</p>' : '')
+            + (ko ? '<p style="color:var(--red)">' + ko + ' fichier(s) n\'ont pas pu être envoyés. Vous pouvez les envoyer sur WhatsApp :</p><a class="btn g w" style="margin-bottom:10px" href="https://wa.me/33699095897?text=' + encodeURIComponent('Bonjour André, c\'est ' + (p.nom || '') + ', voici les photos pour ma demande de devis.') + '" target="_blank" rel="noopener">💬 Envoyer sur WhatsApp</a>' : '')
+            + '<button class="btn p w" type="button" data-home>Retour à l\'accueil</button></div>';
+          DV = null; window.scrollTo(0, 0);
+        });
+      });
+    }).catch(function () { b.disabled = false; st.textContent = 'Envoi impossible. Vérifiez la connexion, ou appelez le ' + TELF + '.'; });
+  }
+
   /* ---------- noter AS CLIMVENTIL ---------- */
   function rate() {
     stars = 0;
@@ -283,7 +403,7 @@ details.pl summary{cursor:pointer;font-weight:700;color:var(--dk)}
       'TON RÔLE 1 – DÉPANNAGE SIMPLE À DISTANCE. Le but : régler les petites pannes sans déplacement payant. Pose des questions (marque, que se passe-t-il, voyant ou code affiché, depuis quand), puis propose UNE vérification à la fois et demande le résultat. Vérifications autorisées, sans outil et sans démonter : piles et réglages de la télécommande (mode froid/chaud/auto, température demandée, minuterie, mode silence) ; disjoncteur de la clim au tableau électrique (le réenclencher une seule fois s\'il est tombé) ; couper la clim 5 minutes au disjoncteur puis la rallumer (réinitialisation) ; nettoyer les filtres de l\'unité intérieure (ouvrir le capot avant comme indiqué dans la notice, rincer à l\'eau tiède, laisser sécher, remettre) ; vérifier que rien ne bloque l\'unité extérieure (feuilles, housse, objets) ; attendre 3 à 5 minutes après le démarrage ; en mode chaud l\'hiver, une vapeur ou un arrêt de quelques minutes du ventilateur est un dégivrage normal ; eau qui coule de l\'unité intérieure : vérifier que le tuyau d\'évacuation n\'est pas plié ou bouché à sa sortie ; fenêtres fermées et pièce pas trop grande pour l\'appareil.',
       'SÉCURITÉ, toujours prioritaire : ne demande jamais d\'ouvrir l\'unité extérieure, un capot électrique ou le tableau électrique, de toucher aux tuyaux de fluide frigorigène, aux raccords ou au gaz, ni de monter sur un toit ou une échelle haute. Si odeur de brûlé, fumée, étincelles, bruit électrique, eau sur une prise ou sur l\'appareil, ou disjoncteur qui retombe : dire de couper la clim au disjoncteur, de ne plus y toucher, et proposer un dépannage. Code erreur : n\'invente pas sa signification ; propose une réinitialisation une fois, puis un dépannage si le code revient. Fuite de gaz, givre épais sur les tuyaux, compresseur qui ne démarre pas, panne après 2 ou 3 essais : il faut un technicien, propose un rendez-vous.',
       'TON RÔLE 2 – RENDEZ-VOUS. L\'entretien annuel se fait toujours avec un rendez-vous chez le client (tu ne peux pas le faire à distance). Pour un dépannage qui n\'a pas pu être réglé, ou une visite pour un devis, propose aussi un rendez-vous. Méthode : 1) vérifie l\'adresse avec l\'outil verifier_zone ; si elle est hors zone, dis-le gentiment et donne le numéro ' + TELF + ' ; 2) appelle creneaux_libres et propose 3 ou 4 créneaux en clair (ex. : lundi 15 décembre, entre 8h et 10h) ; 3) quand le client choisit, récapitule (motif, date, adresse, nom, téléphone) et demande sa confirmation ; 4) seulement après son accord, appelle demander_rdv. Dis ensuite que la demande est envoyée et qu\'André confirme le rendez-vous rapidement (ce n\'est pas encore confirmé). N\'invente jamais un créneau qui ne vient pas de creneaux_libres.',
-      'Pour un devis sans visite, une question ou un message pour André, utilise envoyer_demande après accord du client. Pour joindre André directement : ' + TELF + ' (appel, SMS ou WhatsApp). Ne donne aucun prix : dis qu\'André établit le devis ou le tarif. Ne parle que de climatisation, pompes à chaleur air-air, VMC et des services d\'AS CLIMVENTIL ; pour le reste, réponds poliment que tu ne peux pas aider. Reste honnête : si tu ne sais pas, dis-le et propose de laisser André rappeler.'
+      'Pour une demande de devis d\'installation, conseille au client le bouton « Demander un devis » de l\'accueil : il y indique ses pièces, les m², la marque souhaitée, l\'emplacement de l\'unité extérieure et du tableau électrique, avec photos et vidéo ; André lui envoie alors une estimation de prix, et aucun devis n\'est validé sans visite technique. Pour une question ou un message pour André, utilise envoyer_demande après accord du client. Pour joindre André directement : ' + TELF + ' (appel, SMS ou WhatsApp). Ne donne aucun prix : dis qu\'André établit le devis ou le tarif. Ne parle que de climatisation, pompes à chaleur air-air, VMC et des services d\'AS CLIMVENTIL ; pour le reste, réponds poliment que tu ne peux pas aider. Reste honnête : si tu ne sais pas, dis-le et propose de laisser André rappeler.'
     ].join('\n\n');
   }
   var TOOLS = {
@@ -355,7 +475,16 @@ details.pl summary{cursor:pointer;font-weight:700;color:var(--dk)}
 
   /* ---------- événements ---------- */
   app.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-go],[data-home],[data-send],[data-rm],[data-ics],[data-inst],[data-lk],[data-slot],[data-ai],[data-csend],[data-quick],[data-rate],[data-star],[data-rsend],[data-flag]'); if (!t) return;
+    var t = e.target.closest('[data-go],[data-home],[data-send],[data-rm],[data-ics],[data-inst],[data-lk],[data-slot],[data-ai],[data-csend],[data-quick],[data-rate],[data-star],[data-rsend],[data-flag],[data-dvc],[data-dvrm],[data-dvadd],[data-dvdel],[data-dvvrm],[data-dvsend]'); if (!t) return;
+    if (t.hasAttribute('data-dvc')) { syncDV(); var nm0 = t.getAttribute('data-dvc'), v0 = t.getAttribute('data-v');
+      if (nm0 === 'marques') { var M = DV.marques, ix = M.indexOf(v0); if (ix >= 0) M.splice(ix, 1); else if (v0 === 'Pas de préférence') DV.marques = [v0]; else { M.push(v0); var pp = M.indexOf('Pas de préférence'); if (pp >= 0) M.splice(pp, 1); } }
+      else if (nm0 === 'log') DV.log = DV.log === v0 ? '' : v0; else if (nm0 === 'proj') DV.proj = DV.proj === v0 ? '' : v0; else if (nm0 === 'extlieu') DV.ext.lieu = DV.ext.lieu === v0 ? '' : v0; else if (nm0 === 'tabtype') DV.tab.type = DV.tab.type === v0 ? '' : v0;
+      return dvRedraw(); }
+    if (t.hasAttribute('data-dvrm')) { syncDV(); var rr = t.getAttribute('data-dvrm').split(':'); dvArr(rr[0]).splice(+rr[1], 1); return dvRedraw(); }
+    if (t.hasAttribute('data-dvadd')) { syncDV(); DV.pieces.push({ type: 'Chambre', m2: '', ph: [] }); return dvRedraw(); }
+    if (t.hasAttribute('data-dvdel')) { syncDV(); DV.pieces.splice(+t.getAttribute('data-dvdel'), 1); return dvRedraw(); }
+    if (t.hasAttribute('data-dvvrm')) { syncDV(); DV.video = null; return dvRedraw(); }
+    if (t.hasAttribute('data-dvsend')) return dvSend();
     if (t.hasAttribute('data-lk')) { var v = (document.getElementById('lk').value || '').trim(), m = v.match(/[?&]k=([a-z0-9]{12,40})/) || v.match(/^([a-z0-9]{12,40})$/); if (!m) { document.getElementById('lks').textContent = 'Lien non reconnu : copiez le lien en entier.'; return; } LS.set('asc_k', m[1]); location.href = location.pathname + '?k=' + m[1]; return; }
     if (t.hasAttribute('data-ai')) { e.preventDefault(); return aiPage(); }
     if (t.hasAttribute('data-csend')) return aiSend(document.getElementById('ci').value);
@@ -376,6 +505,10 @@ details.pl summary{cursor:pointer;font-weight:700;color:var(--dk)}
   var zt = null;
   app.addEventListener('input', function (e) { if (e.target.id === 'ad') { clearTimeout(zt); zone = null; zt = setTimeout(zoneCheck, 700); } });
   app.addEventListener('change', function (e) {
+    var dk = e.target.getAttribute && e.target.getAttribute('data-dvf');
+    if (dk && DV) { syncDV(); var A = dvArr(dk), F = Array.prototype.slice.call(e.target.files || []).slice(0, 3 - A.length), st0 = document.getElementById('st'); e.target.value = ''; if (st0) st0.textContent = 'Préparation des photos…';
+      Promise.all(F.map(function (f) { return shrinkBlob(f).catch(function () { return null; }); })).then(function (R) { R.forEach(function (x) { if (x && A.length < 3) A.push(x); }); dvRedraw(); }); return; }
+    if (e.target.hasAttribute && e.target.hasAttribute('data-dvv') && DV) { syncDV(); var vf = e.target.files && e.target.files[0]; e.target.value = ''; if (!vf) return; if (vf.size > 200 * 1048576) { alert('Vidéo trop lourde (200 Mo maximum). Filmez plus court ou envoyez-la sur WhatsApp.'); return; } DV.video = vf; return dvRedraw(); }
     if (e.target.id !== 'pf') return; var fl = Array.prototype.slice.call(e.target.files || []).slice(0, 4 - photos.length); e.target.value = '';
     var st = document.getElementById('st'); st.textContent = 'Préparation des photos…';
     Promise.all(fl.map(function (f) { return shrink(f).catch(function () { return null; }); })).then(function (L) { L.forEach(function (u) { if (u && photos.length < 4) photos.push(u); }); drawPh(); st.textContent = ''; });
