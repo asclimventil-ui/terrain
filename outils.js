@@ -164,7 +164,11 @@
             const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
             await pg.render({ canvasContext: g, viewport: vp }).promise;
             const img = await jpeg(c.toDataURL('image/png'), 2400, 900000);
-            await coll.add({ ...base, img, mini: await thumb(img), nom: (f.name || 'Plan').replace(/\.pdf$/i, '') + (pdf.numPages > 1 ? ' — p. ' + p : ''), t: Date.now() + p });
+            const iw = await new Promise((ok) => { const im = new Image(); im.onload = () => ok(im.naturalWidth || 0); im.onerror = () => ok(0); im.src = img; });
+            const pts = iw ? vp0.width / iw : 0; let ech = 0;
+            try { const tc = await pg.getTextContent(); const tx = tc.items.map((x) => x.str).join(' '); const mm = tx.match(/(?:[ée]ch(?:elle)?\.?\s*[:\-]?\s*)1\s*[\/:]\s*(\d{1,4})\b/i) || tx.match(/\b1\s*[\/:]\s*(20|25|50|75|100|125|150|200|250|500)\b/); if (mm) ech = +mm[1]; } catch (e) {}
+            const ex = pts && ech ? { pts, ech, mpp: ech * 0.0254 / 72 * pts } : pts ? { pts } : {};
+            await coll.add({ ...base, img, mini: await thumb(img), nom: (f.name || 'Plan').replace(/\.pdf$/i, '') + (pdf.numPages > 1 ? ' — p. ' + p : ''), t: Date.now() + p, ...ex });
           }
         } else {
           st.textContent = (type === 'plan' ? 'Ajout du plan' : 'Ajout de la photo') + '…';
@@ -446,20 +450,20 @@
   const pfr = (n) => (Math.round(n * 100) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const pdist = (a, b) => Math.hypot((b.x - a.x) * pv.W, (b.y - a.y) * pv.H);
   function planView(m) {
-    pv = { m, an: JSON.parse(JSON.stringify(m.annots || [])), mpp: m.mpp || 0, mode: '', p1: null, W: 1, H: 1, z: 1 };
+    pv = { m, an: JSON.parse(JSON.stringify(m.annots || [])), mpp: m.mpp || 0, ech: m.ech || 0, fmt: m.fmt || '', mode: '', p1: null, W: 1, H: 1, z: 1 };
     vw.innerHTML = `<div class="sc" id="pl-sc"><div id="pl-w" style="position:relative;display:inline-block;width:100%"><img id="pl-i" src="${esc(m.img)}" alt="" oncontextmenu="return false" draggable="false" style="width:100%;max-width:none;display:block"><svg id="pl-s" style="position:absolute;inset:0;width:100%;height:100%"></svg></div></div>
       <div class="mute" id="pl-h" style="background:#111;color:#ddd;padding:6px 10px;font-size:14px;min-height:20px"></div>
-      <div class="bar" style="flex-wrap:wrap"><button class="btn" type="button" data-zm="-1" aria-label="Dézoomer">➖</button><button class="btn" type="button" data-zm="1" aria-label="Zoomer">➕</button><button class="btn" type="button" data-plm="cal">📏 Échelle</button><button class="btn" type="button" data-plm="cote">📐 Cote</button><button class="btn" type="button" data-plm="pin">📍 Repère</button><button class="btn" type="button" data-plu>↩</button>${owner ? '<button class="btn p" type="button" data-pls>💾 Enregistrer</button>' : ''}<button class="btn" type="button" data-otvx>Fermer</button></div>`;
+      <div class="bar" style="flex-wrap:wrap"><button class="btn" type="button" data-zm="-1" aria-label="Dézoomer">➖</button><button class="btn" type="button" data-zm="1" aria-label="Zoomer">➕</button><button class="btn" type="button" data-plech>📏 Échelle</button><button class="btn" type="button" data-plm="cote">📐 Cote</button><button class="btn" type="button" data-plm="pin">📍 Repère</button><button class="btn" type="button" data-plu>↩</button>${owner ? '<button class="btn p" type="button" data-pls>💾 Enregistrer</button>' : ''}<button class="btn" type="button" data-otvx>Fermer</button></div>`;
     vw.hidden = false;
     pv.zs = { z: 1 }; zoomable($('#pl-sc'), $('#pl-w'), pv.zs);
     const im = $('#pl-i'); const go = () => { pv.W = im.naturalWidth || 1; pv.H = im.naturalHeight || 1; planDraw(); planHint(); }; if (im.complete) go(); else im.onload = go;
   }
   function planHint(msg) {
     const h = $('#pl-h'); if (!h) return;
-    h.textContent = msg || (pv.mode === 'cal' ? (pv.p1 ? 'Touche le 2e point de la cote connue.' : "Échelle : touche le 1er point d'une cote connue du plan (ex. un mur de 4,00 m).")
+    h.textContent = msg || (pv.mode === 'cal' ? (pv.p1 ? 'Touche le 2e point de cette longueur connue.' : "Touche le 1er point d'une longueur que tu connais (une cote écrite sur le plan, une porte de 0,90 m…).")
       : pv.mode === 'cote' ? (pv.p1 ? 'Touche le 2e point.' : 'Cote : touche le 1er point (ex. le mur).' + (pv.mpp ? '' : " Sans échelle, tu taperas la valeur toi-même."))
       : pv.mode === 'pin' ? 'Repère : touche l\'endroit (cassette, passage de liaison, groupe…).'
-      : (pv.mpp ? 'Échelle réglée : les cotes se calculent toutes seules.' : 'Choisis un outil. Astuce : règle d\'abord l\'échelle pour avoir les cotes automatiques.'));
+      : (pv.mpp ? '✅ Échelle ' + (pv.ech ? '1/' + pv.ech + (pv.fmt ? ' · ' + pv.fmt : '') : 'réglée sur une longueur connue') + ' : appuie sur 📐 Cote, puis sur 2 points, la vraie mesure s\'affiche.' : '⚠️ Règle d\'abord l\'échelle (📏) pour avoir les vraies cotes.'));
   }
   function planDraw() {
     const sv = $('#pl-s'); if (!sv) return; const W = pv.W, H = pv.H, fs = Math.max(14, W / 55), sw = Math.max(2, W / 600);
@@ -481,7 +485,7 @@
     if (!pv.p1) { pv.p1 = pt; planDraw(); return planHint(); }
     const a = pv.p1, b = pt, px = pdist(a, b); pv.p1 = null;
     if (pv.mode === 'cal') {
-      const v = num(prompt('Longueur réelle de cette cote, en mètres (ex. 4,00)')); if (v > 0 && px > 0) { pv.mpp = v / px; pv.an = pv.an.filter((x) => x.t !== 'cal'); pv.an.push({ t: 'cal', x1: a.x, y1: a.y, x2: b.x, y2: b.y, txt: pfr(v) + ' m' }); pv.an.forEach((x) => { if (x.t === 'cote' && x.auto) x.txt = pfr(Math.hypot((x.x2 - x.x1) * pv.W, (x.y2 - x.y1) * pv.H) * pv.mpp) + ' m'; }); }
+      const v = num(prompt('Longueur réelle entre ces 2 points, en mètres (lis la cote écrite sur le plan) :')); if (v > 0 && px > 0) { pv.mpp = v / px; pv.an = pv.an.filter((x) => x.t !== 'cal'); pv.ech = 0; pv.fmt = ''; pv.an.push({ t: 'cal', x1: a.x, y1: a.y, x2: b.x, y2: b.y, txt: pfr(v) + ' m' }); pv.an.forEach((x) => { if (x.t === 'cote' && x.auto) x.txt = pfr(Math.hypot((x.x2 - x.x1) * pv.W, (x.y2 - x.y1) * pv.H) * pv.mpp) + ' m'; }); }
     } else {
       let txt = '', auto = false;
       if (pv.mpp) { txt = pfr(px * pv.mpp) + ' m'; auto = true; const lb = prompt('Cote mesurée : ' + txt + '\nAjoute un nom si tu veux (ex. « axe cassette / mur »), ou laisse vide :', ''); if (lb === null) { planDraw(); return planHint(); } if (lb.trim()) txt = lb.trim().slice(0, 40) + ' : ' + txt; }
@@ -491,6 +495,31 @@
     pv.mode = ''; planDraw(); planHint();
   }
   vw.addEventListener('click', (e) => { if (e.target.closest('#pl-s')) planTap(e); });
+  const PL_FMT = { A4: 297, A3: 420, A2: 594, A1: 841, A0: 1189 };
+  function planRecalc() { pv.an.forEach((x) => { if (x.t === 'cote' && x.auto) { const v = pfr(Math.hypot((x.x2 - x.x1) * pv.W, (x.y2 - x.y1) * pv.H) * pv.mpp) + ' m'; x.txt = x.txt.includes(' : ') ? x.txt.split(' : ')[0] + ' : ' + v : v; } }); }
+  function planEch() {
+    let p = $('#pl-ech'); if (p) { p.remove(); return; }
+    p = document.createElement('div'); p.id = 'pl-ech'; p.style.cssText = 'background:#1b1f24;color:#eee;padding:10px 12px;font-size:15px';
+    const known = !!pv.m.pts;
+    p.innerHTML = `<b>1. L'échelle écrite sur le plan</b> <span style="color:#aaa">(dans le cartouche, ex. « Éch. 1/50 »)</span>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${[20, 50, 100, 200].map((n) => `<button class="btn" type="button" data-pln="${n}"${pv.ech === n ? ' style="outline:3px solid #4caf50"' : ''}>1/${n}</button>`).join('')}<input id="pl-n" inputmode="numeric" placeholder="autre : 75" style="width:110px;min-height:44px"></div>
+      ${known ? '<div style="color:#8fd18f;margin-bottom:6px">Plan PDF : la taille du papier est connue, il suffit de l\'échelle.</div>' : `<b>2. Le format du papier du plan</b><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${Object.keys(PL_FMT).map((f) => `<button class="btn" type="button" data-plf="${f}"${(pv.fmt || 'A3') === f ? ' style="outline:3px solid #4caf50"' : ''}>${f}</button>`).join('')}</div>`}
+      <button class="btn p" type="button" data-plok>✅ Valider l'échelle</button>
+      <div style="margin-top:10px;color:#aaa">Plan en photo, ou tu n'es pas sûr ? <button class="btn" type="button" data-plm="cal">📏 Mesurer sur une longueur connue</button></div>`;
+    $('#pl-h').after(p); pv.fmtSel = pv.fmt || 'A3'; pv.nSel = pv.ech || 0;
+  }
+  vw.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-plech],[data-pln],[data-plf],[data-plok]'); if (!t || !pv) return;
+    if (t.dataset.plech !== undefined) { pv.mode = ''; pv.p1 = null; planEch(); return; }
+    const box = $('#pl-ech'); if (!box) return;
+    if (t.dataset.pln) { pv.nSel = +t.dataset.pln; $('#pl-n').value = ''; box.querySelectorAll('[data-pln]').forEach((b) => { b.style.outline = b === t ? '3px solid #4caf50' : ''; }); return; }
+    if (t.dataset.plf) { pv.fmtSel = t.dataset.plf; box.querySelectorAll('[data-plf]').forEach((b) => { b.style.outline = b === t ? '3px solid #4caf50' : ''; }); return; }
+    const n = num($('#pl-n').value) || pv.nSel; if (!(n > 0)) { toast('Choisis l\'échelle du plan (1/50, 1/100…)'); return; }
+    if (pv.m.pts) { pv.mpp = n * 0.0254 / 72 * pv.m.pts; pv.fmt = ''; }
+    else { pv.mpp = n * (PL_FMT[pv.fmtSel] / 1000) / Math.max(pv.W, pv.H); pv.fmt = pv.fmtSel; }
+    pv.ech = n; pv.an = pv.an.filter((x) => x.t !== 'cal'); planRecalc(); box.remove(); planDraw(); planHint();
+    toast('Échelle 1/' + n + ' réglée : les cotes sont maintenant réelles');
+  });
 
   /* =========================================================
      10. Fiche de chaque machine + étiquette QR + scan
@@ -635,9 +664,10 @@
     if (t.matches('[data-qrrm]')) { t.closest('#ot-qr2').remove(); return; }
     if (t.matches('[data-zm]')) { const st = $('#pl-sc') && pv && pv.zs ? pv.zs : vw._zs; if (st && st.set) st.set(st.z * (+t.dataset.zm > 0 ? 1.5 : 1 / 1.5)); return; }
     if (t.matches('[data-plz]')) { const w = $('#pl-w'); pv.z = pv.z >= 4 ? 1 : pv.z * 2; w.style.width = (100 * pv.z) + '%'; return; }
-    if (t.matches('[data-plm]')) { pv.mode = pv.mode === t.dataset.plm ? '' : t.dataset.plm; pv.p1 = null; planDraw(); return planHint(); }
-    if (t.matches('[data-plu]')) { pv.an.pop(); if (!pv.an.some((x) => x.t === 'cal')) pv.mpp = 0; planDraw(); return planHint(); }
-    if (t.matches('[data-pls]')) { try { await fs.doc('chantiers/' + curCh.id + '/medias/' + pv.m.id).update({ annots: pv.an, mpp: pv.mpp || 0 }); pv.m.annots = pv.an; pv.m.mpp = pv.mpp; toast('Cotes enregistrées : toute l\'équipe les voit'); } catch (er) { toast('Enregistrement impossible'); } return; }
+    if (t.matches('[data-plm]') && t.dataset.plm === 'cote' && !pv.mpp) { toast('Règle d\'abord l\'échelle du plan'); if (!$('#pl-ech')) planEch(); return; }
+    if (t.matches('[data-plm]')) { $('#pl-ech') && $('#pl-ech').remove(); pv.mode = pv.mode === t.dataset.plm ? '' : t.dataset.plm; pv.p1 = null; planDraw(); return planHint(); }
+    if (t.matches('[data-plu]')) { pv.an.pop(); if (!pv.ech && !pv.an.some((x) => x.t === 'cal')) pv.mpp = 0; planDraw(); return planHint(); }
+    if (t.matches('[data-pls]')) { try { await fs.doc('chantiers/' + curCh.id + '/medias/' + pv.m.id).update({ annots: pv.an, mpp: pv.mpp || 0, ech: pv.ech || 0, fmt: pv.fmt || '' }); pv.m.annots = pv.an; pv.m.mpp = pv.mpp; pv.m.ech = pv.ech; pv.m.fmt = pv.fmt; toast('Cotes enregistrées : toute l\'équipe les voit'); } catch (er) { toast('Enregistrement impossible'); } return; }
     if (t.matches('[data-otai]')) { e.preventDefault(); if (isBoss()) openAI(); return; }
     if (t.matches('[data-aiq]')) { e.preventDefault(); return aiSend(AI_Q[t.dataset.aiq]); }
     if (t.matches('[data-aisend]')) return aiSend();
