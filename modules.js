@@ -169,7 +169,7 @@
   const CX_CU = ['1/4', '3/8', '1/2', '5/8', '3/4', '7/8', '1 1/8'];
   const CX_CAB = ['Câble bus 2 x 0,75 blindé', 'Câble bus 2 x 1,5', 'Câble 3G1,5', 'Câble 3G2,5', 'Câble 3G4', 'Câble 3G6', 'Câble 4G1,5', 'Câble 4G2,5', 'Câble 5G1,5', 'Câble 5G2,5', 'Câble 5G4', 'Câble 5G6', 'Câble 5G10'];
   const CX_CAT = [
-    { g: '🟠 Cuivre frigorifique', it: CX_CU.map((d) => ({ k: 'cu' + d.replace(/\W/g, ''), t: 'Cuivre ' + d + '"', u: d === '7/8' || d === '1 1/8' ? ['barre 5 m'] : ['couronne 20 m'] })).concat(CX_CU.map((d) => ({ k: 'is' + d.replace(/\W/g, ''), t: 'Isolant ' + d + '" (Armaflex)', u: ['longueur 2 m'] }))) },
+    { g: '🟠 Cuivre frigorifique', it: [['1/4', '3/8'], ['1/4', '1/2'], ['3/8', '5/8'], ['1/2', '3/4']].map(([a, b]) => ({ k: 'cd' + (a + b).replace(/\W/g, ''), t: 'Couronne double isolée ' + a + '" - ' + b + '"', u: ['couronne 20 m', 'couronne 50 m'] })).concat(CX_CU.map((d) => ({ k: 'cu' + d.replace(/\W/g, ''), t: 'Cuivre ' + d + '"', u: d === '7/8' || d === '1 1/8' ? ['barre 5 m'] : ['couronne 20 m'] }))).concat(CX_CU.map((d) => ({ k: 'is' + d.replace(/\W/g, ''), t: 'Isolant ' + d + '" (Armaflex)', u: ['longueur 2 m'] }))) },
     { g: '⚡ Câbles bus et alimentation', it: CX_CAB.map((t) => ({ k: 'cb' + t.replace(/\W/g, ''), t, u: ['touret 50 m', 'touret 100 m'] })) },
     { g: '🔌 Protection électrique', it: [['cp20', 'Coupure de proximité 2P 20 A'], ['cp32', 'Coupure de proximité 2P 32 A'], ['cp4p25', 'Coupure de proximité 4P 25 A'], ['cp4p40', 'Coupure de proximité 4P 40 A'], ['dj16', 'Disjoncteur 16 A courbe D'], ['dj20', 'Disjoncteur 20 A courbe D'], ['dj25', 'Disjoncteur 25 A courbe D'], ['dj32', 'Disjoncteur 32 A courbe D'], ['dd25', 'Disjoncteur différentiel 25 A 30 mA'], ['boite', 'Boîte de dérivation étanche']].map(([k, t]) => ({ k, t, u: ['pièce'] })) },
     { g: '💧 Condensats', it: [['prangle', "Pompe de relevage d'angle (type Sauermann Si-30)"], ['prderr', 'Pompe de relevage derrière la clim (type Sauermann Si-10 / Mini)'], ['prbac', 'Pompe de relevage à bac (gainable / cassette)'], ['cristal6', 'Tube cristal 6 mm'], ['pvc16', 'Tube PVC 16 mm'], ['pvc20', 'Tube PVC 20 mm'], ['pvc32', 'Tube PVC 32 mm'], ['siphon', 'Siphon / clapet anti-odeur'], ['racpvc', 'Raccords PVC (coudes, manchons)']].map(([k, t]) => ({ k, t, u: [/Tube/.test(t) ? 'mètre' : 'pièce'] })) },
@@ -251,7 +251,7 @@
     sort: (a, b) => String(b.date).localeCompare(String(a.date)),
     card: (m) => { const it = m.items || [], ok = it.filter((x) => x.ok).length; return `${tag(ok + ' / ' + it.length + ' chargé' + (ok > 1 ? 's' : ''), ok === it.length && it.length ? 't-ent' : '')}<b>${esc(m.chantier)}</b><small>${esc(fmtD(m.date))}</small>
       <div>${it.map((x, k) => `<label class="px-ck${x.ok ? ' ok' : ''}"><input type="checkbox" data-pxck="${esc(m.id)}" data-i="${k}"${x.ok ? ' checked' : ''}><span>${esc(x.t)}</span></label>`).join('')}</div>
-      <div class="row"><button class="btn" type="button" data-pxedit="${esc(m.id)}">Modifier</button></div>`; },
+      <div class="row">${owner ? `<button class="btn p" type="button" data-mlpdf="${esc(m.id)}">📄 PDF avec logo</button>` : ''}<button class="btn" type="button" data-pxedit="${esc(m.id)}">Modifier</button></div>`; },
   };
 
   // 4. Stock camions
@@ -512,6 +512,11 @@
       toast('Lien créé'); await suShare({ id, ...d }, v('su-tel'));
       CUSTOM.suivi();
     } catch (er) { toast('Impossible de créer le lien'); b.disabled = false; b.textContent = '📍 Créer le lien et l\'envoyer au client'; }
+  });
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-mlpdf]'); if (!b || !owner) return;
+    const ml = list('materiel').find((x) => x.id === b.dataset.mlpdf); if (!ml) return;
+    try { await mlPdf(ml); } catch (er) { toast('PDF impossible : ' + ((er && er.message) || 'erreur')); }
   });
   document.addEventListener('click', async (e) => {
     const t = e.target.closest('[data-sugo],[data-sushare],[data-sustop],[data-suarr],[data-suend]'); if (!t) return;
@@ -1254,10 +1259,18 @@
   let plP = null; const loadPdfLib = () => plP || (plP = new Promise((ok, ko) => { if (window.PDFLib) return ok(window.PDFLib); const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js'; s.onload = () => ok(window.PDFLib); s.onerror = () => { plP = null; ko(new Error('Module PDF indisponible')); }; document.head.appendChild(s); }));
   const logoP = () => fetch('logo.png').then((r) => r.arrayBuffer()).catch(() => null);
   async function cxPdf(c) {
-    if (!dl) return toast('Téléchargement indisponible');
     const m = c.mat || {}, rows = [];
     CX_CAT.forEach((g) => { const it = []; g.it.forEach((x) => cxUnits(x).forEach(({ u, key }) => { if (num(m[key]) > 0) it.push([x.t, u, String(m[key])]); })); if (it.length) rows.push([g.g.replace(/^\S+\s+/, ''), it]); });
     const autres = String(c.matNote || '').split('\n').map((x) => x.trim()).filter(Boolean);
+    return listPdf({ nom: c.nom, adresse: c.adresse, rows, autres });
+  }
+  async function mlPdf(ml) {
+    const it = (ml.items || []).map((x) => { const t = String(x.t || '').trim(), q = t.match(/^(\d+(?:[.,]\d+)?)\s*(?:x\s+|×\s*)?(.+)$/i); return q ? [q[2].replace(/^./, (ch) => ch.toUpperCase()), '', q[1]] : [t, '', '']; }).filter((r) => r[0]);
+    return listPdf({ nom: ml.chantier, adresse: '', date: ml.date, rows: it.length ? [['Matériel', it]] : [], autres: [] });
+  }
+  async function listPdf(c) {
+    if (!dl) return toast('Téléchargement indisponible');
+    const rows = c.rows, autres = c.autres || [];
     if (!rows.length && !autres.length) return toast('La liste est vide : mets des quantités d\'abord');
     toast('Préparation du PDF…');
     const [L, lg] = await Promise.all([loadPdfLib(), logoP()]);
@@ -1273,13 +1286,13 @@
       if (im) pg.drawImage(im, { x: M, y: PH - 96, width: 64, height: 64 });
       txt('AS CLIMVENTIL', 110, 36, 15, B, blue);
       ['Climatisation - VMC - Installation, dépannage, entretien', '8 avenue de la Carelle, 94290 Villeneuve-le-Roi', '06 99 09 58 97 - asclimventil@yahoo.com - asclimventil.fr'].forEach((l, k) => txt(l, 110, 56 + k * 12, 9, F, grey));
-      txt('LISTE DE MATÉRIEL', PW - M, 36, 15, B, ink, 'r'); txt(new Date().toLocaleDateString('fr-FR'), PW - M, 56, 10, F, grey, 'r');
+      txt('LISTE DE MATÉRIEL', PW - M, 36, 15, B, ink, 'r'); txt(c.date ? fmtD(c.date) : new Date().toLocaleDateString('fr-FR'), PW - M, 56, 10, F, grey, 'r');
       pg.drawLine({ start: { x: M, y: PH - 108 }, end: { x: PW - M, y: PH - 108 }, thickness: 1.2, color: blue });
       t = 120;
       if (n === 1) {
         pg.drawRectangle({ x: M, y: PH - t - 46, width: W, height: 46, color: soft });
         txt('Chantier', M + 10, t + 8, 9, F, grey); txt(fit(c.nom, 12, W - 90, B), M + 80, t + 7, 12, B);
-        txt('Adresse', M + 10, t + 27, 9, F, grey); txt(fit(c.adresse || '', 10, W - 90), M + 80, t + 27, 10);
+        if (c.adresse) { txt('Adresse', M + 10, t + 27, 9, F, grey); txt(fit(c.adresse, 10, W - 90), M + 80, t + 27, 10); }
         t += 60;
       }
       pg.drawRectangle({ x: M, y: PH - t - 20, width: W, height: 20, color: blue });
