@@ -486,6 +486,7 @@
     const s = await db.collection('partages/' + tok + '/medias').get().catch(() => null);
     if (s) for (const x of s.docs) await x.ref.delete().catch(() => {});
   }
+  window.__chPartage = (id) => { if (!owner) return ''; const c = list('chantiers').find((x) => x.id === id); return (c && c.partage) || ''; };
   async function paSend(f) {
     const c = list('chantiers').find((x) => x.id === f.dataset.id); if (!c || !owner) return;
     const st = $('#pa-st'), on = (k) => $('#pa-' + k).checked, b = f.querySelector('button[type=submit]'); b.disabled = true;

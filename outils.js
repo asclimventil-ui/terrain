@@ -142,21 +142,18 @@
   const imgOf = (src) => new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = src; });
   async function wmPhoto(src) {
     const im = await imgOf(src), lg = await logoImg(), W = im.width, H = im.height, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
-    g.drawImage(im, 0, 0); const fs = Math.max(16, Math.round(Math.min(W, H) / 16));
-    g.save(); g.translate(W / 2, H / 2); g.rotate(-Math.PI / 6); g.font = '800 ' + fs + 'px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = Math.max(1, fs / 18);
-    const L = Math.hypot(W, H), stepY = fs * 3.2, stepX = g.measureText('CHANTIER AS CLIMVENTIL').width + fs * 2.2;
-    for (let y = -L / 2, r = 0; y < L / 2; y += stepY, r++) for (let x = -L / 2 + (r % 2) * stepX / 2; x < L / 2; x += stepX) { g.strokeStyle = 'rgba(0,0,0,.16)'; g.strokeText('CHANTIER AS CLIMVENTIL', x, y); g.fillStyle = 'rgba(255,255,255,.30)'; g.fillText('CHANTIER AS CLIMVENTIL', x, y); }
-    g.restore();
+    g.drawImage(im, 0, 0); const T = 'CHANTIER AS CLIMVENTIL';
+    // une seule ligne au milieu de la photo
+    g.font = '800 100px Arial, sans-serif'; let fs = Math.max(14, Math.round(100 * W * .8 / g.measureText(T).width)); g.font = '800 ' + fs + 'px Arial, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = Math.max(1, fs / 16); g.strokeStyle = 'rgba(0,0,0,.25)'; g.strokeText(T, W / 2, H / 2); g.fillStyle = 'rgba(255,255,255,.45)'; g.fillText(T, W / 2, H / 2);
     const bh = Math.round(Math.max(28, Math.min(W, H) * .075)); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, H - bh, W, bh);
     let x0 = bh * .25; if (lg) { g.drawImage(lg, x0, H - bh * .9, bh * .8, bh * .8); x0 += bh; }
     g.fillStyle = '#fff'; g.font = '700 ' + Math.round(bh * .42) + 'px Arial, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('AS CLIMVENTIL · 06 99 09 58 97 · asclimventil.fr', x0, H - bh / 2, W - x0 - bh * .25);
     return c.toDataURL('image/jpeg', .9);
   }
-  async function cartBake(src, R) {
-    const im = await imgOf(src), lg = await logoImg(), W = im.width, H = im.height, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
-    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(im, 0, 0);
-    const x = Math.min(R.x1, R.x2) * W, y = Math.min(R.y1, R.y2) * H, w = Math.abs(R.x2 - R.x1) * W, h = Math.abs(R.y2 - R.y1) * H;
-    g.fillStyle = '#fff'; g.fillRect(x, y, w, h); g.strokeStyle = '#1f63c9'; g.lineWidth = Math.max(1, Math.min(w, h) / 60); g.strokeRect(x, y, w, h);
+  // bloc AS CLIMVENTIL dessiné dans un rectangle
+  function cartDraw(g, x, y, w, h, lg, frame) {
+    g.fillStyle = '#fff'; g.fillRect(x, y, w, h); if (frame) { g.strokeStyle = '#1f63c9'; g.lineWidth = Math.max(1, Math.min(w, h) / 60); g.strokeRect(x, y, w, h); }
     const pad = Math.min(w, h) * .08, lgS = lg ? Math.min(h - 2 * pad, w * .3) : 0; if (lg) g.drawImage(lg, x + pad, y + (h - lgS) / 2, lgS, lgS);
     const tx = x + pad + (lgS ? lgS + pad : 0), tw = w - (tx - x) - pad;
     const lines = [['AS CLIMVENTIL', 800, '#1f63c9', 1.5], ['Climatisation · VMC', 600, '#333', 1], ['8 av. de la Carelle, 94290 Villeneuve-le-Roi', 400, '#333', 1], ['06 99 09 58 97 · asclimventil@yahoo.com', 400, '#333', 1]];
@@ -165,6 +162,54 @@
     while (fs > 4 && fitW(fs) > tw) fs *= .92;
     let ty = y + (h - lines.reduce((a, l) => a + l[3] * fs * 1.25, 0)) / 2;
     lines.forEach((l) => { g.font = l[1] + ' ' + fs * l[3] + 'px Arial, sans-serif'; g.fillStyle = l[2]; g.fillText(l[0], tx, ty); ty += l[3] * fs * 1.25; });
+  }
+  // trouve le cadre (case du cartouche) autour d'un point, en pixels ; null si pas de cadre net
+  function cellAt(D, W, H, x, y) {
+    x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return null;
+    const dk = (a, b) => { const i = (b * W + a) * 4; return D[i] + D[i + 1] + D[i + 2] < 480; };
+    const hl = (b) => { let n = 0; for (let a = x - 30; a <= x + 30; a++) if (a >= 0 && a < W && dk(a, b)) n++; return n >= 55; };
+    const vl = (a) => { let n = 0; for (let b = y - 12; b <= y + 12; b++) if (b >= 0 && b < H && dk(a, b)) n++; return n >= 23; };
+    let t = -1, bo = -1, l = -1, r = -1;
+    for (let b = y - 1; b > Math.max(0, y - H * .3); b--) if (hl(b)) { t = b; break; }
+    for (let b = y + 1; b < Math.min(H, y + H * .3); b++) if (hl(b)) { bo = b; break; }
+    if (t < 0 || bo < 0 || bo - t < 20) return null;
+    const vfull = (a) => { let n = 0; for (let b = t + 2; b <= bo - 2; b++) if (dk(a, b) || dk(Math.max(0, a - 1), b) || dk(Math.min(W - 1, a + 1), b)) n++; if (n / Math.max(1, bo - t - 3) < .9) return false; let m = 0; for (let b = t + 2; b <= bo - 2; b++) if (!dk(Math.max(0, a - 4), b) && !dk(Math.min(W - 1, a + 4), b)) m++; return m / Math.max(1, bo - t - 3) >= .6; };
+    for (let a = x - 1; a > Math.max(0, x - W * .6); a--) if (vl(a) && vfull(a)) { l = a; break; }
+    for (let a = x + 1; a < Math.min(W, x + W * .6); a++) if (vl(a) && vfull(a)) { r = a; break; }
+    if (l < 0 || r < 0 || r - l < 40) return null;
+    const run = (b) => { let n = 0; for (let a = l; a <= r; a++) if (dk(a, b) || dk(a, Math.max(0, b - 1)) || dk(a, Math.min(H - 1, b + 1))) n++; return n / (r - l + 1); };
+    if (run(t) < .8 || run(bo) < .8) return null;
+    return { x: l + 2, y: t + 2, w: r - l - 3, h: bo - t - 3 };
+  }
+  // cache automatiquement le cartouche du client sur un plan PDF (lu grâce au texte du PDF)
+  async function autoCart(c, items) {
+    const g = c.getContext('2d'), W = c.width, H = c.height, D = g.getImageData(0, 0, W, H).data, lg = await logoImg();
+    const CO = /(?:\+33\s?|\b0)[1-9](?:[\s.\-]?\d{2}){4}\b|@[\w-]+\.|www\.|https?:|\bsiret\b|\bsiren\b|\br\.?c\.?s\.?\b/i, MO = /ma[iî]tre\s*d.\s*ouvrage|\bclient\b|propri[ée]taire/i;
+    const zones = [], ins = (z, it) => it.x + it.w / 2 > z.x && it.x + it.w / 2 < z.x + z.w && it.y + it.h / 2 > z.y && it.y + it.h / 2 < z.y + z.h;
+    const add = (it, k) => {
+      if (zones.some((z) => z.cell && ins(z, it))) { const z = zones.find((q) => q.cell && ins(q, it)); if (k === 'co') z.k = 'co', z.tel = z.tel || /\d{2}[\s.]?\d{2}[\s.]?\d{2}/.test(it.s); return; }
+      const cell = cellAt(D, W, H, it.x + it.w / 2, it.y + it.h / 2);
+      if (cell && cell.w * cell.h < W * H * .08) zones.push({ ...cell, cell: true, k, tel: k === 'co' && /\d{2}[\s.]?\d{2}[\s.]?\d{2}/.test(it.s) });
+      else zones.push({ x: it.x - 3, y: it.y - 3, w: it.w + 6, h: it.h + 6, k: 'txt' });
+    };
+    items.forEach((it) => { if (CO.test(it.s)) add(it, 'co'); else if (MO.test(it.s)) add(it, 'mo'); });
+    if (!zones.length) return 0;
+    const cos = zones.filter((z) => z.cell && z.k === 'co').sort((a, b) => (b.tel - a.tel) || (b.w * b.h - a.w * a.h)), main = cos[0];
+    if (main) { // nom de la société du client, pour l'effacer ailleurs (ex. case « Dessiné »)
+      const big = items.filter((it) => ins(main, it)).sort((a, b) => b.h - a.h)[0];
+      const STOP = /^(soci[ée]t[ée]|entreprise|sarl|sas|sasu|eurl|groupe|cabinet|bureau|ets|the)$/i;
+      const w = big && (big.s.match(/[A-Za-zÀ-ÿ]{3,}/g) || []).find((x) => !STOP.test(x));
+      if (w) { const re = new RegExp('(^|[^A-Za-zÀ-ÿ])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^A-Za-zÀ-ÿ])', 'i'); items.forEach((it) => { if (re.test(it.s) && !ins(main, it) && !zones.some((z) => ins(z, it))) zones.push({ x: it.x - 3, y: it.y - 3, w: it.w + 6, h: it.h + 6, k: 'txt' }); }); }
+    }
+    zones.forEach((z) => { if (z !== main) { g.fillStyle = '#fff'; g.fillRect(z.x, z.y, z.w, z.h); } });
+    if (main) cartDraw(g, main.x, main.y, main.w, main.h, lg, false);
+    return zones.length;
+  }
+  async function cartBake(src, R) {
+    const im = await imgOf(src), lg = await logoImg(), W = im.width, H = im.height, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(im, 0, 0);
+    const x = Math.min(R.x1, R.x2) * W, y = Math.min(R.y1, R.y2) * H, w = Math.abs(R.x2 - R.x1) * W, h = Math.abs(R.y2 - R.y1) * H;
+    if (R.blank) { g.fillStyle = '#fff'; g.fillRect(x, y, w, h); } else cartDraw(g, x, y, w, h, lg, !R.cell);
     return c.toDataURL('image/jpeg', .92);
   }
   let pdfP = null;
@@ -193,12 +238,16 @@
             const pg = await pdf.getPage(p), vp0 = pg.getViewport({ scale: 1 }), sc = Math.min(3, 2400 / Math.max(vp0.width, vp0.height)), vp = pg.getViewport({ scale: sc });
             const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
             await pg.render({ canvasContext: g, viewport: vp }).promise;
+            const raw = owner ? await jpeg(c.toDataURL('image/png'), 2400, 900000) : null; let masq = 0;
+            try { const tc0 = await pg.getTextContent(); const its = tc0.items.filter((x) => x.str && x.str.trim()).map((x) => { const t = lib.Util.transform(vp.transform, x.transform), h = Math.hypot(t[2], t[3]) || 10; return { s: x.str, x: t[4], y: t[5] - h, w: (x.width || 0) * sc, h: h * 1.15 }; }); st.textContent = 'Plan : on cache le cartouche du client…'; masq = await autoCart(c, its); } catch (e) {}
             const img = await jpeg(c.toDataURL('image/png'), 2400, 900000);
             const iw = await new Promise((ok) => { const im = new Image(); im.onload = () => ok(im.naturalWidth || 0); im.onerror = () => ok(0); im.src = img; });
             const pts = iw ? vp0.width / iw : 0; let ech = 0;
             try { const tc = await pg.getTextContent(); const tx = tc.items.map((x) => x.str).join(' '); const mm = tx.match(/(?:[ée]ch(?:elle)?\.?\s*[:\-]?\s*)1\s*[\/:]\s*(\d{1,4})\b/i) || tx.match(/\b1\s*[\/:]\s*(20|25|50|75|100|125|150|200|250|500)\b/); if (mm) ech = +mm[1]; } catch (e) {}
             const ex = pts && ech ? { pts, ech, mpp: ech * 0.0254 / 72 * pts } : pts ? { pts } : {};
-            await coll.add({ ...base, img, mini: await thumb(img), nom: (f.name || 'Plan').replace(/\.pdf$/i, '') + (pdf.numPages > 1 ? ' — p. ' + p : ''), t: Date.now() + p, ...ex });
+            const nomP = (f.name || 'Plan').replace(/\.pdf$/i, '') + (pdf.numPages > 1 ? ' — p. ' + p : '');
+            const rf = await coll.add({ ...base, img, mini: await thumb(img), nom: nomP, t: Date.now() + p, ...ex, ...(masq ? { orig: !!raw, masq: 1 } : {}) });
+            if (masq && raw) await fs.doc('plansOrig/' + rf.id).set({ img: raw, chantier: curCh.id, nom: nomP, t: Date.now() }).catch(() => {});
           }
         } else {
           st.textContent = (type === 'plan' ? 'Ajout du plan' : 'Ajout de la photo') + '…';
@@ -255,7 +304,7 @@
     sc.addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); const r = sc.getBoundingClientRect(); set(st.z * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX - r.left, e.clientY - r.top); } }, { passive: false });
     st.set = set;
   }
-  const WM_CSS = "position:absolute;inset:0 0 48px 0;pointer-events:none;background:url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='160'><text x='180' y='90' transform='rotate(-30 180 80)' text-anchor='middle' font-family='Arial' font-weight='800' font-size='22' fill='white' fill-opacity='0.35' stroke='black' stroke-opacity='0.2' stroke-width='0.8'>CHANTIER AS CLIMVENTIL</text></svg>\")";
+  const WM_CSS = "position:absolute;inset:0 0 48px 0;pointer-events:none;background:center/80% auto no-repeat url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='40'><text x='200' y='29' text-anchor='middle' font-family='Arial' font-weight='800' font-size='30' fill='white' fill-opacity='0.45' stroke='black' stroke-opacity='0.25' stroke-width='1'>CHANTIER AS CLIMVENTIL</text></svg>\")";
   function view(m) {
     if (m.type === 'plan') return planView(m);
     if (m.type === 'video') vw.innerHTML = `<div class="sc" style="align-items:center"><div style="position:relative;display:inline-block;max-width:100%"><video src="${esc(m.url)}" controls playsinline autoplay controlsList="nodownload noremoteplayback" disablePictureInPicture oncontextmenu="return false" style="display:block;max-width:100%"></video><div style="${WM_CSS}"></div></div></div><div class="bar"><button class="btn" type="button" data-otvx>Fermer</button></div>`;
@@ -496,7 +545,7 @@
     h.textContent = msg || (pv.mode === 'cal' ? (pv.p1 ? 'Touche le 2e point de cette longueur connue.' : "Touche le 1er point d'une longueur que tu connais (une cote écrite sur le plan, une porte de 0,90 m…).")
       : pv.mode === 'cote' ? (pv.p1 ? 'Touche le 2e point.' : 'Cote : touche le 1er point (ex. le mur).' + (pv.mpp ? '' : " Sans échelle, tu taperas la valeur toi-même."))
       : pv.mode === 'pin' ? 'Repère : touche l\'endroit (cassette, passage de liaison, groupe…).'
-      : pv.mode === 'cart' ? (pv.p1 ? 'Touche le coin opposé de la zone à cacher.' : 'Cartouche : touche un coin de la zone à cacher (nom et logo du client). Zoome pour être précis.')
+      : pv.mode === 'cart' ? (pv.p1 ? 'Touche le coin opposé de la zone à cacher.' : 'Cartouche : touche le cadre du client (son nom, son logo). Puis le cadre « maître d\'ouvrage » si besoin.')
       : (pv.mpp ? '✅ Échelle ' + (pv.ech ? '1/' + pv.ech + (pv.fmt ? ' · ' + pv.fmt : '') : 'réglée sur une longueur connue') + ' : appuie sur 📐 Cote, puis sur 2 points, la vraie mesure s\'affiche.' : '⚠️ Règle d\'abord l\'échelle (📏) pour avoir les vraies cotes.'));
   }
   function planDraw() {
@@ -516,6 +565,7 @@
   function planTap(e) {
     if (!pv || !pv.mode) return; const r = $('#pl-s').getBoundingClientRect(); const pt = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
     if (pv.mode === 'pin') { const t = prompt('Nom du repère (ex. Cassette 1, Passage liaison, Groupe ext.)'); if (t) pv.an.push({ t: 'pin', x: pt.x, y: pt.y, txt: t.slice(0, 40) }); pv.mode = ''; planDraw(); return planHint(); }
+    if (pv.mode === 'cart' && !pv.p1) { planCellTap(pt); return; }
     if (!pv.p1) { pv.p1 = pt; planDraw(); return planHint(); }
     const a = pv.p1, b = pt, px = pdist(a, b); pv.p1 = null;
     if (pv.mode === 'cart') { pv.mode = ''; planDraw(); planCart({ x1: a.x, y1: a.y, x2: b.x, y2: b.y }); return; }
@@ -530,15 +580,27 @@
     pv.mode = ''; planDraw(); planHint();
   }
   vw.addEventListener('click', (e) => { if (e.target.closest('#pl-s')) planTap(e); });
-  async function planCart(R) {
+  async function planCellTap(pt) {
+    try {
+      const im = await imgOf(pv.m.img), c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+      const z = cellAt(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height, pt.x * c.width, pt.y * c.height);
+      if (!z || z.w * z.h > c.width * c.height * .08) { pv.p1 = pt; planDraw(); return planHint('Pas de cadre trouvé ici : touche le coin opposé de la zone à cacher.'); }
+      if (!confirm('Cacher ce cadre du cartouche ?\nLe plan d\'origine est gardé de côté, visible par toi seulement.')) { pv.mode = ''; planDraw(); return planHint(); }
+      const logo = confirm('Mettre le bloc AS CLIMVENTIL (logo et coordonnées) dans ce cadre ?\n\nOK = AS CLIMVENTIL\nAnnuler = le cadre reste blanc (ex. maître d\'ouvrage)');
+      pv.mode = ''; planDraw();
+      planCart({ x1: z.x / c.width, y1: z.y / c.height, x2: (z.x + z.w) / c.width, y2: (z.y + z.h) / c.height, cell: true, blank: !logo }, true);
+    } catch (e) { planHint('Impossible : réessaie.'); }
+  }
+  async function planCart(R, ok) {
     if (!owner || Math.abs(R.x2 - R.x1) < .01 || Math.abs(R.y2 - R.y1) < .01) return planHint('Zone trop petite, recommence.');
-    if (!confirm('Remplacer cette zone par le bloc AS CLIMVENTIL (logo et coordonnées) ?\nLe plan d\'origine est gardé de côté, visible par toi seulement.')) return planHint();
+    if (!ok && !confirm('Remplacer cette zone par le bloc AS CLIMVENTIL (logo et coordonnées) ?\nLe plan d\'origine est gardé de côté, visible par toi seulement.')) return planHint();
     planHint('Remplacement en cours…');
     try {
       const m = pv.m, ref = fs.doc('chantiers/' + curCh.id + '/medias/' + m.id);
       if (!m.orig) { await fs.doc('plansOrig/' + m.id).set({ img: m.img, chantier: curCh.id, nom: m.nom || '', t: Date.now() }); }
       const img = await jpeg(await cartBake(m.img, R), 2400, 900000), mini = await thumb(img);
       await ref.update({ img, mini, orig: true, masq: (m.masq || 0) + 1 }); Object.assign(m, { img, mini, orig: true, masq: (m.masq || 0) + 1 });
+      try { const tok = window.__chPartage && window.__chPartage(curCh.id); if (tok) await fs.doc('partages/' + tok + '/medias/' + m.id).update({ img, mini }); } catch (e) {}
       $('#pl-i').src = img; planHint('✅ Cartouche remplacé par AS CLIMVENTIL.'); toast('Cartouche remplacé');
     } catch (er) { planHint('Impossible : ' + ((er && er.message) || 'réessaie')); }
   }
@@ -549,7 +611,7 @@
     p = document.createElement('div'); p.id = 'pl-ech'; p.style.cssText = 'background:#1b1f24;color:#eee;padding:10px 12px;font-size:15px';
     const known = !!pv.m.pts;
     p.innerHTML = `<b>1. L'échelle écrite sur le plan</b> <span style="color:#aaa">(dans le cartouche, ex. « Éch. 1/50 »)</span>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${[20, 25, 50, 75, 100, 200].map((n) => `<button class="btn" type="button" data-pln="${n}"${pv.ech === n ? ' style="outline:3px solid #4caf50"' : ''}>1/${n}</button>`).join('')}<input id="plv-n" inputmode="numeric" placeholder="autre : 75" style="width:110px;min-height:44px"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${[20, 25, 50, 75, 100, 125, 200].map((n) => `<button class="btn" type="button" data-pln="${n}"${pv.ech === n ? ' style="outline:3px solid #4caf50"' : ''}>1/${n}</button>`).join('')}<input id="plv-n" inputmode="numeric" placeholder="autre : 75" style="width:110px;min-height:44px"></div>
       ${known ? '<div style="color:#8fd18f;margin-bottom:6px">Plan PDF : la taille du papier est connue, il suffit de l\'échelle.</div>' : `<b>2. Le format du papier du plan</b><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${Object.keys(PL_FMT).map((f) => `<button class="btn" type="button" data-plf="${f}"${(pv.fmt || 'A3') === f ? ' style="outline:3px solid #4caf50"' : ''}>${f}</button>`).join('')}</div>`}
       <button class="btn p" type="button" data-plok>✅ Valider l'échelle</button>
       <div style="margin-top:10px;color:#aaa">Plan en photo, ou tu n'es pas sûr ? <button class="btn" type="button" data-plm="cal">📏 Mesurer sur une longueur connue</button></div>`;
