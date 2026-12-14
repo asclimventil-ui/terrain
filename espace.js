@@ -48,7 +48,7 @@
   window.__espaceShare = async (c) => { try { const k = await espaceFor(c); sharePanel(k, c); } catch (e) { toast(e.message || 'Impossible'); } };
 
   // page « Demandes des clients »
-  let unsub = null, dm = [], esp = [];
+  let unsub = null, dm = [], esp = [], ins = [];
   const medC = {};
   const medHtml = (it) => it.length ? `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">${it.filter((x) => !/^video/.test(x.n)).map((x) => `<a href="${esc(x.u)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><img src="${esc(x.u)}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px"><small style="display:block;font-size:11px;line-height:1.2">${esc(x.n.replace(/\.\w+$/, '').replace(/-/g, ' '))}</small></a>`).join('')}</div>${it.filter((x) => /^video/.test(x.n)).map((x) => `<video src="${esc(x.u)}" controls playsinline preload="metadata" style="width:100%;border-radius:8px;margin-top:6px"></video>`).join('')}` : '<span class="mute">Aucun fichier reçu (envoi peut-être interrompu).</span>';
   const LAB = { depannage: ['🚨 Dépannage', '#d93025'], devis: ['📝 Devis', '#4a90e2'], entretien: ['🛠 Entretien', '#1b8a3a'], message: ['💬 Message', '#7b5cc4'], rdv: ['📅 Rendez-vous', '#0b4f8a'], avis: ['⭐ Avis', '#ea8a00'] };
@@ -80,6 +80,14 @@
     const tel = waNum(d.tel); const txt = 'Bonjour ' + (d.nom || '') + ',\n\nVotre rendez-vous AS CLIMVENTIL (' + (MOT[d.motif] || 'intervention') + ') est confirmé le ' + slotTxt(d.creneau) + (d.adresse ? ', au ' + d.adresse : '') + '.\n\nÀ bientôt,\nAndré – AS CLIMVENTIL\n06 99 09 58 97';
     if (tel && confirm('Prévenir le client sur WhatsApp ? (le message est prêt, tu n\'as qu\'à l\'envoyer)')) location.href = 'https://wa.me/' + tel + '?text=' + encodeURIComponent(txt);
   }
+  // téléchargements de l'appli client (enregistrés à la 1re ouverture sur le téléphone du client)
+  const insHtml = () => {
+    const I = ins.filter((x) => /^📲/.test(x.texte || '')), V = ins.filter((x) => /^📍/.test(x.texte || ''));
+    const nb = (r) => I.filter((x) => r.test(x.texte)).length;
+    const dt = (t) => t ? new Date(t).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit' }) + ' à ' + new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
+    const L = I.concat(V).sort((x, y) => (y.t || 0) - (x.t || 0)).slice(0, 40);
+    return `<details class="px-gr" open><summary class="px-gh">📲 Téléchargements de l'appli client <span class="px-n">${I.length}</span></summary><div class="px-it"><small>🤖 Android (Play Store) : <b>${nb(/Play Store|Android/)}</b> · 🍏 iPhone : <b>${nb(/iPhone/)}</b>${V.length ? ' · 📍 villes indiquées : <b>' + V.length + '</b>' : ''}</small></div>${L.map((x) => `<div class="px-it"><small class="mute">${esc(dt(x.t))}</small><span>${esc(String(x.texte || '').replace(/^📲 Nouvelle installation de l'appli client /, '📲 Installation '))}</span></div>`).join('') || '<p class="mute">Aucun téléchargement enregistré pour l\'instant.</p>'}</details>`;
+  };
   function draw(box) {
     if (!box || !document.body.contains(box)) { if (unsub) { unsub(); unsub = null; } return; }
     const card = (d) => { const [l, col] = LAB[d.type] || ['Demande', '#555']; const e = esp.find((x) => x.id === d.k) || {}; const tel = d.tel || e.tel || ''; const adr = d.adresse || e.adresse || '';
@@ -92,13 +100,14 @@
     const nv = dm.filter((d) => d.statut === 'nouveau');
     box.innerHTML = `<p class="mute">Ce que les clients envoient depuis l'appli AS CLIMVENTIL (ouverte à tous, avec l'assistant 🤖) : rendez-vous à confirmer, dépannages, devis, avis. Un rendez-vous confirmé va dans ton planning. Lien de l'appli à partager : <a href="https://asclimventil-ui.github.io/terrain/client.html" target="_blank" rel="noopener">asclimventil-ui.github.io/terrain/client.html</a>.</p>`
       + (dm.length ? (nv.length ? `<div class="px-gh">À traiter <span class="px-n">${nv.length}</span></div>` + nv.map(card).join('') : '') + (dm.length > nv.length ? `<details class="px-gr"><summary class="px-gh">Traitées <span class="px-n">${dm.length - nv.length}</span></summary>${dm.filter((d) => d.statut !== 'nouveau').map(card).join('')}</details>` : '') : '<div class="empty">Aucune demande pour l\'instant.</div>')
-      + `<details class="px-gr"><summary class="px-gh">Espaces clients <span class="px-n">${esp.length}</span></summary>${esp.map((e) => `<div class="px-it"><b>${esc(e.nom)}</b>${e.adresse ? `<small>📍 ${esc(e.adresse)}</small>` : ''}<small>${e.entretien ? '🛠 Entretien : ' + esc(e.entretien.split('-').reverse().join('/')) + (e.contrat ? ' (contrat)' : '') : ''}${e.actif ? '' : ' · ⛔ coupé'}</small><div class="row"><button class="btn" type="button" data-essh="${esc(e.id)}">📲 Envoyer le lien</button><button class="btn" type="button" data-esoff="${esc(e.id)}">${e.actif ? '⛔ Couper l\'accès' : '✅ Rouvrir'}</button></div></div>`).join('')}</details>`;
+      + `${insHtml()}<details class="px-gr"><summary class="px-gh">Espaces clients <span class="px-n">${esp.length}</span></summary>${esp.map((e) => `<div class="px-it"><b>${esc(e.nom)}</b>${e.adresse ? `<small>📍 ${esc(e.adresse)}</small>` : ''}<small>${e.entretien ? '🛠 Entretien : ' + esc(e.entretien.split('-').reverse().join('/')) + (e.contrat ? ' (contrat)' : '') : ''}${e.actif ? '' : ' · ⛔ coupé'}</small><div class="row"><button class="btn" type="button" data-essh="${esc(e.id)}">📲 Envoyer le lien</button><button class="btn" type="button" data-esoff="${esc(e.id)}">${e.actif ? '⛔ Couper l\'accès' : '✅ Rouvrir'}</button></div></div>`).join('')}</details>`;
   }
   window.__dmPage = (box) => {
     if (unsub) unsub();
     const a = fs().collection('demandesClients').orderBy('t', 'desc').limit(200).onSnapshot((s) => { dm = s.docs.map((d) => ({ id: d.id, ...d.data() })); draw(box); }, () => {});
     const b = fs().collection('espaces').onSnapshot((s) => { esp = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((x, y) => String(x.nom).localeCompare(String(y.nom))); draw(box); }, () => {});
-    unsub = () => { a(); b(); }; draw(box); syncPublic();
+    const c = fs().collection('notifs/owner/items').where('auteur', '==', 'client').onSnapshot((s) => { ins = s.docs.map((d) => d.data()).sort((x, y) => (y.t || 0) - (x.t || 0)); draw(box); }, () => {});
+    unsub = () => { a(); b(); c(); }; draw(box); syncPublic();
   };
 
   document.addEventListener('click', async (e) => {

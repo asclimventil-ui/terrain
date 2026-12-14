@@ -317,7 +317,7 @@
   P.contrats = {
     t: 'Contrats d\'entretien', ic: '📋', d: 'Visites à prévoir, planification en un appui', own: 1, coll: 'contrats',
     fields: [{ k: 'client', l: 'Client', req: 1, list: 'clients' }, { k: 'adresse', l: 'Adresse' }, { k: 'tel', l: 'Téléphone', t: 'tel' }, { k: 'equip', l: 'Équipements sous contrat', t: 'area' }, { k: 'freq', l: 'Fréquence des visites', t: 'select', o: ['12 mois', '6 mois', '3 mois'] }, { k: 'derniere', l: 'Dernière visite', t: 'date' }, { k: 'montant', l: 'Montant annuel HT (€)', t: 'num' }, { k: 'debut', l: 'Début du contrat', t: 'date' }],
-    next: (c) => c.derniere ? addM(c.derniere, parseInt(c.freq) || 12) : '',
+    next: (c) => { const f = parseInt(c.freq) || 12; if (c.derniere) return addM(c.derniere, f); if (!c.debut) return ''; let d = addM(c.debut, f), g = 0; while (days(d) < -30 && g++ < 200) d = addM(d, f); return d; },
     sort: (a, b) => String(P.contrats.next(a) || '9').localeCompare(String(P.contrats.next(b) || '9')),
     card: (c) => { const n = P.contrats.next(c); return `${n ? (days(n) <= 30 ? tag(days(n) < 0 ? 'Visite en retard' : 'Visite dans ' + days(n) + ' j', 't-dep') : tag('Prochaine visite ' + fmtD(n), 't-ent')) : tag('Date de dernière visite à saisir', 't-dep')}<b>${esc(c.client)}</b><small>${esc(c.adresse || '')}</small><small>${esc(c.freq || '')}${c.montant ? ' · ' + eur(num(c.montant)) + ' HT / an' : ''}</small>${c.equip ? `<small>${esc(c.equip)}</small>` : ''}
       <div class="row"><button class="btn p" type="button" data-pxplan="${esc(c.id)}">Planifier la visite</button><button class="btn" type="button" data-pxvisite="${esc(c.id)}">Visite faite aujourd'hui</button><button class="btn" type="button" data-pxedit="${esc(c.id)}">Modifier</button></div>`; },
