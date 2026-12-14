@@ -1345,7 +1345,9 @@
 
   /* ---------- documents du personnel : fiches de paie, attestations ---------- */
   P.docsal = { t: 'Fiches de paie et documents', ic: '🗂️', d: 'Fiches de paie, attestations : à télécharger ou imprimer', custom: 1 };
-  const DS_TYPES = ['Fiche de paie', 'Attestation', 'Formation / habilitation', 'Contrat / avenant', 'Autre document'];
+  const DS_TYPES = ['Fiche de paie', 'Attestation', 'Formation / habilitation', 'Permis de conduire', 'Habilitation électrique', 'Attestation fluides (frigoriste)', 'Visite médicale', 'Carte BTP', 'CACES / nacelle', 'SST (secourisme)', 'Contrat / avenant', 'Autre document'];
+  const dsExpTxt = (d) => { if (!d.expire) return ''; const n = days(d.expire); return `<small style="color:${n < 0 ? '#c62828' : n <= 30 ? '#e65100' : '#2e7d32'}">${n < 0 ? '⛔ Plus valable depuis le ' : n <= 30 ? '⏳ Plus valable le ' : '✅ Valable jusqu\'au '}${esc(fmtD(d.expire))}</small>`; };
+  const dsExpL = () => (typeof dsList === 'undefined' ? [] : dsList).filter((d) => d.expire && days(d.expire) <= 30).sort((a, b) => String(a.expire).localeCompare(String(b.expire)));
   const dsStore = () => { try { return window.firebase && firebase.storage ? firebase.storage() : null; } catch (e) { return null; } };
   const dsT = (ms) => { if (!ms) return ''; const d = new Date(ms); return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
   let dsList = [], dsOn = false, dsFor = '';
@@ -1360,9 +1362,10 @@
     if (d.vu) s.push('👁️ ouvert le ' + dsT(d.vu)); if (d.dl) s.push('⬇️ téléchargé le ' + dsT(d.dl)); if (d.imp) s.push('🖨️ imprimé le ' + dsT(d.imp));
     return s.length ? s.join(' · ') : (owner ? '⏳ pas encore ouvert' : '🆕 nouveau');
   }
+  document.addEventListener('change', async (e) => { const t = e.target; if (!t || !t.dataset || !t.dataset.dsexpin || !owner) return; try { await arFs().doc('docsal/' + t.dataset.dsexpin).update({ expire: t.value || '' }); toast(t.value ? 'Date de validité enregistrée' : 'Date retirée'); } catch (er) { toast('Impossible'); } });
   CUSTOM.docsal = () => {
     dsWatch();
-    const card = (d) => `<div class="px-it"><b>${d.type === 'Fiche de paie' ? '💶' : '📄'} ${esc(d.titre || d.type)}</b><small>${esc(d.type)}${owner ? ' · ' + esc(d.nom || '') : ''} · ajouté le ${esc(dsT(d.cree))}</small>
+    const card = (d) => `<div class="px-it"><b>${d.type === 'Fiche de paie' ? '💶' : '📄'} ${esc(d.titre || d.type)}</b><small>${esc(d.type)}${owner ? ' · ' + esc(d.nom || '') : ''} · ajouté le ${esc(dsT(d.cree))}</small>${dsExpTxt(d)}${owner ? `<label style="display:flex;gap:8px;align-items:center;margin-top:6px;font-size:13px">📅 Valable jusqu'au <input type="date" data-dsexpin="${esc(d.id)}" value="${esc(d.expire || '')}" style="max-width:170px"></label>` : ''}
       <small style="color:${d.vu ? '#2e7d32' : owner ? '#e65100' : '#1565c0'}">${dsStatus(d)}</small>
       <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn" type="button" data-dsact="vu" data-dsid="${esc(d.id)}">👁️ Voir</button><button class="btn" type="button" data-dsact="dl" data-dsid="${esc(d.id)}">⬇️ Télécharger</button><button class="btn" type="button" data-dsact="imp" data-dsid="${esc(d.id)}">🖨️ Imprimer</button>${owner ? `<button class="btn r" type="button" data-dsdel="${esc(d.id)}">Supprimer</button>` : ''}</div></div>`;
     if (!owner) {
@@ -1373,10 +1376,12 @@
     const M = (cache.rtmembres || []).filter((m) => m.uid);
     const sel = dsFor || (M[0] && M[0].uid) || '';
     const L = dsList.filter((d) => d.uid === sel);
-    sec.innerHTML = pageHead(P.docsal) + `<form class="card" id="ds-f" onsubmit="return false">
+    const XL = dsExpL();
+    sec.innerHTML = pageHead(P.docsal) + (XL.length ? `<div class="px-msg" style="background:#fff3e0;border-color:#ffb74d"><b>⏳ Documents à renouveler</b>${XL.map((d) => `<small style="display:block;margin-top:4px;color:${days(d.expire) < 0 ? '#c62828' : '#e65100'}">${days(d.expire) < 0 ? '⛔' : '⏳'} <b style="display:inline;font-size:inherit">${esc(d.nom || '')}</b> : ${esc(d.titre || d.type)} — ${days(d.expire) < 0 ? 'plus valable depuis le ' : 'plus valable le '}${esc(fmtD(d.expire))}</small>`).join('')}</div>` : '') + `<form class="card" id="ds-f" onsubmit="return false">
         <div class="f"><label for="ds-u">Salarié</label><select id="ds-u">${M.map((m) => `<option value="${esc(m.uid)}"${m.uid === sel ? ' selected' : ''}>${esc(m.nom || m.email || 'Salarié')}</option>`).join('')}</select></div>
         <div class="row" style="gap:8px"><div class="f" style="flex:1"><label for="ds-t">Type</label><select id="ds-t">${DS_TYPES.map((t) => `<option>${esc(t)}</option>`).join('')}</select></div>
         <div class="f" style="flex:1"><label for="ds-ti">Titre</label><input id="ds-ti" placeholder="Ex. Novembre 2026" value="${esc(new Date(new Date().getFullYear(), new Date().getMonth() - (new Date().getDate() < 15 ? 1 : 0), 15).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }))}"></div></div>
+        <div class="f"><label for="ds-exp">Valable jusqu'au (permis, habilitation, visite médicale… facultatif)</label><input id="ds-exp" type="date"></div>
         <label class="btn p w file" style="min-height:52px">📎 Choisir le PDF ou la photo et envoyer<input type="file" accept="application/pdf,image/*" multiple data-dsfile></label>
         <p class="mute" id="ds-st" style="font-size:13px;margin:6px 0 0">Le salarié reçoit une notification. Tu es prévenu quand il l'ouvre, le télécharge ou l'imprime.</p></form>
       <h3>Documents de ${esc((M.find((m) => m.uid === sel) || {}).nom || 'ce salarié')}</h3>` + (L.length ? L.map(card).join('') : '<div class="empty">Aucun document pour ce salarié.</div>');
@@ -1393,7 +1398,7 @@
         if (st) st.textContent = 'Envoi de ' + fl.name + '…';
         await S.ref(path).put(fl, { contentType: fl.type || 'application/pdf' });
         const t = files.length > 1 ? (titre ? titre + ' – ' : '') + fl.name.replace(/\.[^.]+$/, '') : (titre || fl.name.replace(/\.[^.]+$/, ''));
-        await f.collection('docsal').add({ uid: u, nom: m.nom || m.email || '', type, titre: t.slice(0, 80), path, fichier: fl.name.slice(0, 120), ct: fl.type || 'application/pdf', taille: fl.size, cree: Date.now(), auteur: uid });
+        await f.collection('docsal').add({ uid: u, nom: m.nom || m.email || '', type, titre: t.slice(0, 80), path, fichier: fl.name.slice(0, 120), ct: fl.type || 'application/pdf', taille: fl.size, cree: Date.now(), auteur: uid, expire: (($('#ds-exp') || {}).value || '') });
         if (window.__nfPush) window.__nfPush(u, (type === 'Fiche de paie' ? '💶 Ta fiche de paie « ' : '📄 Nouveau document « ') + t.slice(0, 60) + ' » est disponible', '#plus/docsal');
         n++;
       } catch (e) { toast('Envoi impossible : ' + fl.name); }
@@ -1668,6 +1673,7 @@
     if (owner) {
       const al = ['vehicules', 'contrats', 'documents', 'conges'].flatMap((k) => P[k].alerts(list(P[k].coll)));
       const low = list('stock').filter((s) => num(s.qte) <= num(s.mini));
+      dsExpL().forEach((d) => al.push({ d: d.expire, t: (days(d.expire) < 0 ? '⛔ ' : '⏳ ') + (d.titre || d.type) + ' de ' + (d.nom || '') + (days(d.expire) < 0 ? ' : plus valable depuis le ' : ' : plus valable le ') + fmtD(d.expire), p: 'docsal' }));
       if (low.length) al.push({ d: now, t: low.length + ' article' + (low.length > 1 ? 's' : '') + ' à racheter pour les camions', p: 'stock' });
       if (al.length) h += `<div class="px-msg" style="background:var(--soft);border-color:var(--line)"><b>À surveiller</b>${al.sort((a, b) => String(a.d).localeCompare(String(b.d))).slice(0, 6).map((a) => `<button class="lk" type="button" data-pxgo="${a.p}" style="display:block;margin-top:4px">${esc(a.t)}${a.d && a.d !== now ? ' — ' + esc(fmtD(a.d)) : ''}</button>`).join('')}</div>`;
     }
