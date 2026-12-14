@@ -109,6 +109,8 @@
   }
   document.addEventListener('focusin', (e) => { const t = e.target; if (t && t.matches && t.matches('input[list="clients"]')) { clFill(); clCard(t, false); } });
   ['input', 'change'].forEach((ev) => document.addEventListener(ev, (e) => { const t = e.target; if (t && t.matches && t.matches('input[list="clients"]')) clCard(t, true); }));
+  // salariés : toujours proposer les noms de l'équipe (évite les doublons « Abdoul » / « Konan Abdoul »)
+  document.addEventListener('focusin', (e) => { const t = e.target; if (!t || !t.matches || !t.matches('input[list="techs"]') || !owner) return; const dlt = document.getElementById('techs'); if (!dlt) return; const have = new Set([...dlt.options].map((o) => o.value)); (cache.rtmembres || []).map((x) => String(x.nom || '').trim()).filter((n) => n && !have.has(n)).forEach((n) => dlt.insertAdjacentHTML('beforeend', `<option value="${esc(n)}">`)); });
 
   /* ---------- données ---------- */
   function watch(coll, mine) {
