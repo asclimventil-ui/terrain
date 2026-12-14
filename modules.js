@@ -839,17 +839,19 @@
     const line = (p, mon) => { const w = apWeek(p.cal, mon); return `<small style="display:block;margin-top:4px">${w.k === 'ecole' ? '🎓' : w.k === 'mix' ? '🔀' : '🔧'} <b style="display:inline;font-size:inherit">${esc(p.nom)}</b> : ${esc(w.t)}</small>`; };
     return `<div class="px-msg" style="background:var(--card);border-color:var(--line)"><b>🎓 Apprentis — semaine du ${esc(fmtD(m))}</b>${apPers().map((p) => line(p, m)).join('')}<small class="mute" style="display:block;margin-top:6px">Semaine prochaine :</small>${apPers().map((p) => line(p, n)).join('')}<button class="lk" type="button" data-pxgo="apprentis" style="display:block;margin-top:6px">Voir le calendrier complet</button></div>`;
   }
+  let apSel = 0; const apSelI = () => Math.min(apSel, Math.max(0, apPers().length - 1));
+  const apTabs = () => apPers().length > 1 ? `<div class="row" style="gap:8px;flex-wrap:wrap;margin:0 0 12px">${apPers().map((p, i) => `<button class="btn${i === apSelI() ? ' p' : ''}" type="button" data-apsel="${i}">🎓 ${esc(p.nom)}</button>`).join('')}</div>` : '';
   P.apprentis = { t: 'Calendrier des apprentis', ic: '🎓', d: 'Semaines à l\'école et en entreprise de chaque apprenti', own: 1, custom: 1 };
   CUSTOM.apprentis = () => {
     const m0 = apMon(today());
-    sec.innerHTML = pageHead(P.apprentis) + (apPers().length ? apPers().map((p) => { const c = (apCfg().cal || {})[p.cal] || {};
+    sec.innerHTML = pageHead(P.apprentis) + apTabs() + (apPers().length ? apPers().filter((p, i) => i === apSelI()).map((p) => { const c = (apCfg().cal || {})[p.cal] || {};
       const W = []; for (let w = apMon(c.debut || today()); w <= (c.fin || apAdd(m0, 112)); w = apAdd(w, 7)) W.push(w);
       let mo = '';
       return `<div class="card"><h3 style="margin-top:0">${esc(p.nom)}</h3><small class="mute">${esc(c.nom || '')} · contrat du ${esc(fmtD(c.debut))} au ${esc(fmtD(c.fin))} · ${Math.round(apRatio(p.cal) * 100)} % du temps en entreprise</small>
         ${W.map((w) => { const x = apWeek(p.cal, w), mm = new Date(w + 'T12:00').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }), hd = mm !== mo ? (mo = mm, `<h4 style="margin:14px 0 4px;text-transform:capitalize">${esc(mm)}</h4>`) : ''; return hd + `<div class="row" style="justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)${w === m0 ? ';font-weight:700;background:var(--soft)' : ''}${w < m0 ? ';opacity:.45' : ''}"${w === m0 ? ' data-apnow' : ''}><span>${w === m0 ? '▶ Cette semaine' : 'Sem. du ' + esc(fmtD(w))}</span>${tag(x.k === 'ecole' ? 'École' : x.k === 'mix' ? 'École + entreprise' : x.k === 'pro' ? 'Entreprise' : x.t, x.k === 'ecole' ? 't-dep' : x.k === 'pro' ? 't-ent' : '')}</div>${x.k === 'mix' ? `<small class="mute">${esc(x.t)}</small>` : ''}`; }).join('')}</div>`; }).join('')
       : '<div class="empty">Aucun calendrier enregistré.</div>');
   };
-  document.addEventListener('click', (e) => { if (e.target.closest('[data-pxgo="apprentis"]')) setTimeout(() => { const n = document.querySelector('[data-apnow]'); if (n) n.scrollIntoView({ block: 'center' }); }, 400); });
+  document.addEventListener('click', (e) => { const as = e.target.closest('[data-apsel]'); if (as) { apSel = +as.dataset.apsel; CUSTOM.apprentis(); setTimeout(() => { const n = document.querySelector('[data-apnow]'); if (n) n.scrollIntoView({ block: 'center' }); }, 100); return; } if (e.target.closest('[data-pxgo="apprentis"]')) setTimeout(() => { const n = document.querySelector('[data-apnow]'); if (n) n.scrollIntoView({ block: 'center' }); }, 400); });
 
   /* ---------- rentabilité des chantiers (gérant seulement) ----------
      coût horaire réel de chaque personne (coût employeur ÷ heures payées), heures pointées,
