@@ -54,6 +54,16 @@
   .px-l{display:grid;grid-template-columns:1fr 60px 80px 36px;gap:6px;margin-bottom:6px;align-items:center}
   .px-l input{min-height:42px;padding:8px}
   .px-q{display:flex;align-items:center;gap:8px}.px-q b{min-width:42px;text-align:center;font-size:20px}
+  /* mode simple pour les salariés */
+  body.emp #v-accueil .hero,body.emp #v-accueil .kpi,body.emp #l-recent,body.emp #v-accueil .sec:has(+#l-recent){display:none!important}
+  body.emp nav.tabs a[data-t="fluides"],body.emp nav.tabs a[data-t="hotlines"]{display:none!important}
+  body.emp nav.tabs{grid-template-columns:repeat(4,minmax(0,1fr))!important}body.emp nav.tabs a{font-size:14px!important}
+  .sm-st{font:700 17px/1.3 Barlow,sans-serif;margin:6px 0 4px;color:var(--hp)}.sm-st.ok{color:var(--ok)}
+  .sm-big{min-height:64px!important;font-size:19px!important;font-weight:700!important}
+  .sm-go{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:4px 0 14px}
+  .sm-t{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:92px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:inherit;font:inherit;cursor:pointer;padding:10px 6px;text-align:center}
+  .sm-t span{font-size:30px;line-height:1}.sm-t b{font:700 17px/1.15 Barlow,sans-serif}.sm-t.a{background:var(--bp);border-color:var(--bp);color:#fff}
+  .sm-t:active{transform:scale(.97)}.sm-t .px-badge{position:absolute;top:6px;right:8px}
   #px-view{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px}#px-view[hidden]{display:none}
   `;
   document.head.appendChild(css);
@@ -237,7 +247,7 @@
     const line = (c, ic) => `<button class="px-line" type="button" data-pxgo="chantiers" data-cxseen><span>${ic} ${esc(c.nom)}</span>${ville(c.adresse) && !String(c.nom).toLowerCase().includes(ville(c.adresse).toLowerCase()) ? `<i>${esc(ville(c.adresse))}</i>` : ''}</button>`;
     return `<div class="px-card"${nv ? ' style="border-color:#ff9800;border-width:2px"' : ''}><b>🏗️ Chantiers${nv ? ` <span class="px-badge" style="position:static;background:#ff9800;color:#fff;border-radius:20px;padding:0 8px;font:700 13px/22px Barlow,sans-serif">${nv} nouveau${nv > 1 ? 'x' : ''}</span>` : ''}</b>
       ${ec.length ? `<div class="px-sub">En cours</div>${ec.slice(0, 4).map((c) => line(c, c.statut === 'En pause' ? '⏸️' : '▶️')).join('')}` : ''}
-      ${av.length ? `<div class="px-sub">À venir · ${av.length}</div>${av.slice(0, 5).map((c) => line(c, vu.includes(c.id) ? '📅' : '🆕')).join('')}${av.length > 5 ? `<small class="mute">+ ${av.length - 5} autre${av.length - 5 > 1 ? 's' : ''}</small>` : ''}` : ''}
+      ${av.length ? `<div class="px-sub">À venir · ${av.length}</div>${av.slice(0, owner ? 5 : 3).map((c) => line(c, vu.includes(c.id) ? '📅' : '🆕')).join('')}${av.length > (owner ? 5 : 3) ? `<small class="mute">+ ${av.length - (owner ? 5 : 3)} autre${av.length - (owner ? 5 : 3) > 1 ? 's' : ''}</small>` : ''}` : ''}
       <button class="btn p w" type="button" data-pxgo="chantiers" data-cxseen style="margin-top:10px">Voir les chantiers</button></div>`;
   }
 
@@ -443,7 +453,22 @@
     ['❄️ Fluides et technique', ['gaz', 'scan', 'calculs', 'bilan', 'outillage']],
     ['💼 Gestion', ['demandes', 'clients', 'contrats', 'rappels', 'frais', 'vehicules', 'documents', 'heurech', 'stats']],
   ];
+  const MENU_SAL = [
+    ['📅 Ma journée', ['chat', 'taches', 'pointage', 'conges', 'docsal']],
+    ['🏗️ Sur le chantier', ['chantiers', 'materiel', 'reserves', 'pv', 'frais']],
+    ['🛠️ Technique', ['#fluides', '#hotlines', 'gaz', 'scan', 'calculs', 'stock', 'outillage', 'documents']],
+  ];
+  const SAL_T = { taches: 'Mes tâches', pointage: 'Mes heures', conges: 'Demander un congé', docsal: 'Mes papiers', documents: 'Notices et documents', calculs: 'Charge en fluide', stock: 'Stock du camion' };
+  const SAL_H = { '#fluides': ['❄️', 'Registre fluides', 'fluides'], '#hotlines': ['🛠️', 'Aide au dépannage', 'hotlines'] };
   function renderMenu() {
+    if (!owner) {
+      const tl = (k) => { if (SAL_H[k]) { const [ic, t, go] = SAL_H[k]; return `<button class="px-tile" type="button" data-go="${go}" data-pxs="${esc(t.toLowerCase())}"><span class="px-ic">${ic}</span><b>${esc(t)}</b></button>`; }
+        const p = P[k], t = SAL_T[k] || p.t; return `<button class="px-tile" type="button" data-pxs="${esc((t + ' ' + p.t + ' ' + (p.d || '')).toLowerCase())}" ${p.ot === 'ai' ? 'data-otai' : p.ot === 'scan' ? 'data-otscan' : p.ot === 'gaz' ? 'data-otgaz' : p.ot === 'tk' ? 'data-ottk' : p.ot === 'vi' ? 'data-otvi' : p.ot ? 'data-otcalc' : `data-pxgo="${k}"`}><span class="px-ic">${p.ic}</span><b>${esc(t)}</b>${badge(k)}</button>`; };
+      const G = MENU_SAL.map(([g, ks]) => [g, ks.filter((k) => SAL_H[k] || (P[k] && visible(k)))]).filter((g) => g[1].length);
+      sec.innerHTML = `<div class="sec" style="margin-top:0"><h2>Menu</h2></div><input type="search" data-pxfind placeholder="🔍 Rechercher" style="margin-bottom:6px">` +
+        G.map(([g, ks]) => `<div class="px-grp"><div class="px-gh">${esc(g)}</div><div class="px-menu">${ks.map(tl).join('')}</div></div>`).join('');
+      return;
+    }
     const tile = (k) => `<button class="px-tile" type="button" title="${esc(P[k].d || '')}" data-pxs="${esc((P[k].t + ' ' + (P[k].d || '')).toLowerCase())}" ${P[k].ot === 'ai' ? 'data-otai' : P[k].ot === 'scan' ? 'data-otscan' : P[k].ot === 'gaz' ? 'data-otgaz' : P[k].ot === 'tk' ? 'data-ottk' : P[k].ot === 'vi' ? 'data-otvi' : P[k].ot ? 'data-otcalc' : `data-pxgo="${k}"`}><span class="px-ic">${P[k].ic}</span><b>${esc(P[k].t)}</b>${badge(k)}</button>`;
     const used = new Set(MENU.flatMap((g) => g[1])), rest = ORDER.filter((k) => !used.has(k) && k !== 'reglages');
     const G = [...MENU, ['📦 Autres', rest]].map(([g, ks]) => [g, ks.filter((k) => P[k] && ORDER.includes(k) && visible(k))]).filter((g) => g[1].length);
@@ -462,7 +487,7 @@
     return G.map((e) => { const body = e.L.map((x) => `<div class="px-it">${p.card(x)}</div>`).join(''), h = `${esc(e.g)} <span class="px-n">${e.L.length}</span>`;
       return (p.fold || []).includes(e.g) ? `<details class="px-gr"><summary class="px-gh">${h}</summary>${body}</details>` : `<div class="px-gh">${h}</div>${body}`; }).join('');
   }
-  function pageHead(p) { return `<div class="sec" style="margin-top:0"><button class="btn" type="button" data-pxgo="">‹ Plus</button><h2 style="flex:1;margin-left:10px">${esc(p.t)}</h2></div>`; }
+  function pageHead(p) { return `<div class="sec" style="margin-top:0"><button class="btn" type="button" data-pxgo="">‹ ${owner ? 'Plus' : 'Menu'}</button><h2 style="flex:1;margin-left:10px">${esc(p.t)}</h2></div>`; }
   function renderPage(k) {
     const p = P[k]; if (!p || !visible(k)) return renderMenu();
     if (p.custom) return CUSTOM[k]();
@@ -701,13 +726,22 @@
   function arHome() {
     const ch = list('chantiers').filter((c) => (c.statut || 'En cours') === 'En cours');
     const mine = (cache.armine || []).filter((x) => x.jour === today());
-    const last = mine[mine.length - 1];
-    return `<div class="px-msg" style="background:var(--card);border-color:var(--line)"><b>📍 Pointer sur le chantier</b>
-      ${mine.length ? mine.map((x) => `<small>${x.type === 'depart' ? '🏁 Départ' : '✅ Arrivée'} à ${esc(arTime(x))} — ${esc(x.chantier)}</small>`).join('') : '<small>Appuie quand tu arrives sur le chantier, puis quand tu pars.</small>'}
-      <div class="f" style="margin-top:8px"><label>Chantier</label><select data-arch>${ch.map((c) => `<option${last && last.chantier === c.nom ? ' selected' : ''}>${esc(c.nom)}</option>`).join('')}<option value="Autre">Autre / dépannage</option></select></div>
-      <div class="row"><button class="btn p" type="button" data-ar="arrivee" style="flex:1">✅ J'arrive</button><button class="btn" type="button" data-ar="depart" style="flex:1">🏁 Je pars</button></div>
-      <small style="margin-top:6px">📍 Localisation obligatoire pour pointer : elle est relevée seulement au moment où tu appuies. La première fois, choisis « Autoriser lorsque l'appli est utilisée » : le téléphone ne redemandera plus.</small></div>`;
+    const last = mine[mine.length - 1], first = mine.find((x) => x.type !== 'depart'), inn = !!last && last.type !== 'depart';
+    const st = !mine.length ? '<div class="sm-st">⏳ Pas encore pointé aujourd\'hui</div>'
+      : inn ? `<div class="sm-st ok">✅ Sur le chantier depuis ${esc(arTime(first || last))}</div>` : `<div class="sm-st ok">🏁 Départ pointé à ${esc(arTime(last))}</div>`;
+    return `<div class="px-msg" style="background:var(--card);border-color:var(--line)"><b style="font-size:20px">📍 Pointage</b>${st}
+      <div class="f" style="margin-top:6px"><label>Chantier</label><select data-arch>${ch.map((c) => `<option${last && last.chantier === c.nom ? ' selected' : ''}>${esc(c.nom)}</option>`).join('')}<option value="Autre">Autre / dépannage</option></select></div>
+      <div class="row"><button class="btn${inn ? '' : ' p'} sm-big" type="button" data-ar="arrivee" style="flex:1">✅ J'arrive</button><button class="btn${inn ? ' p' : ''} sm-big" type="button" data-ar="depart" style="flex:1">🏁 Je pars</button></div>
+      ${mine.length ? mine.map((x) => `<small>${x.type === 'depart' ? '🏁 Départ' : '✅ Arrivée'} à ${esc(arTime(x))} — ${esc(x.chantier)}</small>`).join('') : ''}
+      <small style="margin-top:6px">📍 Le téléphone donne ta position seulement quand tu appuies. La 1re fois, choisis « Autoriser lorsque l'appli est utilisée ».</small></div>`;
   }
+  const smTiles = () => `<div class="sm-go">
+      <button class="sm-t a" type="button" data-new="1"><span>📝</span><b>Nouvelle fiche</b></button>
+      <button class="sm-t" type="button" data-scan="1"><span>📷</span><b>Plaque → CERFA</b></button>
+      <button class="sm-t" type="button" data-go="heures"><span>🕒</span><b>Mes heures</b></button>
+      <button class="sm-t" type="button" data-pxgo="chat"><span>💬</span><b>Messagerie</b>${badge('chat')}</button>
+      <button class="sm-t" type="button" data-pxgo="conges"><span>🌴</span><b>Demander un congé</b></button>
+      <button class="sm-t" type="button" data-pxgo="docsal"><span>📄</span><b>Mes papiers</b>${badge('docsal')}</button></div>`;
   async function arPoint(type, btn) {
     if (arBusy) return; const f = arFs(); if (!f) return toast('Connexion requise');
     arBusy = true; toast('Localisation…');
@@ -1678,7 +1712,7 @@
       if (al.length) h += `<div class="px-msg" style="background:var(--soft);border-color:var(--line)"><b>À surveiller</b>${al.sort((a, b) => String(a.d).localeCompare(String(b.d))).slice(0, 6).map((a) => `<button class="lk" type="button" data-pxgo="${a.p}" style="display:block;margin-top:4px">${esc(a.t)}${a.d && a.d !== now ? ' — ' + esc(fmtD(a.d)) : ''}</button>`).join('')}</div>`;
     }
     let top2 = '';
-    if (owner) h = rlHome() + cxHome() + h + rtHome() + apHome(); else if (uid) { const n = dsNew(); h = arHome() + cxHome() + h; if (n) top2 = `<div class="px-msg" style="background:#e3f2fd;border-color:#90caf9"><b>🗂️ ${n} nouveau${n > 1 ? 'x' : ''} document${n > 1 ? 's' : ''} pour toi</b><small>Fiche de paie ou attestation envoyée par le patron.</small><button class="btn p w" type="button" data-pxgo="docsal" style="margin-top:8px">Ouvrir mes documents</button></div>`; }
+    if (owner) h = rlHome() + cxHome() + h + rtHome() + apHome(); else if (uid) { const n = dsNew(); h = arHome() + smTiles() + cxHome() + h; if (n) top2 = `<div class="px-msg" style="background:#e3f2fd;border-color:#90caf9"><b>🗂️ ${n} nouveau${n > 1 ? 'x' : ''} document${n > 1 ? 's' : ''} pour toi</b><small>Fiche de paie ou attestation envoyée par le patron.</small><button class="btn p w" type="button" data-pxgo="docsal" style="margin-top:8px">Ouvrir mes documents</button></div>`; }
     arBox.innerHTML = !owner && uid ? arHome() : '';
     topBox.innerHTML = top + top2;
     homeBox.innerHTML = h;
