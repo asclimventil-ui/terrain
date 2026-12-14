@@ -472,7 +472,7 @@
     const tile = (k) => `<button class="px-tile" type="button" title="${esc(P[k].d || '')}" data-pxs="${esc((P[k].t + ' ' + (P[k].d || '')).toLowerCase())}" ${P[k].ot === 'ai' ? 'data-otai' : P[k].ot === 'scan' ? 'data-otscan' : P[k].ot === 'gaz' ? 'data-otgaz' : P[k].ot === 'tk' ? 'data-ottk' : P[k].ot === 'vi' ? 'data-otvi' : P[k].ot ? 'data-otcalc' : `data-pxgo="${k}"`}><span class="px-ic">${P[k].ic}</span><b>${esc(P[k].t)}</b>${badge(k)}</button>`;
     const used = new Set(MENU.flatMap((g) => g[1])), rest = ORDER.filter((k) => !used.has(k) && k !== 'reglages');
     const G = [...MENU, ['📦 Autres', rest]].map(([g, ks]) => [g, ks.filter((k) => P[k] && ORDER.includes(k) && visible(k))]).filter((g) => g[1].length);
-    sec.innerHTML = `<div class="sec" style="margin-top:0"><h2>Plus</h2>${visible('reglages') ? '<button class="btn" type="button" data-pxgo="reglages">⚙️ Réglages</button>' : ''}</div>
+    sec.innerHTML = `<div class="sec" style="margin-top:0"><h2>Plus</h2>${visible('reglages') ? '<button class="btn" type="button" data-apsal>👀 Voir comme un salarié</button> <button class="btn" type="button" data-pxgo="reglages">⚙️ Réglages</button>' : ''}</div>
       <input type="search" data-pxfind placeholder="🔍 Rechercher (ex. : chantier, paie, gaz…)" style="margin-bottom:6px">` +
       G.map(([g, ks]) => `<div class="px-grp"><div class="px-gh">${esc(g)}</div><div class="px-menu">${ks.map(tile).join('')}</div></div>`).join('');
   }
@@ -482,6 +482,7 @@
     sec.querySelectorAll('.px-grp').forEach((g) => { g.hidden = ![...g.querySelectorAll('.px-tile')].some((b) => !b.hidden); });
   });
 
+  document.addEventListener('click', (e) => { if (!e.target.closest || !e.target.closest('[data-apsal]') || !owner) return; try { sessionStorage.setItem('apercuSal', '1'); } catch (er) {} location.hash = 'accueil'; location.reload(); });
   function pxGroups(p, L) {
     const G = []; L.forEach((x) => { const g = p.group(x); let e = G.find((y) => y.g === g); if (!e) G.push(e = { g, L: [] }); e.L.push(x); });
     return G.map((e) => { const body = e.L.map((x) => `<div class="px-it">${p.card(x)}</div>`).join(''), h = `${esc(e.g)} <span class="px-n">${e.L.length}</span>`;

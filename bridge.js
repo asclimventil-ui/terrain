@@ -265,8 +265,10 @@
   auth.onAuthStateChanged(async (u) => {
     if (asking) return;
     if (!u) { me = null; showLogin(); return; }
-    const owner = (C.admins || [C.ownerEmail]).map((x) => x.toLowerCase()).includes((u.email || '').toLowerCase());
-    if (!owner) {
+    const realOwner = (C.admins || [C.ownerEmail]).map((x) => x.toLowerCase()).includes((u.email || '').toLowerCase());
+    let apSal = false; try { apSal = realOwner && sessionStorage.getItem('apercuSal') === '1'; } catch (e) {}
+    const owner = realOwner && !apSal;
+    if (!owner && !realOwner) {
       let ok = false;
       try { const m = await fs.doc('membres/' + u.uid).get({ source: 'server' }); ok = m.exists && m.data().actif === true; }
       catch (e) { try { const m = await fs.doc('membres/' + u.uid).get(); ok = m.exists && m.data().actif === true; } catch (e2) {} }
@@ -285,6 +287,7 @@
     tb.querySelector('[data-eq]').hidden = !owner;
     if (owner) watchDemandes();
     secure(!owner);
+    if (apSal && !document.getElementById('apsal-bar')) { const bar = document.createElement('div'); bar.id = 'apsal-bar'; bar.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:9999;background:#ff9800;color:#000;font:700 15px Barlow,sans-serif;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;display:flex;align-items:center;justify-content:space-between;gap:8px'; bar.innerHTML = '<span>👀 Aperçu : tu vois l\'appli comme un salarié</span><button type="button" style="border:0;border-radius:8px;padding:8px 12px;font:700 15px Barlow,sans-serif;background:#000;color:#fff">↩ Revenir</button>'; bar.querySelector('button').onclick = () => { try { sessionStorage.removeItem('apercuSal'); } catch (e) {} location.hash = 'accueil'; location.reload(); }; document.body.appendChild(bar); document.body.style.paddingTop = '52px'; }
     resolveReady();
   });
 
