@@ -1137,6 +1137,8 @@
   P.retabs = { t: 'Retards et absences', ic: '⏰', d: 'Pour chaque salarié : retards et absences, avec le lieu exact (chantier, adresse, position GPS)', own: 1, custom: 1 };
   let raSel = '', raP = null, raRdv = { k: '', L: [] };
   const raK = (n) => rlFirst(n);
+  const raTok = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/(.)\1+/g, '$1').split(/[^a-z]+/).filter((w) => w.length >= 3);
+  const raSame = (a, b) => { const B = raTok(b); return raTok(a).some((w) => B.includes(w)); };
   const raMapLL = (la, ln) => `https://www.google.com/maps/search/?api=1&query=${la},${ln}`;
   const raMapA = (a) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a)}`;
   const raAdr = (ch) => { const c = list('chantiers').find((x) => rtN(x.nom) === rtN(ch)); return c ? c.adresse || '' : ''; };
@@ -1149,21 +1151,21 @@
   function raData() {
     const keep = rlP; rlP = raP || (raP = rlPer()); const r = rlCalc(); rlP = keep; const P0 = r.per;
     const mem = (cache.rtmembres || []).filter((m) => !/test google/i.test(m.nom || ''));
-    const names = [...new Set([...mem.map((m) => String(m.nom || '').trim()).filter(Boolean), ...r.people.map((p) => p.nom)])];
+    const names = mem.map((m) => String(m.nom || '').trim()).filter(Boolean); r.people.forEach((p) => { if (!names.some((n) => raSame(n, p.nom))) names.push(p.nom); });
     const fer = (cache.apcfg || {}).feries || [], ign = ((cache.rlcfg || {}).ignAbs) || {}, lim = today();
     const allH = cache.heures || [], allA = cache.arall || [];
     return { P0, names, per: names.map((n) => {
-      const k = raK(n), p = r.people.find((x) => raK(x.nom) === k) || { L: [], jours: {} }, m = mem.find((x) => raK(x.nom) === k) || {};
-      const A = allA.filter((a) => a.type !== 'depart' && (a.uid && m.uid ? a.uid === m.uid : raK(a.nom) === k));
+      const k = raK(n), p = { L: [].concat(...r.people.filter((x) => raSame(x.nom, n)).map((x) => x.L)) }, m = mem.find((x) => String(x.nom || '').trim() === n) || {};
+      const A = allA.filter((a) => a.type !== 'depart' && (a.uid && m.uid ? a.uid === m.uid : raSame(a.nom, n)));
       const firstArr = (d) => A.filter((a) => a.jour === d).sort((a, b) => raTs(a) - raTs(b))[0];
       const ev = [];
       p.L.filter((x) => x.ret > 0).forEach((x) => { const g = firstArr(x.date); const ch = (x.man && x.man.lieu) || x.ch || (g && g.chantier) || ''; ev.push({ kind: 'retard', date: x.date, min: x.ret, ch, adr: (x.man && x.man.adresse) || raAdr(ch), g, src: x.src, note: x.man && x.man.note, id: x.man && x.man.id }); });
-      list('retards').filter((a) => a.type === 'absence' && raK(a.nom) === k && a.date >= P0.du && a.date <= P0.au).forEach((a) => ev.push({ kind: 'absence', date: a.date, ch: a.lieu || '', adr: a.adresse || raAdr(a.lieu), note: a.note, just: a.just, id: a.id }));
-      const seen = [...allH.filter((h) => raK(h.technicien) === k).map((h) => h.date), ...A.map((a) => a.jour)].filter(Boolean).sort();
-      const start = seen[0] || '9999', ap = apPers().find((x) => raK(x.nom) === k);
+      list('retards').filter((a) => a.type === 'absence' && raSame(a.nom, n) && a.date >= P0.du && a.date <= P0.au).forEach((a) => ev.push({ kind: 'absence', date: a.date, ch: a.lieu || '', adr: a.adresse || raAdr(a.lieu), note: a.note, just: a.just, id: a.id }));
+      const seen = [...allH.filter((h) => raSame(h.technicien, n)).map((h) => h.date), ...A.map((a) => a.jour)].filter(Boolean).sort();
+      const start = seen[0] || '9999', ap = apPers().find((x) => raSame(x.nom, n));
       for (let d = P0.du > start ? P0.du : start; d <= P0.au && d < lim; d = apAdd(d, 1)) {
         const wd = new Date(d + 'T12:00').getDay(); if (wd === 0 || wd === 6 || fer.includes(d)) continue;
-        if (allH.some((h) => h.date === d && raK(h.technicien) === k) || A.some((a) => a.jour === d)) continue;
+        if (allH.some((h) => h.date === d && raSame(h.technicien, n)) || A.some((a) => a.jour === d)) continue;
         if (ev.some((e) => e.date === d && e.kind === 'absence') || ign[k + '_' + d]) continue;
         if (ap && ['ecole', 'hors', 'ferie'].includes(apDay(ap.cal, d))) continue;
         if (list('conges').some((c) => c.statut === 'Accepté' && c.du <= d && d <= c.au && ((m.email && c.qui === m.email) || (c.auteur && m.uid && c.auteur === m.uid)))) continue;
@@ -1212,7 +1214,7 @@
     const g = (i) => (document.getElementById(i) || {}).value || '', type = g('ra-ty'), date = g('ra-d'), min = Math.max(0, Math.round(+g('ra-m') || 0));
     if (!date) return toast('Indique le jour'); if (type === 'retard' && !min) return toast('Indique le retard en minutes');
     const d = { date, nom: cur.nom, min: type === 'retard' ? min : 0, note: g('ra-no').trim(), type, lieu: g('ra-ch').trim(), adresse: g('ra-ad').trim(), just: !!(document.getElementById('ra-j') || {}).checked, cree: Date.now(), auteur: uid };
-    try { const old = list('retards').find((r) => r.date === date && raK(r.nom) === cur.k && (r.type || 'retard') === type); if (old) await db.doc('retards/' + old.id).set(d); else await db.collection('retards').add(d); toast(type === 'absence' ? 'Absence enregistrée' : 'Retard enregistré'); setTimeout(() => CUSTOM.retabs(), 400); } catch (er) { toast('Enregistrement impossible'); }
+    try { const old = list('retards').find((r) => r.date === date && raSame(r.nom, cur.nom) && (r.type || 'retard') === type); if (old) await db.doc('retards/' + old.id).set(d); else await db.collection('retards').add(d); toast(type === 'absence' ? 'Absence enregistrée' : 'Retard enregistré'); setTimeout(() => CUSTOM.retabs(), 400); } catch (er) { toast('Enregistrement impossible'); }
   });
   document.addEventListener('click', async (e) => {
     const t = e.target.closest('[data-rasel],[data-raabs],[data-raign],[data-radel]'); if (!t) return;
