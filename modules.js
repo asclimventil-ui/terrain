@@ -86,6 +86,30 @@
     else showImg(fi.data);
   }
 
+  /* ---------- clients : suggestions + fiche du client sous chaque champ « client » (gérant) ---------- */
+  const clNorm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const clFind = (v) => { const n = clNorm(v); return n ? (cache.clients || []).find((c) => clNorm(c.nom) === n) || null : null; };
+  function clFill() {
+    const dlc = document.getElementById('clients'); if (!dlc || !owner) return;
+    const have = new Set([...dlc.options].map((o) => o.value));
+    const add = [...new Set((cache.clients || []).map((c) => String(c.nom || '').trim()).filter((n) => n && !have.has(n)))].sort();
+    if (add.length) dlc.insertAdjacentHTML('beforeend', add.map((n) => `<option value="${esc(n)}">`).join(''));
+  }
+  function clCard(inp, fill) {
+    let box = inp.parentElement && inp.parentElement.querySelector('.cl-card'); const c = owner ? clFind(inp.value) : null;
+    if (!c) { if (box) box.remove(); return; }
+    if (!box) { box = document.createElement('div'); box.className = 'cl-card'; box.style.cssText = 'margin-top:6px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font-size:.92em;line-height:1.55'; inp.insertAdjacentElement('afterend', box); }
+    const tel = String(c.tel || '').replace(/[^\d+]/g, '');
+    box.innerHTML = `<b>👤 ${esc(c.nom)}</b>${c.tel ? `<br>📞 <a href="tel:${esc(tel)}">${esc(c.tel)}</a>` : ''}${c.mail ? `<br>✉️ <a href="mailto:${esc(c.mail)}">${esc(c.mail)}</a>` : ''}${c.adresse ? `<br>📍 <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.adresse)}" target="_blank" rel="noopener">${esc(c.adresse)}</a>` : ''}${c.note ? `<br><small class="mute">${esc(c.note)}</small>` : ''}`;
+    if (!fill || inp.dataset.k === 'nom') return;
+    const scope = inp.closest('form') || inp.closest('.card') || inp.closest('section') || document;
+    if (scope.querySelector('[data-k="acces"]')) return; // chantier : l'adresse du chantier peut être différente de celle du client
+    const put = (sel, val) => { const el = scope.querySelector(sel); if (el && !el.value && val) { el.value = val; el.dispatchEvent(new Event('input', { bubbles: true })); } };
+    put('[data-k="adresse"]', c.adresse); put('#f-adr', c.adresse); put('[data-k="tel"]', c.tel);
+  }
+  document.addEventListener('focusin', (e) => { const t = e.target; if (t && t.matches && t.matches('input[list="clients"]')) { clFill(); clCard(t, false); } });
+  ['input', 'change'].forEach((ev) => document.addEventListener(ev, (e) => { const t = e.target; if (t && t.matches && t.matches('input[list="clients"]')) clCard(t, true); }));
+
   /* ---------- données ---------- */
   function watch(coll, mine) {
     if (subs[coll] || !db) return;
@@ -173,7 +197,7 @@
     { g: '⚡ Câbles bus et alimentation', it: CX_CAB.map((t) => ({ k: 'cb' + t.replace(/\W/g, ''), t, u: ['touret 50 m', 'touret 100 m'] })) },
     { g: '🔌 Protection électrique', it: [['cp20', 'Coupure de proximité 2P 20 A'], ['cp32', 'Coupure de proximité 2P 32 A'], ['cp4p25', 'Coupure de proximité 4P 25 A'], ['cp4p40', 'Coupure de proximité 4P 40 A'], ['dj16', 'Disjoncteur 16 A courbe D'], ['dj20', 'Disjoncteur 20 A courbe D'], ['dj25', 'Disjoncteur 25 A courbe D'], ['dj32', 'Disjoncteur 32 A courbe D'], ['dd25', 'Disjoncteur différentiel 25 A 30 mA'], ['boite', 'Boîte de dérivation étanche']].map(([k, t]) => ({ k, t, u: ['pièce'] })) },
     { g: '💧 Condensats', it: [['prangle', "Pompe de relevage d'angle (type Sauermann Si-30)"], ['prderr', 'Pompe de relevage derrière la clim (type Sauermann Si-10 / Mini)'], ['prbac', 'Pompe de relevage à bac (gainable / cassette)'], ['cristal6', 'Tube cristal 6 mm'], ['pvc16', 'Tube PVC 16 mm'], ['pvc20', 'Tube PVC 20 mm'], ['pvc32', 'Tube PVC 32 mm'], ['siphon', 'Siphon / clapet anti-odeur'], ['racpvc', 'Raccords PVC (coudes, manchons)']].map(([k, t]) => ({ k, t, u: [/Tube/.test(t) ? 'mètre' : 'pièce'] })) },
-    { g: '🟦 PVC et accessoires', it: [['pvc40', 'Tube PVC 40 mm'], ['pvc50', 'Tube PVC 50 mm'], ['pvc100', 'Tube PVC 100 mm'], ['cdp16', 'Coude PVC Ø16/20'], ['cdp32', 'Coude PVC Ø32 (87°30)'], ['cdp32b', 'Coude PVC Ø32 (45°)'], ['cdp40', 'Coude PVC Ø40 (87°30)'], ['cdp40b', 'Coude PVC Ø40 (45°)'], ['tep16', 'Té PVC Ø16/20'], ['tep32', 'Té PVC Ø32'], ['tep40', 'Té PVC Ø40'], ['mnp16', 'Manchon PVC Ø16/20'], ['mnp32', 'Manchon PVC Ø32'], ['mnp40', 'Manchon PVC Ø40'], ['redp', 'Réduction PVC 40/32'], ['bchp', 'Bouchon PVC Ø32/40'], ['clp32', 'Collier de fixation PVC Ø32'], ['clp40', 'Collier de fixation PVC Ø40'], ['embc', 'Embout / raccord tube cristal → PVC'], ['jtlv', 'Joint à lèvre / manchette caoutchouc'], ['sipsec', 'Siphon sec à membrane (type HL)'], ['colle', 'Colle PVC (pot)'], ['decap', 'Décapant PVC']].map(([k, t]) => ({ k, t, u: [/Tube/.test(t) ? 'mètre' : 'pièce'] })) },
+    { g: '🟦 PVC et accessoires', it: [['pvc40', 'Tube PVC 40 mm'], ['pvc50', 'Tube PVC 50 mm'], ['pvc100', 'Tube PVC 100 mm'], ['cdp16', 'Coude PVC Ø16/20'], ['cdp32', 'Coude PVC Ø32 (87°30)'], ['cdp32b', 'Coude PVC Ø32 (45°)'], ['cdp40', 'Coude PVC Ø40 (87°30)'], ['cdp40b', 'Coude PVC Ø40 (45°)'], ['cdp40c', 'Coude PVC Ø40 (30° / 15°)'], ['cdp50', 'Coude PVC Ø50'], ['cdp100', 'Coude PVC Ø100'], ['tep16', 'Té PVC Ø16/20'], ['tep32', 'Té PVC Ø32'], ['tep40', 'Té PVC Ø40'], ['tep50', 'Té PVC Ø50'], ['tep100', 'Té PVC Ø100'], ['culp40', 'Culotte PVC Ø40 (45°)'], ['culp100', 'Culotte PVC Ø100'], ['mnp16', 'Manchon PVC Ø16/20'], ['mnp32', 'Manchon PVC Ø32'], ['mnp40', 'Manchon PVC Ø40'], ['mnp50', 'Manchon PVC Ø50'], ['mnp100', 'Manchon PVC Ø100'], ['mncl40', 'Manchon coulissant / dilatation Ø40'], ['unp', 'Raccord union à visser PVC'], ['redp3220', 'Réduction PVC 32/20'], ['redp', 'Réduction PVC 40/32'], ['redp5040', 'Réduction PVC 50/40'], ['redp10050', 'Réduction PVC 100/50'], ['bchp16', 'Bouchon PVC Ø16/20'], ['bchp', 'Bouchon PVC Ø32/40'], ['bchp100', 'Bouchon PVC Ø100'], ['tamp', 'Tampon de visite Ø40 / Ø100'], ['clap', 'Clapet anti-retour PVC Ø32/40'], ['tevid', 'Té de vidange / piquage condensats'], ['clp16', 'Collier de fixation PVC Ø16/20'], ['clp32', 'Collier de fixation PVC Ø32'], ['clp40', 'Collier de fixation PVC Ø40'], ['clp50', 'Collier de fixation PVC Ø50 / Ø100'], ['embc', 'Embout / raccord tube cristal → PVC'], ['jtlv', 'Joint à lèvre / manchette caoutchouc'], ['sipsec', 'Siphon sec à membrane (type HL)'], ['colle', 'Colle PVC (pot)'], ['decap', 'Décapant PVC'], ['tefl', 'Téflon / pâte d\'étanchéité']].map(([k, t]) => ({ k, t, u: [/Tube/.test(t) ? 'mètre' : 'pièce'] })) },
     { g: '🔩 Supportage', it: [['mupro', 'Barre Müpro (rail) 2 m'], ['tige8', 'Tige filetée M8 (1 m)'], ['tige10', 'Tige filetée M10 (1 m)'], ['collier', 'Colliers isophoniques'], ['chaise', 'Chaise murale groupe extérieur'], ['rubber', 'Rubber foot / support au sol'], ['plots', 'Plots anti-vibratiles (jeu de 4)'], ['console', 'Console / équerre']].map(([k, t]) => ({ k, t, u: ['pièce'] })) },
     { g: '🪛 Fixations', it: [['molly', 'Chevilles placo (Molly)'], ['chev6', 'Chevilles béton 6 mm'], ['chev8', 'Chevilles béton 8 mm'], ['frapper', 'Chevilles à frapper'], ['vis', 'Vis (boîte)'], ['scell', 'Scellement chimique (cartouche)'], ['rilsan', 'Colliers Rilsan (sachet)']].map(([k, t]) => ({ k, t, u: [/boîte|sachet|cartouche/.test(t) ? 'unité' : 'boîte de 100'] })) },
     { g: '📦 Goulotte et finition', it: [['g6045', 'Goulotte 60 x 45 (2 m)'], ['g8060', 'Goulotte 80 x 60 (2 m)'], ['g11075', 'Goulotte 110 x 75 (2 m)'], ['gacc', 'Accessoires goulotte (angles, coudes, embouts)'], ['manch', 'Manchon / fourreau de traversée'], ['mousse', 'Mousse expansive'], ['mastic', 'Mastic / silicone'], ['scotch', 'Scotch PVC / adhésif isolant']].map(([k, t]) => ({ k, t, u: ['pièce'] })) },
