@@ -424,7 +424,7 @@
   P.demandes = { t: 'Demandes des clients', ic: '📲', d: 'Devis, dépannages et entretiens envoyés depuis l\'appli client', own: 1, coll: 'demandesClients', custom: 1, alerts: (L) => L.filter((x) => x.statut === 'nouveau') };
   P.reglages = { t: 'Réglages', ic: '⚙️', d: 'Lien d\'avis Google', own: 1, custom: 1 };
 
-  const ORDER = ['demandes', 'chat', 'taches', 'docsal', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'suivi', 'clients', 'contrats', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'releve', 'arrivees', 'apprentis', 'heurech', 'rappels', 'bilan', 'stats', 'reglages'];
+  const ORDER = ['demandes', 'chat', 'taches', 'docsal', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'suivi', 'clients', 'contrats', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'releve', 'arrivees', 'retabs', 'apprentis', 'heurech', 'rappels', 'bilan', 'stats', 'reglages'];
 
   /* ---------- rendu ---------- */
   let cur = null, editId = null, month = today().slice(0, 7);
@@ -436,7 +436,7 @@
     const n = p.alerts(list(p.coll)).length; return n ? `<span class="px-badge">${n}</span>` : '';
   }
   const MENU = [
-    ['👥 Équipe', ['chat', 'taches', 'messages', 'docsal', 'conges', 'pointage', 'releve', 'arrivees', 'apprentis']],
+    ['👥 Équipe', ['chat', 'taches', 'messages', 'docsal', 'conges', 'pointage', 'releve', 'arrivees', 'retabs', 'apprentis']],
     ['🏗️ Chantiers', ['chantiers', 'suivi', 'visites', 'materiel', 'stock', 'reserves', 'attach', 'pv']],
     ['❄️ Fluides et technique', ['gaz', 'scan', 'calculs', 'bilan', 'outillage']],
     ['💼 Gestion', ['demandes', 'clients', 'contrats', 'rappels', 'frais', 'vehicules', 'documents', 'heurech', 'stats']],
@@ -1133,6 +1133,95 @@
       if (t.dataset.blcopy !== undefined) { await navigator.clipboard.writeText(blText()); toast('Bilan copié'); return; }
     } catch (er) { toast('Action impossible, réessaie'); }
   });
+  /* ---------- retards et absences par salarié, avec le lieu exact ---------- */
+  P.retabs = { t: 'Retards et absences', ic: '⏰', d: 'Pour chaque salarié : retards et absences, avec le lieu exact (chantier, adresse, position GPS)', own: 1, custom: 1 };
+  let raSel = '', raP = null, raRdv = { k: '', L: [] };
+  const raK = (n) => rlFirst(n);
+  const raMapLL = (la, ln) => `https://www.google.com/maps/search/?api=1&query=${la},${ln}`;
+  const raMapA = (a) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a)}`;
+  const raAdr = (ch) => { const c = list('chantiers').find((x) => rtN(x.nom) === rtN(ch)); return c ? c.adresse || '' : ''; };
+  const raTs = (x) => (x.t && x.t.seconds ? x.t.seconds * 1000 : 0);
+  const raHr = (x) => { const s = raTs(x); if (!s) return ''; const d = new Date(s); return pad2(d.getHours()) + 'h' + pad2(d.getMinutes()); };
+  async function raLoadRdv(P0) {
+    const k = P0.du + '_' + P0.au; if (raRdv.k === k) return; raRdv = { k, L: [] };
+    try { const s = await db.collection('rdv').where('date', '>=', P0.du).get(); raRdv.L = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((r) => r.date <= P0.au && r.statut !== 'annule'); if (location.hash === '#plus/retabs' && !sec.hidden) CUSTOM.retabs(); } catch (e) {}
+  }
+  function raData() {
+    const keep = rlP; rlP = raP || (raP = rlPer()); const r = rlCalc(); rlP = keep; const P0 = r.per;
+    const mem = (cache.rtmembres || []).filter((m) => !/test google/i.test(m.nom || ''));
+    const names = [...new Set([...mem.map((m) => String(m.nom || '').trim()).filter(Boolean), ...r.people.map((p) => p.nom)])];
+    const fer = (cache.apcfg || {}).feries || [], ign = ((cache.rlcfg || {}).ignAbs) || {}, lim = today();
+    const allH = cache.heures || [], allA = cache.arall || [];
+    return { P0, names, per: names.map((n) => {
+      const k = raK(n), p = r.people.find((x) => raK(x.nom) === k) || { L: [], jours: {} }, m = mem.find((x) => raK(x.nom) === k) || {};
+      const A = allA.filter((a) => a.type !== 'depart' && (a.uid && m.uid ? a.uid === m.uid : raK(a.nom) === k));
+      const firstArr = (d) => A.filter((a) => a.jour === d).sort((a, b) => raTs(a) - raTs(b))[0];
+      const ev = [];
+      p.L.filter((x) => x.ret > 0).forEach((x) => { const g = firstArr(x.date); const ch = (x.man && x.man.lieu) || x.ch || (g && g.chantier) || ''; ev.push({ kind: 'retard', date: x.date, min: x.ret, ch, adr: (x.man && x.man.adresse) || raAdr(ch), g, src: x.src, note: x.man && x.man.note, id: x.man && x.man.id }); });
+      list('retards').filter((a) => a.type === 'absence' && raK(a.nom) === k && a.date >= P0.du && a.date <= P0.au).forEach((a) => ev.push({ kind: 'absence', date: a.date, ch: a.lieu || '', adr: a.adresse || raAdr(a.lieu), note: a.note, just: a.just, id: a.id }));
+      const seen = [...allH.filter((h) => raK(h.technicien) === k).map((h) => h.date), ...A.map((a) => a.jour)].filter(Boolean).sort();
+      const start = seen[0] || '9999', ap = apPers().find((x) => raK(x.nom) === k);
+      for (let d = P0.du > start ? P0.du : start; d <= P0.au && d < lim; d = apAdd(d, 1)) {
+        const wd = new Date(d + 'T12:00').getDay(); if (wd === 0 || wd === 6 || fer.includes(d)) continue;
+        if (allH.some((h) => h.date === d && raK(h.technicien) === k) || A.some((a) => a.jour === d)) continue;
+        if (ev.some((e) => e.date === d && e.kind === 'absence') || ign[k + '_' + d]) continue;
+        if (ap && ['ecole', 'hors', 'ferie'].includes(apDay(ap.cal, d))) continue;
+        if (list('conges').some((c) => c.statut === 'Accepté' && c.du <= d && d <= c.au && ((m.email && c.qui === m.email) || (c.auteur && m.uid && c.auteur === m.uid)))) continue;
+        const rv = raRdv.L.filter((x) => x.date === d && m.uid && x.tech === m.uid);
+        ev.push({ kind: 'nopoint', date: d, ch: rv.map((x) => x.client || x.objet).filter(Boolean).join(', '), adr: (rv[0] && rv[0].adresse) || '', key: k + '_' + d });
+      }
+      ev.sort((a, b) => b.date.localeCompare(a.date));
+      return { nom: n, k, ev, nR: ev.filter((e) => e.kind === 'retard').length, minR: ev.filter((e) => e.kind === 'retard').reduce((s, e) => s + e.min, 0), nA: ev.filter((e) => e.kind === 'absence').length, nN: ev.filter((e) => e.kind === 'nopoint').length };
+    }) };
+  }
+  CUSTOM.retabs = () => {
+    watch('retards'); watch('conges', 1);
+    const D = raData(); raLoadRdv(D.P0);
+    if (!D.per.some((x) => x.k === raSel)) raSel = D.per[0] ? D.per[0].k : '';
+    const cur = D.per.find((x) => x.k === raSel), dj = (d) => new Date(d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+    const lieu = (e, lab) => `${e.ch || e.adr ? `<small>📍 ${lab} : <b>${esc(e.ch || '—')}</b>${e.adr ? ` — <a href="${raMapA(e.adr)}" target="_blank" rel="noopener">${esc(e.adr)}</a>` : ''}</small>` : `<small class="mute">📍 ${lab} : non renseigné</small>`}`;
+    const card = (e) => {
+      if (e.kind === 'retard') return `<div class="px-it" style="border-left:5px solid #ea8a00">${tag('Retard ' + rlR(e.min), 't-dep')}<b>⏰ ${esc(dj(e.date))}</b>${lieu(e, 'Chantier')}${e.g && e.g.lat ? `<small>🛰️ Position à l'arrivée${raHr(e.g) ? ' (' + raHr(e.g) + ')' : ''} : <a href="${raMapLL(e.g.lat, e.g.lng)}" target="_blank" rel="noopener">voir sur la carte</a></small><small data-radist="${esc(e.date)}" data-rach="${esc(e.g.chantier || e.ch)}" data-ralat="${e.g.lat}" data-ralng="${e.g.lng}" data-raacc="${e.g.acc || 0}">Calcul de la distance…</small>` : '<small class="mute">🛰️ Pas de pointage GPS ce jour-là</small>'}${e.src ? `<small class="mute">${esc(e.src)}</small>` : ''}${e.note ? `<small>📝 ${esc(e.note)}</small>` : ''}</div>`;
+      if (e.kind === 'absence') return `<div class="px-it" style="border-left:5px solid #c62828">${tag(e.just ? 'Absence justifiée' : 'Absence', e.just ? '' : 't-dep')}<b>🚫 ${esc(dj(e.date))}</b>${lieu(e, 'Lieu prévu')}${e.note ? `<small>📝 ${esc(e.note)}</small>` : ''}<div class="row"><button class="lk" type="button" data-radel="${esc(e.id)}">retirer</button></div></div>`;
+      return `<div class="px-it" style="border-left:5px solid #9aa5b1">${tag('Aucun pointage', '')}<b>❓ ${esc(dj(e.date))}</b>${e.ch || e.adr ? lieu(e, 'Prévu au planning') : '<small class="mute">📍 Rien de prévu au planning ce jour-là</small>'}<div class="row"><button class="btn" type="button" data-raabs="${esc(e.date)}">🚫 Noter absent</button><button class="btn" type="button" data-raign="${esc(e.key)}">✔ Il était là</button></div></div>`;
+    };
+    const chs = list('chantiers').map((c) => c.nom).filter(Boolean);
+    sec.innerHTML = pageHead(P.retabs) + `<div class="card"><div class="row" style="gap:8px;flex-wrap:wrap"><div class="f" style="flex:1;min-width:130px"><label for="ra-du">Du</label><input id="ra-du" type="date" value="${esc(D.P0.du)}"></div><div class="f" style="flex:1;min-width:130px"><label for="ra-au">Au</label><input id="ra-au" type="date" value="${esc(D.P0.au)}"></div></div><small class="mute">Le retard vient du pointage (1re heure du jour ou arrivée GPS, début prévu ${esc((cache.rlcfg || {}).debut || '08:00')}). Le lieu : le chantier, son adresse et la position GPS au moment du pointage. Un jour de semaine sans aucun pointage (hors congés acceptés, fériés et école des apprentis) est signalé pour que tu dises s'il était absent.</small></div>`
+      + (D.per.length ? `<div class="row" style="gap:8px;flex-wrap:wrap;margin:10px 0">${D.per.map((x) => `<button class="btn${x.k === raSel ? ' p' : ''}" type="button" data-rasel="${esc(x.k)}">${esc(x.nom)}${x.nR + x.nA + x.nN ? ` <span class="px-n" style="position:static">${x.nR + x.nA + x.nN}</span>` : ''}</button>`).join('')}</div>` : '')
+      + (cur ? `<div class="px-sum"><b>${esc(cur.nom)}</b> · ${cur.nR} retard${cur.nR > 1 ? 's' : ''} (${rlR(cur.minR)}) · ${cur.nA} absence${cur.nA > 1 ? 's' : ''}${cur.nN ? ' · ' + cur.nN + ' jour' + (cur.nN > 1 ? 's' : '') + ' sans pointage à vérifier' : ''}</div>
+        <details class="card"><summary style="cursor:pointer"><b>➕ Noter un retard ou une absence pour ${esc(cur.nom)}</b></summary><form id="ra-f" style="margin-top:8px">
+          <div class="row" style="gap:8px"><div class="f" style="flex:1"><label for="ra-ty">Quoi</label><select id="ra-ty"><option value="retard">⏰ Retard</option><option value="absence">🚫 Absence</option></select></div><div class="f" style="flex:1"><label for="ra-d">Jour</label><input id="ra-d" type="date" value="${esc(today())}" required></div></div>
+          <div class="f" id="ra-mw"><label for="ra-m">Retard (minutes)</label><input id="ra-m" type="number" min="0" step="5" inputmode="numeric" placeholder="30"></div>
+          <div class="f"><label for="ra-ch">Lieu (chantier)</label><input id="ra-ch" list="ra-chl" placeholder="Chantier où il devait être"><datalist id="ra-chl">${chs.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></div>
+          <div class="f"><label for="ra-ad">Adresse exacte</label><input id="ra-ad" placeholder="Se remplit avec l'adresse du chantier"></div>
+          <div class="f"><label for="ra-no">Note</label><input id="ra-no" placeholder="Ex. pas prévenu, bouchons, malade…"></div>
+          <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input id="ra-j" type="checkbox"> Justifié (prévenu, certificat…)</label>
+          <button class="btn p w" type="submit">Enregistrer</button></form></details>
+        ${cur.ev.length ? cur.ev.map(card).join('') : '<div class="empty">Aucun retard ni absence sur cette période. 👍</div>'}` : '<div class="empty">Aucun salarié.</div>');
+    sec.querySelectorAll('[data-radist]').forEach(async (el) => { const p = await arPlace(el.dataset.rach); if (!document.body.contains(el)) return; if (!p) { el.textContent = 'Adresse du chantier introuvable : voir la position sur la carte'; return; } const m = arDist(+el.dataset.ralat, +el.dataset.ralng, p.lat, p.lng), ok = m <= 300 + (+el.dataset.raacc || 0); el.innerHTML = (ok ? '✅ Il était bien sur le chantier' : '⚠️ Loin du chantier') + ' — ' + (m < 1000 ? Math.round(m) + ' m' : (m / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' km') + ' de l\'adresse'; el.style.color = ok ? '' : '#c62828'; });
+  };
+  document.addEventListener('change', (e) => {
+    const t = e.target; if (!t || !t.id) return;
+    if (t.id === 'ra-du' || t.id === 'ra-au') { const du = document.getElementById('ra-du').value, au = document.getElementById('ra-au').value; if (du && au && du <= au) { raP = { du, au }; CUSTOM.retabs(); } }
+    if (t.id === 'ra-ty') { const w = document.getElementById('ra-mw'); if (w) w.style.display = t.value === 'absence' ? 'none' : ''; }
+    if (t.id === 'ra-ch') { const a = document.getElementById('ra-ad'); const v = raAdr(t.value); if (a && v) a.value = v; }
+  });
+  document.addEventListener('submit', async (e) => {
+    if (!e.target || e.target.id !== 'ra-f') return; e.preventDefault();
+    const D = raData(), cur = D.per.find((x) => x.k === raSel); if (!cur) return;
+    const g = (i) => (document.getElementById(i) || {}).value || '', type = g('ra-ty'), date = g('ra-d'), min = Math.max(0, Math.round(+g('ra-m') || 0));
+    if (!date) return toast('Indique le jour'); if (type === 'retard' && !min) return toast('Indique le retard en minutes');
+    const d = { date, nom: cur.nom, min: type === 'retard' ? min : 0, note: g('ra-no').trim(), type, lieu: g('ra-ch').trim(), adresse: g('ra-ad').trim(), just: !!(document.getElementById('ra-j') || {}).checked, cree: Date.now(), auteur: uid };
+    try { const old = list('retards').find((r) => r.date === date && raK(r.nom) === cur.k && (r.type || 'retard') === type); if (old) await db.doc('retards/' + old.id).set(d); else await db.collection('retards').add(d); toast(type === 'absence' ? 'Absence enregistrée' : 'Retard enregistré'); setTimeout(() => CUSTOM.retabs(), 400); } catch (er) { toast('Enregistrement impossible'); }
+  });
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-rasel],[data-raabs],[data-raign],[data-radel]'); if (!t) return;
+    if (t.dataset.rasel !== undefined) { raSel = t.dataset.rasel; CUSTOM.retabs(); return; }
+    if (t.dataset.raabs) { const D = raData(), cur = D.per.find((x) => x.k === raSel), ev = cur && cur.ev.find((x) => x.kind === 'nopoint' && x.date === t.dataset.raabs); if (!cur) return;
+      try { await db.collection('retards').add({ date: t.dataset.raabs, nom: cur.nom, min: 0, type: 'absence', lieu: (ev && ev.ch) || '', adresse: (ev && ev.adr) || '', note: '', just: false, cree: Date.now(), auteur: uid }); toast('Absence enregistrée'); setTimeout(() => CUSTOM.retabs(), 400); } catch (er) { toast('Impossible'); } return; }
+    if (t.dataset.raign) { try { await db.doc('config/releve').set({ ignAbs: { [t.dataset.raign]: 1 } }, { merge: true }); toast('Noté : il était présent'); setTimeout(() => CUSTOM.retabs(), 400); } catch (er) { toast('Impossible'); } return; }
+    if (t.dataset.radel) { if (!confirm('Retirer cette absence ?')) return; try { await db.doc('retards/' + t.dataset.radel).delete(); toast('Absence retirée'); setTimeout(() => CUSTOM.retabs(), 400); } catch (er) { toast('Impossible'); } }
+  });
   /* ---------- relevé mensuel des heures et retards (pour le comptable) ---------- */
   P.releve = { t: 'Relevé des heures', ic: '🗓️', d: 'Heures et retards de chaque salarié, PDF à imprimer pour le comptable', own: 1, custom: 1 };
   const rlFirst = (s) => String(s || '').trim().split(/\s+/)[0].normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -1154,7 +1243,7 @@
     const people = {};
     const get = (nom) => { const k = rlFirst(nom); if (!k) return null; return people[k] || (people[k] = { nom: String(nom).trim(), jours: {} }); };
     H.forEach((h) => { const p = get(h.technicien); if (!p) return; const j = p.jours[h.date] || (p.jours[h.date] = { date: h.date, ent: [] }); j.ent.push(h); });
-    R.forEach((r) => { const p = get(r.nom); if (!p) return; const j = p.jours[r.date] || (p.jours[r.date] = { date: r.date, ent: [] }); j.man = r; });
+    R.forEach((r) => { if (r.type === 'absence') return; const p = get(r.nom); if (!p) return; const j = p.jours[r.date] || (p.jours[r.date] = { date: r.date, ent: [] }); j.man = r; });
     Object.values(people).forEach((p) => {
       p.L = Object.values(p.jours).sort((a, b) => a.date.localeCompare(b.date)).map((j) => {
         const e = j.ent.slice().sort((a, b) => String(a.debut).localeCompare(String(b.debut)));
