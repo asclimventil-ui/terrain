@@ -788,41 +788,49 @@
     if (t.dataset.ar) { arPoint(t.dataset.ar, t); return; }
     if (t.dataset.arday) { const d = new Date(arDay + 'T12:00'); d.setDate(d.getDate() + (+t.dataset.arday)); arDay = iso(d); CUSTOM.arrivees(); }
   });
-  /* ---------- messagerie salarié ↔ gérant (une discussion par salarié) ---------- */
+  /* ---------- messagerie : groupe de toute l'équipe + une discussion par salarié avec le patron ---------- */
   let chCur = null, chUnsub = {}, chNom = '';
   const chMsgs = {};
+  const CH_G = 'groupe';
   const chSeenKey = (u) => 'chSeen_' + uid + '_' + u;
   const chSeen = (u) => { try { return +localStorage.getItem(chSeenKey(u)) || 0; } catch (e) { return 0; } };
   const chSetSeen = (u) => { try { localStorage.setItem(chSeenKey(u), String(Date.now())); } catch (e) {} };
   const chT = (m) => (m.t && m.t.toMillis ? m.t.toMillis() : m.ms || 0);
   const chUnread = (u) => (chMsgs[u] || []).filter((m) => m.auteur !== uid && chT(m) > chSeen(u)).length;
   const chTotal = () => Object.keys(chMsgs).reduce((s, u) => s + chUnread(u), 0);
+  const chPath = (u) => (u === CH_G ? 'groupe' : 'discussions/' + u + '/msgs');
   function chListen(u) {
     const f = arFs(); if (!f || chUnsub[u]) return;
-    chUnsub[u] = f.collection('discussions/' + u + '/msgs').orderBy('t', 'desc').limit(150).onSnapshot((s) => {
+    chUnsub[u] = f.collection(chPath(u)).orderBy('t', 'desc').limit(150).onSnapshot((s) => {
       chMsgs[u] = s.docs.map((d) => ({ id: d.id, ...d.data() })).reverse();
       if (location.hash.startsWith('#plus/chat') && !sec.hidden && !$('#ch-in:focus')) CUSTOM.chat(); else refresh();
     }, () => {});
   }
   function chWatch() {
     if (!uid) return;
+    chListen(CH_G);
     if (!owner) { chListen(uid); return; }
     (cache.rtmembres || []).forEach((m) => m.uid && chListen(m.uid));
   }
-  P.chat = { t: 'Messagerie', ic: '💬', d: 'Discuter avec le patron / avec chaque salarié', custom: 1 };
+  P.chat = { t: 'Messagerie', ic: '💬', d: 'Groupe de toute l\'équipe et discussions avec le patron', custom: 1 };
+  const chRow = (u, nom, sub) => { const L = chMsgs[u] || [], last = L[L.length - 1], n = chUnread(u);
+    return `<button class="px-it" type="button" data-chopen="${esc(u)}" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left;cursor:pointer"><span style="flex:none;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;background:${u === CH_G ? '#1565c0' : 'var(--soft)'}">${u === CH_G ? '👥' : owner ? '👷' : '👔'}</span><span style="flex:1;min-width:0"><b>${esc(nom)}</b><small style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${last ? esc((last.auteur === uid ? 'Toi : ' : u === CH_G && last.nom ? last.nom.split(' ')[0] + ' : ' : '') + String(last.texte || '').slice(0, 70)) : esc(sub)}</small></span>${n ? `<span style="flex:none;background:#25d366;color:#fff;border-radius:20px;padding:0 8px;font:700 13px/22px Barlow,sans-serif">${n}</span>` : ''}</button>`; };
   CUSTOM.chat = () => {
     chWatch();
-    if (owner && !chCur) {
-      const M = (cache.rtmembres || []).filter((m) => m.uid && m.uid !== uid);
-      sec.innerHTML = pageHead(P.chat) + (M.length ? M.map((m) => { const L = chMsgs[m.uid] || [], last = L[L.length - 1], n = chUnread(m.uid);
-        return `<button class="px-it" type="button" data-chopen="${esc(m.uid)}" style="display:block;width:100%;text-align:left;cursor:pointer">${n ? `<span class="px-badge" style="float:right;background:var(--hp);color:#fff;border-radius:20px;padding:0 8px">${n}</span>` : ''}<b>${esc(m.nom || m.email || 'Salarié')}</b><small>${last ? esc((last.auteur === uid ? 'Toi : ' : '') + String(last.texte || '').slice(0, 70)) : 'Aucun message'}</small></button>`; }).join('') : '<div class="empty">Aucun salarié actif.</div>');
+    if (!owner && chCur && chCur !== CH_G && chCur !== uid) chCur = null;
+    if (!chCur) {
+      const M = owner ? (cache.rtmembres || []).filter((m) => m.uid && m.uid !== uid) : [];
+      sec.innerHTML = pageHead(P.chat) + chRow(CH_G, '👥 Groupe AS CLIMVENTIL', 'Toute l\'équipe') +
+        `<div class="px-gh" style="margin-top:14px">${owner ? 'Discussions privées' : 'Discussion privée'}</div>` +
+        (owner ? (M.length ? M.map((m) => chRow(m.uid, m.nom || m.email || 'Salarié', 'Aucun message')).join('') : '<div class="empty">Aucun salarié actif.</div>') : chRow(uid, 'Le patron', 'Écris au patron en privé'));
       return;
     }
-    const u = owner ? chCur : uid, L = chMsgs[u] || [];
-    const who = owner ? (((cache.rtmembres || []).find((m) => m.uid === u) || {}).nom || 'Salarié') : 'Le patron';
-    sec.innerHTML = (owner ? `<div class="sec" style="margin-top:0"><button class="btn" type="button" data-chback>‹ Messagerie</button><h2 style="flex:1;margin-left:10px">${esc(who)}</h2></div>` : pageHead({ t: '💬 Discussion avec le patron' })) +
-      `<div id="ch-list" style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px">${L.length ? L.map((m) => { const me = m.auteur === uid, d = chT(m) ? new Date(chT(m)) : null;
-        return `<div style="align-self:${me ? 'flex-end' : 'flex-start'};max-width:82%;background:${me ? '#1565c0' : 'var(--card)'};color:${me ? '#fff' : 'inherit'};border:1px solid ${me ? '#1565c0' : 'var(--line)'};border-radius:14px;padding:8px 12px;white-space:pre-wrap;word-break:break-word">${esc(m.texte)}<small style="display:block;opacity:.75;font-size:11px;margin-top:2px;color:inherit">${d ? esc(d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })) : 'envoi…'}</small></div>`; }).join('') : `<div class="empty">Aucun message. Écris ${owner ? 'à ' + esc(who) : 'au patron'} ci-dessous.</div>`}</div>
+    const u = chCur, L = chMsgs[u] || [], grp = u === CH_G;
+    const who = grp ? '👥 Groupe AS CLIMVENTIL' : owner ? (((cache.rtmembres || []).find((m) => m.uid === u) || {}).nom || 'Salarié') : '👔 Le patron';
+    sec.innerHTML = `<div class="sec" style="margin-top:0"><button class="btn" type="button" data-chback>‹ Retour</button><h2 style="flex:1;margin-left:10px;font-size:20px">${esc(who)}</h2></div>` +
+      `<div id="ch-list" style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px">${L.length ? L.map((m) => { const me = m.auteur === uid, d = chT(m) ? new Date(chT(m)) : null, hr = d ? esc(d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })) : 'envoi…';
+        if (m.auteur === 'bot') return `<div style="align-self:center;max-width:92%;text-align:center;background:light-dark(#fff6e0,#2c2410);border:1px solid light-dark(#f0d28a,#5a4a1c);border-radius:14px;padding:10px 14px;white-space:pre-wrap">${esc(m.texte)}<small style="display:block;opacity:.7;font-size:11px;margin-top:4px">${hr}</small></div>`;
+        return `<div style="align-self:${me ? 'flex-end' : 'flex-start'};max-width:82%;background:${me ? '#1565c0' : 'var(--card)'};color:${me ? '#fff' : 'inherit'};border:1px solid ${me ? '#1565c0' : 'var(--line)'};border-radius:14px;padding:8px 12px;white-space:pre-wrap;word-break:break-word">${grp && !me ? `<b style="display:block;font-size:13px;color:#ff9800">${esc(m.nom || '')}</b>` : ''}${esc(m.texte)}<small style="display:block;opacity:.75;font-size:11px;margin-top:2px;color:inherit">${hr}</small></div>`; }).join('') : `<div class="empty">Aucun message. ${grp ? 'Dis bonjour à l\'équipe 👋' : 'Écris ' + (owner ? 'à ' + esc(who) : 'au patron') + ' ci-dessous.'}</div>`}</div>
       <form id="ch-f" class="card" style="position:sticky;bottom:70px;display:flex;gap:8px;align-items:flex-end;padding:8px"><textarea id="ch-in" rows="2" placeholder="Écris ton message…" style="flex:1;resize:vertical"></textarea><button class="btn p" type="submit">Envoyer</button></form>`;
     chSetSeen(u); refreshBadge();
     setTimeout(() => { const b = $('#ch-f'); if (b) b.scrollIntoView({ block: 'end' }); }, 50);
@@ -830,12 +838,13 @@
   function refreshBadge() { const n = chTotal(); document.querySelectorAll('[data-chbadge]').forEach((x) => { x.textContent = n || ''; x.style.display = n ? '' : 'none'; }); }
   async function chSend() {
     const i = $('#ch-in'), txt = (i && i.value || '').trim(); if (!txt) return;
-    const f = arFs(), u = owner ? chCur : uid; if (!f || !u) return;
-    if (!chNom) { if (owner && /^asclimventil@/i.test(email)) chNom = 'André (patron)'; else { try { const m = await f.doc('membres/' + uid).get(); chNom = (m.exists && m.data().nom) || email || 'Salarié'; } catch (e) { chNom = email || 'Salarié'; } } }
+    const f = arFs(), u = chCur; if (!f || !u) return;
+    if (!chNom) { if (owner && /^asclimventil@/i.test(email)) chNom = 'André (patron)'; else { try { const m = await f.doc('membres/' + uid).get(); chNom = (m.exists && m.data().nom) || (owner ? 'Céline' : email) || 'Salarié'; } catch (e) { chNom = email || 'Salarié'; } } }
     i.value = '';
     try {
-      await f.collection('discussions/' + u + '/msgs').add({ auteur: uid, nom: chNom, texte: txt.slice(0, 2000), t: firebase.firestore.FieldValue.serverTimestamp() });
-      if (window.__nfPush) window.__nfPush(owner ? u : 'owner', '💬 ' + chNom + ' : ' + txt.slice(0, 120), '#plus/chat');
+      await f.collection(chPath(u)).add({ auteur: uid, nom: chNom, texte: txt.slice(0, 2000), t: firebase.firestore.FieldValue.serverTimestamp() });
+      // groupe : la notification à toute l'équipe est envoyée par le serveur
+      if (u !== CH_G && window.__nfPush) window.__nfPush(owner ? u : 'owner', '💬 ' + chNom + ' : ' + txt.slice(0, 120), '#plus/chat');
     } catch (e) { i.value = txt; toast('Message non envoyé : vérifie la connexion'); }
   }
   document.addEventListener('click', (e) => {
