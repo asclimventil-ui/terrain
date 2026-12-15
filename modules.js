@@ -886,15 +886,17 @@
       if (location.hash.startsWith('#plus/chat') && !sec.hidden && !$('#ch-in:focus')) CUSTOM.chat(); else refresh();
     }, () => {});
   }
+  const chAv = (u, em, sz = 46) => { const p = (cache.avatars || {})[u]; return p ? `<img src="${esc(p)}" alt="" style="width:${sz}px;height:${sz}px;border-radius:50%;object-fit:cover;display:block">` : em; };
   function chWatch() {
     if (!uid) return;
+    if (!chWatch.av) { const f = arFs(); if (f) { chWatch.av = 1; f.collection('avatars').onSnapshot((s) => { cache.avatars = {}; s.docs.forEach((d) => { cache.avatars[d.id] = d.data().photo || ''; }); if (location.hash.startsWith('#plus/chat') && !sec.hidden && !$('#ch-in:focus')) CUSTOM.chat(); }, () => {}); } }
     chListen(CH_G);
     if (!owner) { chListen(uid); return; }
     (cache.rtmembres || []).forEach((m) => m.uid && chListen(m.uid));
   }
   P.chat = { t: 'Messagerie', ic: '💬', d: 'Groupe de toute l\'équipe et discussions avec le patron', custom: 1 };
   const chRow = (u, nom, sub) => { const L = chMsgs[u] || [], last = L[L.length - 1], n = chUnread(u);
-    return `<button class="px-it" type="button" data-chopen="${esc(u)}" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left;cursor:pointer"><span style="flex:none;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;background:${u === CH_G ? '#1565c0' : 'var(--soft)'}">${u === CH_G ? '👥' : owner ? '👷' : '👔'}</span><span style="flex:1;min-width:0"><b>${esc(nom)}</b><small style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${last ? esc((last.auteur === uid ? 'Toi : ' : u === CH_G && last.nom ? last.nom.split(' ')[0] + ' : ' : '') + String(last.texte || '').slice(0, 70)) : esc(sub)}</small></span>${n ? `<span style="flex:none;background:#25d366;color:#fff;border-radius:20px;padding:0 8px;font:700 13px/22px Barlow,sans-serif">${n}</span>` : ''}</button>`; };
+    return `<button class="px-it" type="button" data-chopen="${esc(u)}" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left;cursor:pointer"><span ${owner && u !== CH_G ? `data-avup="${esc(u)}" title="Changer la photo" ` : ''}style="position:relative;flex:none;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;background:${u === CH_G ? '#1565c0' : 'var(--soft)'}">${u === CH_G ? '👥' : chAv(owner ? u : 'patron', owner ? '👷' : '👔')}${owner && u !== CH_G ? '<b style="position:absolute;right:-4px;bottom:-4px;font-size:14px;background:var(--card);border-radius:50%;padding:1px">📷</b>' : ''}</span><span style="flex:1;min-width:0"><b>${esc(nom)}</b><small style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${last ? esc((last.auteur === uid ? 'Toi : ' : u === CH_G && last.nom ? last.nom.split(' ')[0] + ' : ' : '') + String(last.texte || '').slice(0, 70)) : esc(sub)}</small></span>${n ? `<span style="flex:none;background:#25d366;color:#fff;border-radius:20px;padding:0 8px;font:700 13px/22px Barlow,sans-serif">${n}</span>` : ''}</button>`; };
   CUSTOM.chat = () => {
     chWatch();
     if (!owner && chCur && chCur !== CH_G && chCur !== uid) chCur = null;
@@ -902,7 +904,7 @@
       const M = owner ? (cache.rtmembres || []).filter((m) => m.uid && m.uid !== uid) : [];
       sec.innerHTML = pageHead(P.chat) + chRow(CH_G, '👥 Groupe AS CLIMVENTIL', 'Toute l\'équipe') +
         `<div class="px-gh" style="margin-top:14px">${owner ? 'Discussions privées' : 'Discussion privée'}</div>` +
-        (owner ? (M.length ? M.map((m) => chRow(m.uid, m.nom || m.email || 'Salarié', 'Aucun message')).join('') : '<div class="empty">Aucun salarié actif.</div>') : chRow(uid, 'Le patron', 'Écris au patron en privé'));
+        (owner ? (M.length ? M.map((m) => chRow(m.uid, m.nom || m.email || 'Salarié', 'Aucun message')).join('') : '<div class="empty">Aucun salarié actif.</div>') + `<button class="btn w" type="button" data-avup="patron" style="margin-top:10px;display:flex;align-items:center;justify-content:center;gap:10px">${chAv('patron', '👔', 30)} 📷 Ma photo (vue par les salariés)</button><p class="mute" style="font-size:13px">Appuie sur le rond d'un salarié pour mettre sa photo.</p>` : chRow(uid, 'Le patron', 'Écris au patron en privé'));
       return;
     }
     const u = chCur, L = chMsgs[u] || [], grp = u === CH_G;
@@ -910,11 +912,19 @@
     sec.innerHTML = `<div class="sec" style="margin-top:0"><button class="btn" type="button" data-chback>‹ Retour</button><h2 style="flex:1;margin-left:10px;font-size:20px">${esc(who)}</h2></div>` +
       `<div id="ch-list" style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px">${L.length ? L.map((m) => { const me = m.auteur === uid, d = chT(m) ? new Date(chT(m)) : null, hr = d ? esc(d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })) : 'envoi…';
         if (m.auteur === 'bot') return `<div style="align-self:center;max-width:92%;text-align:center;background:light-dark(#fff6e0,#2c2410);border:1px solid light-dark(#f0d28a,#5a4a1c);border-radius:14px;padding:10px 14px;white-space:pre-wrap">${esc(m.texte)}<small style="display:block;opacity:.7;font-size:11px;margin-top:4px">${hr}</small></div>`;
-        return `<div style="align-self:${me ? 'flex-end' : 'flex-start'};max-width:82%;background:${me ? '#1565c0' : 'var(--card)'};color:${me ? '#fff' : 'inherit'};border:1px solid ${me ? '#1565c0' : 'var(--line)'};border-radius:14px;padding:8px 12px;white-space:pre-wrap;word-break:break-word">${grp && !me ? `<b style="display:block;font-size:13px;color:#ff9800">${esc(m.nom || '')}</b>` : ''}${esc(m.texte)}<small style="display:block;opacity:.75;font-size:11px;margin-top:2px;color:inherit">${hr}</small></div>`; }).join('') : `<div class="empty">Aucun message. ${grp ? 'Dis bonjour à l\'équipe 👋' : 'Écris ' + (owner ? 'à ' + esc(who) : 'au patron') + ' ci-dessous.'}</div>`}</div>
+        return `<div style="align-self:${me ? 'flex-end' : 'flex-start'};max-width:82%;background:${me ? '#1565c0' : 'var(--card)'};color:${me ? '#fff' : 'inherit'};border:1px solid ${me ? '#1565c0' : 'var(--line)'};border-radius:14px;padding:8px 12px;white-space:pre-wrap;word-break:break-word">${grp && !me ? `<b style="display:flex;align-items:center;gap:6px;font-size:13px;color:#ff9800">${chAv(m.auteur, '', 22)}${esc(m.nom || '')}</b>` : ''}${esc(m.texte)}<small style="display:block;opacity:.75;font-size:11px;margin-top:2px;color:inherit">${hr}</small></div>`; }).join('') : `<div class="empty">Aucun message. ${grp ? 'Dis bonjour à l\'équipe 👋' : 'Écris ' + (owner ? 'à ' + esc(who) : 'au patron') + ' ci-dessous.'}</div>`}</div>
       <form id="ch-f" class="card" style="position:sticky;bottom:70px;display:flex;gap:8px;align-items:flex-end;padding:8px"><textarea id="ch-in" rows="2" placeholder="Écris ton message…" style="flex:1;resize:vertical"></textarea><button class="btn p" type="submit">Envoyer</button></form>`;
     chSetSeen(u); refreshBadge();
     setTimeout(() => { const b = $('#ch-f'); if (b) b.scrollIntoView({ block: 'end' }); }, 50);
   };
+  function chAvUp(u) {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*';
+    i.onchange = () => { const fl = i.files && i.files[0]; if (!fl) return; const im = new Image(), url = URL.createObjectURL(fl);
+      im.onload = async () => { const c = document.createElement('canvas'), S = 200, k = Math.min(im.width, im.height); c.width = c.height = S; c.getContext('2d').drawImage(im, (im.width - k) / 2, (im.height - k) / 2, k, k, 0, 0, S, S); URL.revokeObjectURL(url);
+        try { await arFs().doc('avatars/' + u).set({ photo: c.toDataURL('image/jpeg', .82), t: Date.now() }); toast('Photo enregistrée'); } catch (er) { toast('Photo non enregistrée'); } };
+      im.src = url; };
+    i.click();
+  }
   function refreshBadge() { const n = chTotal(); document.querySelectorAll('[data-chbadge]').forEach((x) => { x.textContent = n || ''; x.style.display = n ? '' : 'none'; }); }
   async function chSend() {
     const i = $('#ch-in'), txt = (i && i.value || '').trim(); if (!txt) return;
@@ -928,6 +938,7 @@
     } catch (e) { i.value = txt; toast('Message non envoyé : vérifie la connexion'); }
   }
   document.addEventListener('click', (e) => {
+    const av = e.target.closest('[data-avup]'); if (av && owner) { chAvUp(av.dataset.avup); return; }
     const t = e.target.closest('[data-chopen],[data-chback]'); if (!t) return;
     if (t.dataset.chopen) { chCur = t.dataset.chopen; CUSTOM.chat(); scrollTo(0, 0); return; }
     if (t.dataset.chback !== undefined) { chCur = null; CUSTOM.chat(); }
