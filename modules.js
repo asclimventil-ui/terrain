@@ -1359,7 +1359,7 @@
   const rlClock = (ts) => { const d = ts && ts.toDate ? ts.toDate() : null; return d ? pad2(d.getHours()) + ':' + pad2(d.getMinutes()) : ''; };
   const rlPer = () => {
     const t = today(), y = +t.slice(0, 4), m = +t.slice(5, 7), d = +t.slice(8);
-    const end = d >= 28 ? new Date(y, m - 1, 28) : new Date(y, m - 2, 28), start = new Date(end.getFullYear(), end.getMonth() - 1, 29);
+    const end = d >= 25 ? new Date(y, m - 1, 25) : new Date(y, m - 2, 25), start = new Date(end.getFullYear(), end.getMonth() - 1, 26);
     return { du: iso(start), au: iso(end) };
   };
   let rlP = null;
@@ -1371,7 +1371,7 @@
     const people = {};
     const get = (nom) => { const k = rlFirst(nom); if (!k) return null; return people[k] || (people[k] = { nom: String(nom).trim(), jours: {} }); };
     H.forEach((h) => { const p = get(h.technicien); if (!p) return; const j = p.jours[h.date] || (p.jours[h.date] = { date: h.date, ent: [] }); j.ent.push(h); });
-    R.forEach((r) => { if (r.type === 'absence') return; const p = get(r.nom); if (!p) return; const j = p.jours[r.date] || (p.jours[r.date] = { date: r.date, ent: [] }); j.man = r; });
+    R.forEach((r) => { const p = get(r.nom); if (!p) return; const j = p.jours[r.date] || (p.jours[r.date] = { date: r.date, ent: [] }); if (r.type === 'absence') j.abs = r; else j.man = r; });
     Object.values(people).forEach((p) => {
       p.L = Object.values(p.jours).sort((a, b) => a.date.localeCompare(b.date)).map((j) => {
         const e = j.ent.slice().sort((a, b) => String(a.debut).localeCompare(String(b.debut)));
@@ -1382,9 +1382,9 @@
         let ret = 0, src = '';
         if (j.man) { ret = Math.max(0, Math.round(num(j.man.min))); src = j.man.note || 'saisi'; }
         else if (e.length) { const reel = gps && rlHM(gps) > rlHM(arr) + 5 ? gps : arr; ret = Math.max(0, rlHM(reel) - deb); if (reel === gps && ret) src = 'arrivée GPS ' + gps; }
-        return { date: j.date, ch, arr, dep, gps, min, ret, src, man: j.man };
+        return { date: j.date, ch: ch || (j.abs ? 'ABSENT' + (j.abs.lieu ? ' - ' + j.abs.lieu : '') : ''), arr, dep, gps, min, ret, src, man: j.man, abs: j.abs };
       });
-      p.min = p.L.reduce((s, x) => s + x.min, 0); p.ret = p.L.reduce((s, x) => s + x.ret, 0); p.nRet = p.L.filter((x) => x.ret > 0).length; p.nJ = p.L.filter((x) => x.min > 0).length;
+      p.min = p.L.reduce((s, x) => s + x.min, 0); p.ret = p.L.reduce((s, x) => s + x.ret, 0); p.nRet = p.L.filter((x) => x.ret > 0).length; p.nJ = p.L.filter((x) => x.min > 0).length; p.nAbs = p.L.filter((x) => x.abs).length;
     });
     return { per: P0, deb, people: Object.values(people).sort((a, b) => a.nom.localeCompare(b.nom)) };
   }
@@ -1415,12 +1415,12 @@
     let pg, y; const T = (s, x, sz = 10, f = F, c) => pg.drawText(clean(s), { x, y, size: sz, font: f, color: c });
     const R = (s, x, sz = 10, f = F, c) => T(s, x - f.widthOfTextAtSize(clean(s), sz), sz, f, c);
     const line = () => { pg.drawLine({ start: { x: 40, y: y - 4 }, end: { x: 555, y: y - 4 }, thickness: .5, color: grey }); };
-    const head = (t) => { pg = doc.addPage([595, 842]); y = 800; T('AS CLIMVENTIL', 40, 16, B, L.rgb(.08, .4, .75)); R('Relevé des heures et retards', 555, 12, B); y -= 16; T(t, 40, 11, B); R('Période du ' + fmtD(r.per.du) + ' au ' + fmtD(r.per.au), 555, 10); y -= 13; T('Heure de début prévue : ' + rlH(r.deb).replace('h', 'h'), 40, 9, F, grey); y -= 22; };
+    const head = (t) => { pg = doc.addPage([595, 842]); y = 800; T('AS CLIMVENTIL', 40, 16, B, L.rgb(.08, .4, .75)); R('Relevé des heures, retards et absences', 555, 12, B); y -= 16; T(t, 40, 11, B); R('Période du ' + fmtD(r.per.du) + ' au ' + fmtD(r.per.au), 555, 10); y -= 13; T('Heure de début prévue : ' + rlH(r.deb).replace('h', 'h'), 40, 9, F, grey); y -= 22; };
     const nl = (h, t) => { y -= h; if (y < 60) head(t + ' (suite)'); };
     head('Récapitulatif');
     T('Salarié', 40, 10, B); R('Jours', 300, 10, B); R('Heures', 390, 10, B); R('Jours de retard', 480, 10, B); R('Retard total', 555, 10, B); line(); nl(18, 'Récapitulatif');
     let tm = 0, tr = 0;
-    r.people.forEach((p) => { T(p.nom, 40); R(String(p.nJ), 300); R(rlH(p.min), 390, 10, B); R(String(p.nRet), 480); R(rlR(p.ret), 555, 10, B, p.ret ? red : undefined); tm += p.min; tr += p.ret; nl(16, 'Récapitulatif'); });
+    r.people.forEach((p) => { T(p.nom + (p.nAbs ? '  (' + p.nAbs + ' absence' + (p.nAbs > 1 ? 's' : '') + ')' : ''), 40, 10, F, p.nAbs ? red : undefined); R(String(p.nJ), 300); R(rlH(p.min), 390, 10, B); R(String(p.nRet), 480); R(rlR(p.ret), 555, 10, B, p.ret ? red : undefined); tm += p.min; tr += p.ret; nl(16, 'Récapitulatif'); });
     line(); nl(16, 'Récapitulatif'); T('TOTAL', 40, 10, B); R(rlH(tm), 390, 10, B); R(rlR(tr), 555, 10, B, tr ? red : undefined);
     r.people.forEach((p) => {
       head(p.nom);
@@ -1429,10 +1429,11 @@
         T(new Date(x.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' }), 40, 9);
         T(String(x.ch || '').slice(0, 40), 120, 9); R(x.arr, 350, 9); R(x.dep, 400, 9); R(x.min ? rlH(x.min) : '', 455, 9); R(rlR(x.ret), 555, 9, x.ret ? B : F, x.ret ? red : undefined);
         if (x.src) { nl(10, p.nom); T(x.src, 130, 7, F, grey); }
+        if (x.abs) { nl(11, p.nom); T('ABSENCE' + (num(x.abs.min) ? ' ' + rlH(num(x.abs.min)) : '') + (x.abs.lieu ? ' - ' + x.abs.lieu : '') + (x.abs.note ? ' : ' + x.abs.note : '') + (x.abs.just ? ' (justifiée)' : ' (non justifiée)'), 120, 8, B, red); }
         nl(14, p.nom);
       });
       line(); nl(16, p.nom); T('TOTAL ' + p.nom, 40, 10, B); R(rlH(p.min), 455, 10, B); R(rlR(p.ret), 555, 10, B, p.ret ? red : undefined);
-      nl(14, p.nom); T(p.nJ + ' jour' + (p.nJ > 1 ? 's' : '') + ' travaillé' + (p.nJ > 1 ? 's' : '') + ' · ' + p.nRet + ' jour' + (p.nRet > 1 ? 's' : '') + ' avec retard', 40, 9, F, grey);
+      nl(14, p.nom); T(p.nJ + ' jour' + (p.nJ > 1 ? 's' : '') + ' travaillé' + (p.nJ > 1 ? 's' : '') + ' · ' + p.nRet + ' jour' + (p.nRet > 1 ? 's' : '') + ' avec retard' + (p.nAbs ? ' · ' + p.nAbs + ' absence' + (p.nAbs > 1 ? 's' : '') : ''), 40, 9, F, grey);
       nl(40, p.nom); T('Signature du salarié :', 40, 9); T('Signature de l\'employeur :', 320, 9);
     });
     const pages = doc.getPages(); pages.forEach((p, i) => p.drawText(clean('AS CLIMVENTIL - SASU - SIRET 895 116 002 00018 - Établi le ' + fmtD(today()) + ' - page ' + (i + 1) + '/' + pages.length), { x: 40, y: 25, size: 7, font: F, color: grey }));
@@ -1442,11 +1443,11 @@
   }
   function rlHome() {
     const t = today(), d = +t.slice(8), k = t.slice(0, 7), c = cache.rlcfg || {};
-    if (d < 28 || c.imprime === k) return '';
+    if (d < 25 || c.imprime === k) return '';
     return `<div class="px-msg" style="background:#e3f2fd;border-color:#90caf9"><b>🗓️ Relevé des heures du mois prêt</b><small>Heures et retards de chaque salarié, à imprimer pour le comptable.</small><button class="btn p w" type="button" data-pxgo="releve" style="margin-top:8px">Ouvrir le relevé</button></div>`;
   }
-  function rlNotif() { // le 28 : une notification aux administrateurs, une fois par mois
-    const f = arFs(), t = today(); if (!f || +t.slice(8) < 28) return;
+  function rlNotif() { // le 25 : une notification aux administrateurs, une fois par mois
+    const f = arFs(), t = today(); if (!f || +t.slice(8) < 25) return;
     f.doc('config/releve').get().then((d) => { const k = t.slice(0, 7); if (((d.exists && d.data()) || {}).notif === k) return; return f.doc('config/releve').set({ notif: k }, { merge: true }).then(() => { if (window.__nfPush) window.__nfPush('owner', '🗓️ Le relevé des heures et retards du mois est prêt à imprimer pour le comptable', '#plus/releve'); }); }).catch(() => {});
   }
   document.addEventListener('change', (e) => {
