@@ -436,7 +436,7 @@
   P.demandes = { t: 'Demandes des clients', ic: '📲', d: 'Devis, dépannages et entretiens envoyés depuis l\'appli client', own: 1, coll: 'demandesClients', custom: 1, alerts: (L) => L.filter((x) => x.statut === 'nouveau') };
   P.reglages = { t: 'Réglages', ic: '⚙️', d: 'Lien d\'avis Google', own: 1, custom: 1 };
 
-  const ORDER = ['demandes', 'chat', 'taches', 'docsal', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'suivi', 'clients', 'contrats', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'releve', 'arrivees', 'retabs', 'apprentis', 'heurech', 'rappels', 'bilan', 'stats', 'reglages'];
+  const ORDER = ['affect', 'epi', 'demandes', 'chat', 'taches', 'docsal', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'suivi', 'clients', 'contrats', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'releve', 'arrivees', 'retabs', 'apprentis', 'heurech', 'rappels', 'bilan', 'stats', 'reglages'];
 
   /* ---------- rendu ---------- */
   let cur = null, editId = null, month = today().slice(0, 7);
@@ -448,7 +448,7 @@
     const n = p.alerts(list(p.coll)).length; return n ? `<span class="px-badge">${n}</span>` : '';
   }
   const MENU = [
-    ['👥 Équipe', ['chat', 'taches', 'messages', 'docsal', 'conges', 'pointage', 'releve', 'arrivees', 'retabs', 'apprentis']],
+    ['👥 Équipe', ['affect', 'epi', 'chat', 'taches', 'messages', 'docsal', 'conges', 'pointage', 'releve', 'arrivees', 'retabs', 'apprentis']],
     ['🏗️ Chantiers', ['chantiers', 'suivi', 'visites', 'materiel', 'stock', 'reserves', 'attach', 'pv']],
     ['❄️ Fluides et technique', ['gaz', 'scan', 'calculs', 'bilan', 'outillage']],
     ['💼 Gestion', ['demandes', 'clients', 'contrats', 'rappels', 'frais', 'vehicules', 'documents', 'heurech', 'stats']],
@@ -724,15 +724,38 @@
     try { const r = await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=fr&q=' + encodeURIComponent(c.adresse))).json(); if (r && r[0]) { arGeo[c.adresse] = { lat: +r[0].lat, lng: +r[0].lon }; if (owner) db.doc('chantiers/' + c.id).update({ lat: +r[0].lat, lng: +r[0].lon }).catch(() => {}); } } catch (e) {}
     return arGeo[c.adresse];
   }
+  /* ---------- EPI du matin + chantier envoyé par le patron ---------- */
+  const EPI = [['chaussures', '👟 Chaussures de sécurité'], ['gants', '🧤 Gants'], ['lunettes', '🥽 Lunettes'], ['casque', '⛑️ Casque'], ['gilet', '🦺 Gilet haute visibilité'], ['harnais', '🪢 Harnais (travail en hauteur)']];
+  const epiLbl = (k) => ((EPI.find((e) => e[0] === k) || [])[1] || k);
   function arHome() {
     const ch = list('chantiers').filter((c) => (c.statut || 'En cours') === 'En cours');
     const mine = (cache.armine || []).filter((x) => x.jour === today());
     const last = mine[mine.length - 1], first = mine.find((x) => x.type !== 'depart'), inn = !!last && last.type !== 'depart';
+    const ep = cache.epime && cache.epime.jour === today() ? cache.epime : null;
+    const af = cache.affme && cache.affme.jour === today() && cache.affme.chantier ? cache.affme : null;
+    // 1. sécurité : tant que les EPI ne sont pas confirmés ce matin, pas de pointage
+    if (!ep) return `<div class="px-msg" style="background:light-dark(#fff3e0,#2e1f0a);border:3px solid #ff9800">
+      <b style="font-size:22px">🦺 SÉCURITÉ — avant de commencer</b>
+      <small style="font-size:15px;margin:4px 0 8px">Confirme que tu as tous tes EPI avec toi. Sans EPI, pas de chantier.</small>
+      <form id="epi-f">${EPI.map(([k, l]) => `<div style="border-top:1px solid var(--line);padding:8px 0"><b style="font-size:16px">${l}</b>
+        <div class="row" style="gap:6px;margin-top:6px"><label class="btn" style="flex:1;justify-content:center"><input type="radio" name="epi_${k}" value="1" style="width:20px;height:20px;min-height:0;margin-right:6px">✅ Je l'ai</label><label class="btn" style="flex:1;justify-content:center"><input type="radio" name="epi_${k}" value="0" style="width:20px;height:20px;min-height:0;margin-right:6px">❌ Je ne l'ai pas</label></div>
+        <input data-epiwhy="${k}" placeholder="Pourquoi tu ne l'as pas ? (obligatoire)" hidden style="margin-top:6px"></div>`).join('')}
+      <button class="btn p w sm-big" type="submit" style="margin-top:10px">✅ Valider mes EPI</button></form></div>`;
+    const manque = Object.keys(ep.ok || {}).filter((k) => !ep.ok[k]);
+    const epiBox = manque.length ? `<div class="px-msg" style="border:2px solid #c62828"><b>🦺 EPI : il te manque ${manque.map(epiLbl).join(', ')}</b><small>Le patron est prévenu. Fais attention à toi aujourd'hui.</small></div>`
+      : `<div class="px-msg" style="background:light-dark(#e8f5e9,#13301c);border-color:#66bb6a"><b>🦺 EPI confirmés ce matin ✅</b><small>Travaille en sécurité.</small></div>`;
+    // 2. pointage
     const st = !mine.length ? '<div class="sm-st">⏳ Pas encore pointé aujourd\'hui</div>'
-      : inn ? `<div class="sm-st ok">✅ Sur le chantier depuis ${esc(arTime(first || last))}</div>` : `<div class="sm-st ok">🏁 Départ pointé à ${esc(arTime(last))}</div>`;
-    return `<div class="px-msg" style="background:var(--card);border-color:var(--line)"><b style="font-size:20px">📍 Pointage</b>${st}
-      <div class="f" style="margin-top:6px"><label>Chantier</label><select data-arch>${ch.map((c) => `<option${last && last.chantier === c.nom ? ' selected' : ''}>${esc(c.nom)}</option>`).join('')}<option value="Autre">Autre / dépannage</option></select></div>
-      <div class="row"><button class="btn${inn ? '' : ' p'} sm-big" type="button" data-ar="arrivee" style="flex:1">✅ J'arrive</button><button class="btn${inn ? ' p' : ''} sm-big" type="button" data-ar="depart" style="flex:1">🏁 Je pars</button></div>
+      : inn ? `<div class="sm-st ok">✅ Sur ${esc(last.chantier || 'le chantier')} depuis ${esc(arTime(mine.filter((x) => x.chantier === last.chantier && x.type !== 'depart')[0] || first || last))}</div>` : `<div class="sm-st ok">🏁 Départ pointé à ${esc(arTime(last))}</div>`;
+    const afC = af ? list('chantiers').find((c) => c.nom === af.chantier) : null, afAdr = af ? (af.adresse || (afC && afC.adresse) || '') : '';
+    const change = af && inn && last.chantier && last.chantier !== af.chantier;
+    let chBox;
+    if (af) chBox = `<div style="background:var(--soft);border-radius:12px;padding:10px 12px;margin-top:6px"><small style="margin:0">📍 Le patron t'envoie sur :</small><b style="font-size:19px">${esc(af.chantier)}</b>${afAdr ? `<a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(afAdr)}" target="_blank" rel="noopener" style="display:block;margin-top:4px">🧭 ${esc(afAdr)}</a>` : ''}<input type="hidden" data-arch value="${esc(af.chantier)}"></div>`;
+    else chBox = `<div class="f" style="margin-top:6px"><label>Chantier</label><select data-arch>${ch.map((c) => `<option${last && last.chantier === c.nom ? ' selected' : ''}>${esc(c.nom)}</option>`).join('')}<option value="Autre">Autre / dépannage</option></select></div>`;
+    const btns = change
+      ? `<div class="px-msg" style="border:2px solid #ff9800;margin:8px 0 0"><b>🔄 Changement de chantier</b><small>Tu es pointé sur ${esc(last.chantier)}. Le patron t'envoie sur ${esc(af.chantier)}.</small><button class="btn p w sm-big" type="button" data-arswitch style="margin-top:8px">🔄 Je pars de ${esc(last.chantier)} et j'arrive sur ${esc(af.chantier)}</button></div>`
+      : `<div class="row"><button class="btn${inn ? '' : ' p'} sm-big" type="button" data-ar="arrivee" style="flex:1">✅ J'arrive</button><button class="btn${inn ? ' p' : ''} sm-big" type="button" data-ar="depart" style="flex:1">🏁 Je pars</button></div>`;
+    return epiBox + `<div class="px-msg" style="background:var(--card);border-color:var(--line)"><b style="font-size:20px">📍 Pointage</b>${st}${chBox}${btns}
       ${mine.length ? mine.map((x) => `<small>${x.type === 'depart' ? '🏁 Départ' : '✅ Arrivée'} à ${esc(arTime(x))} — ${esc(x.chantier)}</small>`).join('') : ''}
       <small style="margin-top:6px">📍 Le téléphone donne ta position seulement quand tu appuies. La 1re fois, choisis « Autoriser lorsque l'appli est utilisée ».</small></div>`;
   }
@@ -743,7 +766,7 @@
       <button class="sm-t" type="button" data-pxgo="chat"><span>💬</span><b>Messagerie</b>${badge('chat')}</button>
       <button class="sm-t" type="button" data-pxgo="conges"><span>🌴</span><b>Demander un congé</b></button>
       <button class="sm-t" type="button" data-pxgo="docsal"><span>📄</span><b>Mes papiers</b>${badge('docsal')}</button></div>`;
-  async function arPoint(type, btn) {
+  async function arPoint(type, btn, chForce) {
     if (arBusy) return; const f = arFs(); if (!f) return toast('Connexion requise');
     arBusy = true; toast('Localisation…');
     let why = '';
@@ -758,7 +781,7 @@
     }
     try {
       if (!arNom) { try { const m = await f.doc('membres/' + uid).get(); arNom = (m.exists && m.data().nom) || email || 'Salarié'; } catch (e) { arNom = email || 'Salarié'; } }
-      const d = { uid, nom: arNom, chantier: ((btn && btn.closest('.px-msg') && btn.closest('.px-msg').querySelector('[data-arch]')) || {}).value || '', type, jour: today(), t: firebase.firestore.FieldValue.serverTimestamp() };
+      const d = { uid, nom: arNom, chantier: chForce || ((btn && btn.closest('.px-msg') && btn.closest('.px-msg').querySelector('[data-arch]')) || {}).value || '', type, jour: today(), t: firebase.firestore.FieldValue.serverTimestamp() };
       d.lat = Math.round(pos.coords.latitude * 1e6) / 1e6; d.lng = Math.round(pos.coords.longitude * 1e6) / 1e6; d.acc = Math.round(pos.coords.accuracy || 0);
       await f.collection('arrivees').add(d);
       toast((type === 'depart' ? 'Départ' : 'Arrivée') + ' enregistrée');
@@ -768,8 +791,46 @@
   function arWatch() {
     const f = arFs(); if (!f || arWatch.on) return; arWatch.on = 1;
     if (owner) f.collection('arrivees').orderBy('t', 'desc').limit(600).onSnapshot((s) => { cache.arall = s.docs.map((x) => ({ id: x.id, ...x.data() })); if (location.hash === '#plus/arrivees' && !sec.hidden) CUSTOM.arrivees(); }, () => {});
-    else f.collection('arrivees').where('uid', '==', uid).where('jour', '==', today()).onSnapshot((s) => { cache.armine = s.docs.map((x) => ({ id: x.id, ...x.data() })).sort((a, b) => ((a.t && a.t.seconds) || 9e9) - ((b.t && b.t.seconds) || 9e9)); renderHome(); }, () => {});
+    if (!owner) { f.doc('epi/' + uid + '_' + today()).onSnapshot((d) => { cache.epime = d.exists ? d.data() : null; renderHome(); }, () => {}); f.doc('affect/' + uid + '_' + today()).onSnapshot((d) => { cache.affme = d.exists ? d.data() : null; renderHome(); }, () => {}); }
+    if (!owner) f.collection('arrivees').where('uid', '==', uid).where('jour', '==', today()).onSnapshot((s) => { cache.armine = s.docs.map((x) => ({ id: x.id, ...x.data() })).sort((a, b) => ((a.t && a.t.seconds) || 9e9) - ((b.t && b.t.seconds) || 9e9)); renderHome(); }, () => {});
   }
+  let afDay = today();
+  P.affect = { t: 'Où va chaque salarié', ic: '🧭', d: 'Envoie chaque salarié sur un chantier : il pointe directement dessus', own: 1, custom: 1 };
+  CUSTOM.affect = () => {
+    const f = arFs(); if (!f) return;
+    if (!CUSTOM.affect.on || CUSTOM.affect.on !== afDay) { CUSTOM.affect.on = afDay; if (CUSTOM.affect.un) CUSTOM.affect.un(); CUSTOM.affect.un = f.collection('affect').where('jour', '==', afDay).onSnapshot((s) => { cache.affday = s.docs.map((d) => d.data()); if (location.hash === '#plus/affect' && !sec.hidden) CUSTOM.affect(); }, () => {}); }
+    const M = (cache.rtmembres || []).filter((m) => m.uid && m.uid !== uid && !/c[ée]line/i.test(m.nom || ''));
+    const CH = list('chantiers').filter((c) => ['En cours', 'À venir', 'En pause'].includes(c.statut || 'En cours'));
+    const A = cache.affday || [], dm = new Date(today() + 'T12:00'); dm.setDate(dm.getDate() + 1); const demain = iso(dm);
+    sec.innerHTML = pageHead(P.affect) + `<div class="row" style="margin-bottom:10px;gap:6px"><button class="btn${afDay === today() ? ' p' : ''}" type="button" data-afday="${today()}" style="flex:1">Aujourd'hui</button><button class="btn${afDay === demain ? ' p' : ''}" type="button" data-afday="${demain}" style="flex:1">Demain</button></div>
+      <p class="mute" style="margin-top:0">Choisis le chantier : le salarié reçoit une notification et pointe directement dessus. Si tu le changes dans la journée, il devra pointer sur le nouveau chantier.</p>` +
+      M.map((m) => { const a = A.find((x) => x.uid === m.uid) || {};
+        return `<div class="px-it"><b>${esc(m.nom || m.email || 'Salarié')}</b><select data-afset="${esc(m.uid)}" data-nom="${esc(m.nom || '')}" style="margin-top:6px"><option value="">— Pas encore envoyé —</option>${CH.map((c) => `<option${a.chantier === c.nom ? ' selected' : ''}>${esc(c.nom)}</option>`).join('')}${a.chantier && !CH.some((c) => c.nom === a.chantier) ? `<option selected>${esc(a.chantier)}</option>` : ''}</select>${a.chantier ? `<small>✅ Envoyé${a.t ? ' à ' + new Date(a.t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''}</small>` : ''}</div>`; }).join('');
+  };
+  document.addEventListener('click', (e) => { const t = e.target.closest('[data-afday]'); if (!t) return; afDay = t.dataset.afday; CUSTOM.affect(); });
+  document.addEventListener('change', async (e) => {
+    const t = e.target; if (!t.dataset || !t.dataset.afset || !owner) return; const f = arFs(), u = t.dataset.afset, v = t.value, id = 'affect/' + u + '_' + afDay;
+    try {
+      if (!v) { await f.doc(id).delete(); toast('Affectation retirée'); return; }
+      const c = list('chantiers').find((x) => x.nom === v) || {};
+      await f.doc(id).set({ uid: u, nom: t.dataset.nom || '', chantier: v, adresse: c.adresse || '', jour: afDay, t: Date.now() });
+      if (window.__nfPush) window.__nfPush(u, '📍 ' + (afDay === today() ? 'Aujourd\'hui' : 'Demain') + ' tu vas sur : ' + v + (c.adresse ? ' — ' + c.adresse : '') + (afDay === today() ? '. Pense à pointer en arrivant.' : ''), '#accueil');
+      toast('Envoyé à ' + (t.dataset.nom || 'salarié'));
+    } catch (er) { toast('Non enregistré'); }
+  });
+  P.epi = { t: 'EPI du jour', ic: '🦺', d: 'Qui a confirmé ses EPI ce matin, et ce qui manque', own: 1, custom: 1 };
+  let epDay = today();
+  CUSTOM.epi = () => {
+    const f = arFs(); if (!f) return;
+    if (CUSTOM.epi.on !== epDay) { CUSTOM.epi.on = epDay; if (CUSTOM.epi.un) CUSTOM.epi.un(); CUSTOM.epi.un = f.collection('epi').where('jour', '==', epDay).onSnapshot((s) => { cache.epiday = s.docs.map((d) => d.data()); if (location.hash === '#plus/epi' && !sec.hidden) CUSTOM.epi(); }, () => {}); }
+    const M = (cache.rtmembres || []).filter((m) => m.uid && m.uid !== uid && !/c[ée]line/i.test(m.nom || '')), E = cache.epiday || [];
+    sec.innerHTML = pageHead(P.epi) + `<div class="wk"><button class="btn" type="button" data-epday="-1">‹</button><b>${esc(fmtD(epDay))}</b><button class="btn" type="button" data-epday="1">›</button></div>` +
+      M.map((m) => { const x = E.find((y) => y.uid === m.uid);
+        if (!x) return `<div class="px-it"><b>${esc(m.nom)}</b><small>⏳ Pas encore confirmé</small></div>`;
+        const mq = Object.keys(x.ok || {}).filter((k) => !x.ok[k]);
+        return `<div class="px-it" style="${mq.length ? 'border:2px solid #c62828' : ''}"><b>${esc(m.nom)}</b><small>${mq.length ? '⚠️ Il manque :' : '✅ Tous les EPI'} ${x.t && x.t.toDate ? '— ' + x.t.toDate().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''}</small>${mq.map((k) => `<small style="color:#c62828">${esc(epiLbl(k))} : « ${esc((x.pourquoi || {})[k] || '')} »</small>`).join('')}</div>`; }).join('');
+  };
+  document.addEventListener('click', (e) => { const t = e.target.closest('[data-epday]'); if (!t) return; const d = new Date(epDay + 'T12:00'); d.setDate(d.getDate() + (+t.dataset.epday)); epDay = iso(d); CUSTOM.epi(); });
   P.arrivees = { t: 'Arrivées sur chantier', ic: '📍', d: 'Heure réelle d\'arrivée et de départ, et si le salarié était bien sur place', own: 1, custom: 1 };
   CUSTOM.arrivees = () => {
     const L = (cache.arall || []).filter((x) => x.jour === arDay).sort((a, b) => ((a.t && a.t.seconds) || 0) - ((b.t && b.t.seconds) || 0));
@@ -783,6 +844,25 @@
       if (!p) { el.textContent = 'Adresse du chantier introuvable : position enregistrée (voir la carte)'; return; }
       const m = arDist(x.lat, x.lng, p.lat, p.lng), ok = m <= 300 + (x.acc || 0); el.innerHTML = (ok ? '✅ Sur le chantier' : '⚠️ Loin du chantier') + ' — ' + (m < 1000 ? Math.round(m) + ' m' : (m / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' km') + ' de l\'adresse' + (x.acc ? ' (précision ± ' + x.acc + ' m)' : ''); el.style.color = ok ? '' : '#c62828'; });
   };
+  document.addEventListener('change', (e) => { const t = e.target; if (!t.name || !t.name.startsWith('epi_')) return; const w = document.querySelector(`[data-epiwhy="${t.name.slice(4)}"]`); if (w) { w.hidden = t.value !== '0'; if (!w.hidden) w.focus(); } });
+  document.addEventListener('submit', async (e) => {
+    if (e.target.id !== 'epi-f') return; e.preventDefault(); const fm = e.target, f = arFs(); if (!f) return;
+    const ok = {}, pq = {};
+    for (const [k, l] of EPI) { const r = fm.querySelector(`input[name="epi_${k}"]:checked`); if (!r) return toast('Réponds pour : ' + l.replace(/^\S+ /, '')); ok[k] = r.value === '1'; if (!ok[k]) { const w = fm.querySelector(`[data-epiwhy="${k}"]`), v = (w.value || '').trim(); if (v.length < 3) { w.hidden = false; w.focus(); return toast('Explique pourquoi tu n\'as pas : ' + l.replace(/^\S+ /, '')); } pq[k] = v.slice(0, 300); } }
+    if (!arNom) { try { const m = await f.doc('membres/' + uid).get(); arNom = (m.exists && m.data().nom) || email || 'Salarié'; } catch (er) { arNom = email || 'Salarié'; } }
+    const complet = Object.values(ok).every(Boolean);
+    try {
+      await f.doc('epi/' + uid + '_' + today()).set({ uid, nom: arNom, jour: today(), ok, pourquoi: pq, complet, t: firebase.firestore.FieldValue.serverTimestamp() });
+      if (!complet && window.__nfPush) window.__nfPush('owner', '🦺 ' + arNom + ' n\'a pas : ' + Object.keys(pq).map((k) => epiLbl(k).replace(/^\S+ /, '') + ' (' + pq[k] + ')').join(', '), '#plus/epi');
+      toast(complet ? 'EPI confirmés, bon chantier !' : 'Enregistré, le patron est prévenu');
+    } catch (er) { toast('Non enregistré : vérifie la connexion'); }
+  });
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-arswitch]'); if (!t) return;
+    const mine = (cache.armine || []).filter((x) => x.jour === today()), last = mine[mine.length - 1], af = cache.affme;
+    if (!last || !af) return; t.disabled = true;
+    await arPoint('depart', null, last.chantier); await arPoint('arrivee', null, af.chantier); t.disabled = false;
+  });
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-ar],[data-arday]'); if (!t) return;
     if (t.dataset.ar) { arPoint(t.dataset.ar, t); return; }
