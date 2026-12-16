@@ -436,7 +436,7 @@
   P.demandes = { t: 'Demandes des clients', ic: '📲', d: 'Devis, dépannages et entretiens envoyés depuis l\'appli client', own: 1, coll: 'demandesClients', custom: 1, alerts: (L) => L.filter((x) => x.statut === 'nouveau') };
   P.reglages = { t: 'Réglages', ic: '⚙️', d: 'Lien d\'avis Google', own: 1, custom: 1 };
 
-  const ORDER = ['affect', 'epi', 'demandes', 'chat', 'taches', 'docsal', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'suivi', 'clients', 'contrats', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'releve', 'arrivees', 'retabs', 'apprentis', 'heurech', 'rappels', 'bilan', 'stats', 'reglages'];
+  const ORDER = ['affect', 'epi', 'demandes', 'chat', 'taches', 'docsal', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'suivi', 'clients', 'contrats', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'releve', 'arrivees', 'retabs', 'apprentis', 'heurech', 'facpay', 'rappels', 'bilan', 'stats', 'reglages'];
 
   /* ---------- rendu ---------- */
   let cur = null, editId = null, month = today().slice(0, 7);
@@ -451,7 +451,7 @@
     ['👥 Équipe', ['affect', 'epi', 'chat', 'taches', 'messages', 'docsal', 'conges', 'pointage', 'releve', 'arrivees', 'retabs', 'apprentis']],
     ['🏗️ Chantiers', ['chantiers', 'suivi', 'visites', 'materiel', 'stock', 'reserves', 'attach', 'pv']],
     ['❄️ Fluides et technique', ['gaz', 'scan', 'calculs', 'bilan', 'outillage']],
-    ['💼 Gestion', ['demandes', 'clients', 'contrats', 'rappels', 'frais', 'vehicules', 'documents', 'heurech', 'stats']],
+    ['💼 Gestion', ['demandes', 'facpay', 'clients', 'contrats', 'rappels', 'frais', 'vehicules', 'documents', 'heurech', 'stats']],
   ];
   const MENU_SAL = [
     ['📅 Ma journée', ['chat', 'taches', 'pointage', 'conges', 'docsal']],
@@ -716,16 +716,18 @@
   const arTime = (x) => { const t = x && x.t && x.t.toDate ? x.t.toDate() : null; return t ? t.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '…'; };
   const arDist = (a, b, c, d) => { const R = 6371000, r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
   const arGeo = {};
+  const DEPOT = { nom: '🏭 Dépôt AS CLIMVENTIL', adresse: '8 avenue de la Carelle, 94290 Villeneuve-le-Roi' };
   async function arPlace(nomCh) {
-    const c = list('chantiers').find((x) => x.nom === nomCh); if (!c) return null;
+    const c = nomCh === DEPOT.nom ? { id: '', adresse: DEPOT.adresse } : list('chantiers').find((x) => x.nom === nomCh); if (!c) return null;
     if (num(c.lat) && num(c.lng)) return { lat: num(c.lat), lng: num(c.lng) };
     if (!c.adresse) return null; if (arGeo[c.adresse] !== undefined) return arGeo[c.adresse];
     arGeo[c.adresse] = null;
-    try { const r = await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=fr&q=' + encodeURIComponent(c.adresse))).json(); if (r && r[0]) { arGeo[c.adresse] = { lat: +r[0].lat, lng: +r[0].lon }; if (owner) db.doc('chantiers/' + c.id).update({ lat: +r[0].lat, lng: +r[0].lon }).catch(() => {}); } } catch (e) {}
+    try { const r = await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=fr&q=' + encodeURIComponent(c.adresse))).json(); if (r && r[0]) { arGeo[c.adresse] = { lat: +r[0].lat, lng: +r[0].lon }; if (owner && c.id) db.doc('chantiers/' + c.id).update({ lat: +r[0].lat, lng: +r[0].lon }).catch(() => {}); } } catch (e) {}
     return arGeo[c.adresse];
   }
   /* ---------- EPI du matin + chantier envoyé par le patron ---------- */
   const EPI = [['chaussures', '👟 Chaussures de sécurité'], ['gants', '🧤 Gants'], ['lunettes', '🥽 Lunettes'], ['casque', '⛑️ Casque'], ['gilet', '🦺 Gilet haute visibilité'], ['harnais', '🪢 Harnais (travail en hauteur)']];
+  const EPI_NA = ['lunettes', 'harnais'];
   const epiLbl = (k) => ((EPI.find((e) => e[0] === k) || [])[1] || k);
   function arHome() {
     const ch = list('chantiers').filter((c) => (c.statut || 'En cours') === 'En cours');
@@ -738,7 +740,7 @@
       <b style="font-size:22px">🦺 SÉCURITÉ — avant de commencer</b>
       <small style="font-size:15px;margin:4px 0 8px">Confirme que tu as tous tes EPI avec toi. Sans EPI, pas de chantier.</small>
       <form id="epi-f">${EPI.map(([k, l]) => `<div style="border-top:1px solid var(--line);padding:8px 0"><b style="font-size:16px">${l}</b>
-        <div class="row" style="gap:6px;margin-top:6px"><label class="btn" style="flex:1;justify-content:center"><input type="radio" name="epi_${k}" value="1" style="width:20px;height:20px;min-height:0;margin-right:6px">✅ Je l'ai</label><label class="btn" style="flex:1;justify-content:center"><input type="radio" name="epi_${k}" value="0" style="width:20px;height:20px;min-height:0;margin-right:6px">❌ Je ne l'ai pas</label></div>
+        <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><label class="btn" style="flex:1;justify-content:center"><input type="radio" name="epi_${k}" value="1" style="width:20px;height:20px;min-height:0;margin-right:6px">✅ Je l'ai</label><label class="btn" style="flex:1;justify-content:center"><input type="radio" name="epi_${k}" value="0" style="width:20px;height:20px;min-height:0;margin-right:6px">❌ Je ne l'ai pas</label>${EPI_NA.includes(k) ? `<label class="btn" style="flex:1 1 100%;justify-content:center"><input type="radio" name="epi_${k}" value="na" style="width:20px;height:20px;min-height:0;margin-right:6px">➖ Pas besoin aujourd'hui</label>` : ''}</div>
         <input data-epiwhy="${k}" placeholder="Pourquoi tu ne l'as pas ? (obligatoire)" hidden style="margin-top:6px"></div>`).join('')}
       <button class="btn p w sm-big" type="submit" style="margin-top:10px">✅ Valider mes EPI</button></form></div>`;
     const manque = Object.keys(ep.ok || {}).filter((k) => !ep.ok[k]);
@@ -747,11 +749,11 @@
     // 2. pointage
     const st = !mine.length ? '<div class="sm-st">⏳ Pas encore pointé aujourd\'hui</div>'
       : inn ? `<div class="sm-st ok">✅ Sur ${esc(last.chantier || 'le chantier')} depuis ${esc(arTime(mine.filter((x) => x.chantier === last.chantier && x.type !== 'depart')[0] || first || last))}</div>` : `<div class="sm-st ok">🏁 Départ pointé à ${esc(arTime(last))}</div>`;
-    const afC = af ? list('chantiers').find((c) => c.nom === af.chantier) : null, afAdr = af ? (af.adresse || (afC && afC.adresse) || '') : '';
+    const afC = af ? (af.chantier === DEPOT.nom ? { adresse: DEPOT.adresse } : list('chantiers').find((c) => c.nom === af.chantier)) : null, afAdr = af ? (af.adresse || (afC && afC.adresse) || '') : '';
     const change = af && inn && last.chantier && last.chantier !== af.chantier;
     let chBox;
     if (af) chBox = `<div style="background:var(--soft);border-radius:12px;padding:10px 12px;margin-top:6px"><small style="margin:0">📍 Le patron t'envoie sur :</small><b style="font-size:19px">${esc(af.chantier)}</b>${afAdr ? `<a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(afAdr)}" target="_blank" rel="noopener" style="display:block;margin-top:4px">🧭 ${esc(afAdr)}</a>` : ''}<input type="hidden" data-arch value="${esc(af.chantier)}"></div>`;
-    else chBox = `<div class="f" style="margin-top:6px"><label>Chantier</label><select data-arch>${ch.map((c) => `<option${last && last.chantier === c.nom ? ' selected' : ''}>${esc(c.nom)}</option>`).join('')}<option value="Autre">Autre / dépannage</option></select></div>`;
+    else chBox = `<div class="f" style="margin-top:6px"><label>Chantier</label><select data-arch>${ch.map((c) => `<option${last && last.chantier === c.nom ? ' selected' : ''}>${esc(c.nom)}</option>`).join('')}<option${last && last.chantier === DEPOT.nom ? ' selected' : ''}>${esc(DEPOT.nom)}</option><option value="Autre">Autre / dépannage</option></select></div>`;
     const btns = change
       ? `<div class="px-msg" style="border:2px solid #ff9800;margin:8px 0 0"><b>🔄 Changement de chantier</b><small>Tu es pointé sur ${esc(last.chantier)}. Le patron t'envoie sur ${esc(af.chantier)}.</small><button class="btn p w sm-big" type="button" data-arswitch style="margin-top:8px">🔄 Je pars de ${esc(last.chantier)} et j'arrive sur ${esc(af.chantier)}</button></div>`
       : `<div class="row"><button class="btn${inn ? '' : ' p'} sm-big" type="button" data-ar="arrivee" style="flex:1">✅ J'arrive</button><button class="btn${inn ? ' p' : ''} sm-big" type="button" data-ar="depart" style="flex:1">🏁 Je pars</button></div>`;
@@ -805,19 +807,129 @@
     sec.innerHTML = pageHead(P.affect) + `<div class="row" style="margin-bottom:10px;gap:6px"><button class="btn${afDay === today() ? ' p' : ''}" type="button" data-afday="${today()}" style="flex:1">Aujourd'hui</button><button class="btn${afDay === demain ? ' p' : ''}" type="button" data-afday="${demain}" style="flex:1">Demain</button></div>
       <p class="mute" style="margin-top:0">Choisis le chantier : le salarié reçoit une notification et pointe directement dessus. Si tu le changes dans la journée, il devra pointer sur le nouveau chantier.</p>` +
       M.map((m) => { const a = A.find((x) => x.uid === m.uid) || {};
-        return `<div class="px-it"><b>${esc(m.nom || m.email || 'Salarié')}</b><select data-afset="${esc(m.uid)}" data-nom="${esc(m.nom || '')}" style="margin-top:6px"><option value="">— Pas encore envoyé —</option>${CH.map((c) => `<option${a.chantier === c.nom ? ' selected' : ''}>${esc(c.nom)}</option>`).join('')}${a.chantier && !CH.some((c) => c.nom === a.chantier) ? `<option selected>${esc(a.chantier)}</option>` : ''}</select>${a.chantier ? `<small>✅ Envoyé${a.t ? ' à ' + new Date(a.t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''}</small>` : ''}</div>`; }).join('');
+        return `<div class="px-it"><b>${esc(m.nom || m.email || 'Salarié')}</b><select data-afset="${esc(m.uid)}" data-nom="${esc(m.nom || '')}" style="margin-top:6px"><option value="">— Pas encore envoyé —</option><option${a.chantier === DEPOT.nom ? ' selected' : ''}>${esc(DEPOT.nom)}</option>${CH.map((c) => `<option${a.chantier === c.nom ? ' selected' : ''}>${esc(c.nom)}</option>`).join('')}${a.chantier && a.chantier !== DEPOT.nom && !CH.some((c) => c.nom === a.chantier) ? `<option selected>${esc(a.chantier)}</option>` : ''}</select>${a.chantier ? `<small>✅ Envoyé${a.t ? ' à ' + new Date(a.t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''}</small>` : ''}</div>`; }).join('');
   };
   document.addEventListener('click', (e) => { const t = e.target.closest('[data-afday]'); if (!t) return; afDay = t.dataset.afday; CUSTOM.affect(); });
   document.addEventListener('change', async (e) => {
     const t = e.target; if (!t.dataset || !t.dataset.afset || !owner) return; const f = arFs(), u = t.dataset.afset, v = t.value, id = 'affect/' + u + '_' + afDay;
     try {
       if (!v) { await f.doc(id).delete(); toast('Affectation retirée'); return; }
-      const c = list('chantiers').find((x) => x.nom === v) || {};
+      const c = v === DEPOT.nom ? { adresse: DEPOT.adresse } : (list('chantiers').find((x) => x.nom === v) || {});
       await f.doc(id).set({ uid: u, nom: t.dataset.nom || '', chantier: v, adresse: c.adresse || '', jour: afDay, t: Date.now() });
       if (window.__nfPush) window.__nfPush(u, '📍 ' + (afDay === today() ? 'Aujourd\'hui' : 'Demain') + ' tu vas sur : ' + v + (c.adresse ? ' — ' + c.adresse : '') + (afDay === today() ? '. Pense à pointer en arrivant.' : ''), '#accueil');
       toast('Envoyé à ' + (t.dataset.nom || 'salarié'));
     } catch (er) { toast('Non enregistré'); }
   });
+  /* ---------- factures fournisseurs payées (gérant) : liste par mois + relevé PDF ---------- */
+  P.facpay = { t: 'Factures payées', ic: '💳', d: 'Factures fournisseurs réglées : relevé PDF du mois à envoyer', own: 1, custom: 1 };
+  let fpMonth = today().slice(0, 7), fpEdit = null, fpData = null;
+  const FP_SEED = [
+    { id: 'fp20261216a', date: '2026-12-16', fournisseur: 'SCI LES ECRINS (Denis Le Priol)', facture: 'FAC26120028', dateFacture: '2026-12-01', montantFacture: '1477.34', paye: '1477.34', ref: 'FAC26120028 AS CLIMVENTIL', mode: 'Virement instantané', chantier: 'Loyer local + bureau Villeneuve-le-Roi (décembre)', note: '' },
+    { id: 'fp20261216b', date: '2026-12-16', fournisseur: 'BETPLUX', facture: '2026-07-31-000382', dateFacture: '2026-07-31', montantFacture: '4320', paye: '4320', ref: 'FACTURE 2026-07-31-000382 / DOSSIER 200606763', mode: 'Virement instantané', chantier: 'Études CVC One School Lagny', note: 'Dossier de recouvrement 1640 finance réf. 200606763' },
+    { id: 'fp20261216c', date: '2026-12-16', fournisseur: 'RULER', facture: 'FA260501588 + FA26061605', dateFacture: '2026-06-17', montantFacture: '30152.62', paye: '17741.98', ref: 'SMURFIT 260501588 26061605', mode: 'Virement', chantier: 'SMURFIT Saint-Mandé', note: 'Moins-values 6 815,64 € déduites. Facture ETIK FC0617 (5 595 €) retenue : solde de 5 595 € payé seulement après réception du paiement ETIK. Plus-values refusées.' },
+  ];
+  async function fpLoad() {
+    if (fpData) return fpData;
+    try { const d = await db.doc('config/facpay').get(); fpData = d.exists ? d.data() : { items: [] }; } catch (e) { fpData = { items: [] }; }
+    if (!Array.isArray(fpData.items)) fpData.items = [];
+    if (!fpData.seed20261216) { FP_SEED.forEach((x) => { if (!fpData.items.some((y) => y.id === x.id)) fpData.items.push(Object.assign({ cree: Date.now() }, x)); }); fpData.seed20261216 = true; await fpSave(); }
+    return fpData;
+  }
+  async function fpSave() { fpData.maj = Date.now(); await db.doc('config/facpay').set(fpData); }
+  const fpReste = (x) => Math.max(0, num(x.montantFacture) - num(x.paye));
+  CUSTOM.facpay = async () => {
+    if (!owner) return;
+    sec.innerHTML = pageHead(P.facpay) + '<p class="mute">Chargement…</p>';
+    const D = await fpLoad();
+    if (fpEdit) return fpForm();
+    const L = D.items.filter((x) => String(x.date || '').startsWith(fpMonth)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const tot = L.reduce((s, x) => s + num(x.paye), 0), att = D.items.filter((x) => fpReste(x) > 0.004);
+    sec.innerHTML = pageHead(P.facpay)
+      + `<div class="wk"><button class="btn" type="button" data-fpm="-1" aria-label="Mois précédent">‹</button><b>${esc(new Date(fpMonth + '-15').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }))}</b><button class="btn" type="button" data-fpm="1" aria-label="Mois suivant">›</button></div>`
+      + `<div class="px-sum">Payé ce mois : <b>${eur(tot)}</b> · ${L.length} facture${L.length > 1 ? 's' : ''}${att.length ? `<br>⏳ Reste à payer (paiements partiels) : <b>${eur(att.reduce((s, x) => s + fpReste(x), 0))}</b>` : ''}
+        <button class="btn p w" type="button" data-fppdf style="margin-top:8px">📄 Relevé PDF du mois</button></div>`
+      + `<button class="btn w" type="button" data-fpnew style="margin-bottom:10px">+ Ajouter une facture payée</button>`
+      + (L.length ? L.map((x) => `<div class="px-it">${fpReste(x) > 0.004 ? tag('Partiel — reste ' + eur(fpReste(x)), 't-dep') : tag('Payée', 't-ent')}<b>${esc(x.fournisseur)} — ${eur(num(x.paye))}</b>
+        <small>Facture ${esc(x.facture || '')}${x.dateFacture ? ' du ' + esc(fmtD(x.dateFacture)) : ''}${num(x.montantFacture) ? ' · montant ' + eur(num(x.montantFacture)) : ''}</small>
+        <small>Payée le ${esc(fmtD(x.date))}${x.mode ? ' · ' + esc(x.mode) : ''}${x.ref ? ' · réf. ' + esc(x.ref) : ''}</small>${x.chantier ? `<small>🏗️ ${esc(x.chantier)}</small>` : ''}${x.note ? `<small>📝 ${esc(x.note)}</small>` : ''}
+        <div class="row"><button class="btn" type="button" data-fpedit="${esc(x.id)}">Modifier</button></div></div>`).join('') : '<p class="mute">Aucune facture payée ce mois-ci.</p>');
+  };
+  function fpForm() {
+    const x = fpEdit === 'new' ? { date: today(), mode: 'Virement' } : (fpData.items.find((y) => y.id === fpEdit) || {});
+    const fi = (k, l, t = 'text', ex = '') => `<div class="f"><label for="fp-${k}">${l}</label><input id="fp-${k}" type="${t}" value="${esc(x[k] || '')}" ${ex}></div>`;
+    sec.innerHTML = pageHead(P.facpay) + `<form class="card" id="fp-f">
+      ${fi('fournisseur', 'Fournisseur *', 'text', 'required')}${fi('facture', 'N° de facture')}${fi('dateFacture', 'Date de la facture', 'date')}
+      ${fi('montantFacture', 'Montant de la facture (€)', 'text', 'inputmode="decimal"')}${fi('paye', 'Montant payé (€) *', 'text', 'inputmode="decimal" required')}
+      ${fi('date', 'Date du paiement *', 'date', 'required')}
+      <div class="f"><label for="fp-mode">Mode de paiement</label><select id="fp-mode">${['Virement', 'Virement instantané', 'Prélèvement', 'Carte', 'Chèque', 'LCR', 'Espèces'].map((m) => `<option${x.mode === m ? ' selected' : ''}>${m}</option>`).join('')}</select></div>
+      ${fi('ref', 'Référence du virement')}${fi('chantier', 'Chantier / objet')}
+      <div class="f"><label for="fp-note">Note</label><textarea id="fp-note">${esc(x.note || '')}</textarea></div>
+      <div class="row"><button class="btn p" type="submit" style="flex:1">Enregistrer</button><button class="btn" type="button" data-fpcancel>Annuler</button>${fpEdit !== 'new' ? '<button class="btn r" type="button" data-fpdel>Supprimer</button>' : ''}</div></form>`;
+  }
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-fpm],[data-fpnew],[data-fpedit],[data-fpcancel],[data-fpdel],[data-fppdf]'); if (!t || !owner) return;
+    if (t.dataset.fpm) { const d = new Date(fpMonth + '-15'); d.setMonth(d.getMonth() + +t.dataset.fpm); fpMonth = d.toISOString().slice(0, 7); return CUSTOM.facpay(); }
+    if (t.hasAttribute('data-fpnew')) { fpEdit = 'new'; return CUSTOM.facpay(); }
+    if (t.dataset.fpedit) { fpEdit = t.dataset.fpedit; return CUSTOM.facpay(); }
+    if (t.hasAttribute('data-fpcancel')) { fpEdit = null; return CUSTOM.facpay(); }
+    if (t.hasAttribute('data-fpdel')) { if (!t.dataset.arm) { t.dataset.arm = 1; t.textContent = 'Appuie encore'; return; } fpData.items = fpData.items.filter((y) => y.id !== fpEdit); try { await fpSave(); toast('Supprimée'); } catch (er) { toast('Impossible'); } fpEdit = null; return CUSTOM.facpay(); }
+    if (t.hasAttribute('data-fppdf')) return fpPdf();
+  });
+  document.addEventListener('submit', async (e) => {
+    if (!e.target || e.target.id !== 'fp-f') return; e.preventDefault(); if (!owner) return;
+    const v = (k) => (($('#fp-' + k) || {}).value || '').trim();
+    const d = { fournisseur: v('fournisseur'), facture: v('facture'), dateFacture: v('dateFacture'), montantFacture: v('montantFacture').replace(',', '.'), paye: v('paye').replace(',', '.'), date: v('date'), mode: v('mode'), ref: v('ref'), chantier: v('chantier'), note: v('note') };
+    if (!d.fournisseur || !num(d.paye) || !d.date) return toast('Fournisseur, montant payé et date obligatoires');
+    if (!num(d.montantFacture)) d.montantFacture = d.paye;
+    if (fpEdit === 'new') fpData.items.push(Object.assign({ id: 'fp' + Date.now(), cree: Date.now() }, d));
+    else { const x = fpData.items.find((y) => y.id === fpEdit); if (x) Object.assign(x, d); }
+    try { await fpSave(); toast('Enregistrée'); fpMonth = d.date.slice(0, 7); fpEdit = null; CUSTOM.facpay(); } catch (er) { toast('Enregistrement impossible'); }
+  });
+  async function fpPdf() {
+    if (!dl) return toast('Téléchargement indisponible');
+    const D = await fpLoad(), Lm = D.items.filter((x) => String(x.date || '').startsWith(fpMonth)).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    if (!Lm.length) return toast('Aucune facture payée ce mois-ci');
+    toast('Préparation du PDF…');
+    const [L, lg] = await Promise.all([loadPdfLib(), logoP()]);
+    const doc = await L.PDFDocument.create(), F = await doc.embedFont(L.StandardFonts.Helvetica), B = await doc.embedFont(L.StandardFonts.HelveticaBold);
+    const blue = L.rgb(.12, .39, .79), ink = L.rgb(.1, .13, .17), grey = L.rgb(.42, .45, .48), line = L.rgb(.86, .89, .91), soft = L.rgb(.93, .96, 1), PW = 841.89, PH = 595.28, M = 30, W = PW - 2 * M;
+    const clean = (x) => String(x ?? '').replace(/[^\n\x20-\x7E\xA0-\xFFŒœ€‘’“”–—…•]/g, '').trim();
+    const mois = new Date(fpMonth + '-15').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    let im = null; if (lg) { try { im = await doc.embedPng(lg); } catch (e) {} }
+    let pg, t, n = 0;
+    const txt = (x, X, top, sz = 9, f = F, col = ink, al) => { x = clean(x); const w = f.widthOfTextAtSize(x, sz); pg.drawText(x, { x: al === 'r' ? X - w : X, y: PH - top - sz * .8, size: sz, font: f, color: col }); };
+    const fit = (x, sz, w, f = F) => { x = clean(x); while (x && f.widthOfTextAtSize(x, sz) > w) x = x.slice(0, -2); return x; };
+    const C = [[M + 6, 'Payée le', 52], [M + 62, 'Fournisseur', 150], [M + 216, 'N° facture', 120], [M + 340, 'Réf. virement / objet', 230], [M + 574, 'Mode', 78], [PW - M - 96, 'Facture', 0, 'r'], [PW - M - 6, 'Payé', 0, 'r']];
+    const newPage = () => {
+      pg = doc.addPage([PW, PH]); n++;
+      if (im) pg.drawImage(im, { x: M, y: PH - 86, width: 56, height: 56 });
+      txt('AS CLIMVENTIL', 96, 30, 14, B, blue);
+      ['8 avenue de la Carelle, 94290 Villeneuve-le-Roi', '06 99 09 58 97 - asclimventil@yahoo.com'].forEach((l, k) => txt(l, 96, 48 + k * 11, 8.5, F, grey));
+      txt('RELEVÉ DES FACTURES FOURNISSEURS PAYÉES', PW - M, 30, 13, B, ink, 'r'); txt(mois.charAt(0).toUpperCase() + mois.slice(1), PW - M, 48, 11, F, grey, 'r');
+      pg.drawLine({ start: { x: M, y: PH - 94 }, end: { x: PW - M, y: PH - 94 }, thickness: 1.2, color: blue });
+      t = 104; pg.drawRectangle({ x: M, y: PH - t - 18, width: W, height: 18, color: blue });
+      C.forEach(([x, l, , al]) => txt(l, x, t + 5, 8.5, B, L.rgb(1, 1, 1), al)); t += 22;
+    };
+    newPage();
+    let tf = 0, tp = 0;
+    Lm.forEach((x, i) => {
+      const extra = [x.chantier, x.note].filter(Boolean).join(' — ');
+      if (t + 34 > PH - 50) newPage();
+      if (i % 2) pg.drawRectangle({ x: M, y: PH - t - (extra ? 28 : 16), width: W, height: extra ? 28 : 16, color: soft });
+      txt(fmtD(x.date), C[0][0], t + 3); txt(fit(x.fournisseur, 9, C[1][2], B), C[1][0], t + 3, 9, B); txt(fit(x.facture, 9, C[2][2]), C[2][0], t + 3); txt(fit(x.ref, 9, C[3][2]), C[3][0], t + 3); txt(fit(x.mode, 9, C[4][2]), C[4][0], t + 3);
+      txt(eur(num(x.montantFacture)), C[5][0], t + 3, 9, F, ink, 'r'); txt(eur(num(x.paye)), C[6][0], t + 3, 9, B, ink, 'r');
+      if (extra) txt(fit(extra, 8, W - 70, F), C[1][0], t + 16, 8, F, grey);
+      t += extra ? 30 : 18; pg.drawLine({ start: { x: M, y: PH - t + 2 }, end: { x: PW - M, y: PH - t + 2 }, thickness: .5, color: line });
+      tf += num(x.montantFacture); tp += num(x.paye);
+    });
+    if (t + 40 > PH - 50) newPage();
+    t += 8; pg.drawRectangle({ x: PW - M - 300, y: PH - t - 22, width: 300, height: 22, color: soft });
+    txt('TOTAL PAYÉ DU MOIS', PW - M - 292, t + 7, 10, B, blue); txt(eur(tp), PW - M - 6, t + 6, 11, B, ink, 'r');
+    t += 28; txt(Lm.length + ' facture' + (Lm.length > 1 ? 's' : '') + ' · total des factures ' + eur(tf) + (tf - tp > 0.004 ? ' · reste à payer ' + eur(tf - tp) : ''), PW - M - 6, t, 8.5, F, grey, 'r');
+    doc.getPages().forEach((p2, i) => { pg = p2; txt('AS CLIMVENTIL SASU au capital de 30 000 € - SIRET 895 116 002 00018 - TVA FR18895116002', M, PH - 24, 7, F, grey); txt('Page ' + (i + 1) + ' / ' + n, PW - M, PH - 24, 7, F, grey, 'r'); });
+    const out = await doc.save();
+    await dl.save({ filename: safeName('Factures payees ' + fpMonth) + '.pdf', data: new Blob([out], { type: 'application/pdf' }), text: 'Bonjour,\n\nVeuillez trouver ci-joint le relevé des factures fournisseurs payées en ' + mois + '.\n\nCordialement,\nAS CLIMVENTIL' });
+  }
   P.epi = { t: 'EPI du jour', ic: '🦺', d: 'Qui a confirmé ses EPI ce matin, et ce qui manque', own: 1, custom: 1 };
   let epDay = today();
   CUSTOM.epi = () => {
@@ -828,7 +940,7 @@
       M.map((m) => { const x = E.find((y) => y.uid === m.uid);
         if (!x) return `<div class="px-it"><b>${esc(m.nom)}</b><small>⏳ Pas encore confirmé</small></div>`;
         const mq = Object.keys(x.ok || {}).filter((k) => !x.ok[k]);
-        return `<div class="px-it" style="${mq.length ? 'border:2px solid #c62828' : ''}"><b>${esc(m.nom)}</b><small>${mq.length ? '⚠️ Il manque :' : '✅ Tous les EPI'} ${x.t && x.t.toDate ? '— ' + x.t.toDate().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''}</small>${mq.map((k) => `<small style="color:#c62828">${esc(epiLbl(k))} : « ${esc((x.pourquoi || {})[k] || '')} »</small>`).join('')}</div>`; }).join('');
+        return `<div class="px-it" style="${mq.length ? 'border:2px solid #c62828' : ''}"><b>${esc(m.nom)}</b><small>${mq.length ? '⚠️ Il manque :' : '✅ Tous les EPI'} ${x.t && x.t.toDate ? '— ' + x.t.toDate().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''}</small>${mq.map((k) => `<small style="color:#c62828">${esc(epiLbl(k))} : « ${esc((x.pourquoi || {})[k] || '')} »</small>`).join('')}${Object.keys(x.ok || {}).filter((k) => x.ok[k] === 'na').length ? `<small class="mute">➖ Pas besoin aujourd'hui : ${Object.keys(x.ok).filter((k) => x.ok[k] === 'na').map((k) => esc(epiLbl(k).replace(/^\S+ /, ''))).join(', ')}</small>` : ''}</div>`; }).join('');
   };
   document.addEventListener('click', (e) => { const t = e.target.closest('[data-epday]'); if (!t) return; const d = new Date(epDay + 'T12:00'); d.setDate(d.getDate() + (+t.dataset.epday)); epDay = iso(d); CUSTOM.epi(); });
   P.arrivees = { t: 'Arrivées sur chantier', ic: '📍', d: 'Heure réelle d\'arrivée et de départ, et si le salarié était bien sur place', own: 1, custom: 1 };
@@ -848,7 +960,7 @@
   document.addEventListener('submit', async (e) => {
     if (e.target.id !== 'epi-f') return; e.preventDefault(); const fm = e.target, f = arFs(); if (!f) return;
     const ok = {}, pq = {};
-    for (const [k, l] of EPI) { const r = fm.querySelector(`input[name="epi_${k}"]:checked`); if (!r) return toast('Réponds pour : ' + l.replace(/^\S+ /, '')); ok[k] = r.value === '1'; if (!ok[k]) { const w = fm.querySelector(`[data-epiwhy="${k}"]`), v = (w.value || '').trim(); if (v.length < 3) { w.hidden = false; w.focus(); return toast('Explique pourquoi tu n\'as pas : ' + l.replace(/^\S+ /, '')); } pq[k] = v.slice(0, 300); } }
+    for (const [k, l] of EPI) { const r = fm.querySelector(`input[name="epi_${k}"]:checked`); if (!r) return toast('Réponds pour : ' + l.replace(/^\S+ /, '')); ok[k] = r.value === '1' ? true : r.value === 'na' ? 'na' : false; if (!ok[k]) { const w = fm.querySelector(`[data-epiwhy="${k}"]`), v = (w.value || '').trim(); if (v.length < 3) { w.hidden = false; w.focus(); return toast('Explique pourquoi tu n\'as pas : ' + l.replace(/^\S+ /, '')); } pq[k] = v.slice(0, 300); } }
     if (!arNom) { try { const m = await f.doc('membres/' + uid).get(); arNom = (m.exists && m.data().nom) || email || 'Salarié'; } catch (er) { arNom = email || 'Salarié'; } }
     const complet = Object.values(ok).every(Boolean);
     try {
