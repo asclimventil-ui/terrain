@@ -1006,6 +1006,44 @@
     if (!owner) { chListen(uid); return; }
     (cache.rtmembres || []).forEach((m) => m.uid && chListen(m.uid));
   }
+  /* ---------- traduction automatique en français (vue du patron) + correcteur ---------- */
+  const aiSample = async (p, o) => { const f = await window.claude.use('sample'); if (!f) throw new Error('IA indisponible'); return f(p, o); };
+  let chTr = {}; try { chTr = JSON.parse(localStorage.getItem('chTrFr') || '{}') || {}; } catch (e) { chTr = {}; }
+  const chTrBusy = {};
+  const chTrSave = () => { try { const k = Object.keys(chTr); if (k.length > 800) k.slice(0, k.length - 800).forEach((x) => delete chTr[x]); localStorage.setItem('chTrFr', JSON.stringify(chTr)); } catch (e) {} };
+  function chTxt(m, me) {
+    const tr = owner && !me ? (m.fr || chTr[m.id]) : '';
+    if (!tr || tr === '=') return esc(m.texte) + (owner && !me && chTrBusy[m.id] ? '<small style="display:block;opacity:.7;font-size:11px">🌐 traduction…</small>' : '');
+    return esc(tr) + `<details style="margin-top:4px;font-size:12px;opacity:.8"><summary style="cursor:pointer">🌐 Traduit en français · voir l'original</summary><span style="white-space:pre-wrap">${esc(m.texte)}</span></details>`;
+  }
+  function chTrQueue(L) {
+    if (!owner || !window.claude) return;
+    L.filter((m) => m.auteur !== uid && m.auteur !== 'bot' && m.id && !m.fr && !chTr[m.id] && !chTrBusy[m.id] && String(m.texte || '').trim().split(/\s+/).length >= 2).slice(-15).forEach(async (m) => {
+      chTrBusy[m.id] = 1;
+      try {
+        const r = String(await aiSample("Message d'un salarié d'une entreprise de climatisation en France, écrit dans un chat d'équipe. S'il est déjà en français (même avec des fautes ou du langage familier), réponds uniquement : FR. Sinon, traduis-le en français naturel et simple, en gardant le ton, sans rien ajouter ni commenter.\n\nMessage :\n" + String(m.texte).slice(0, 1500), { modelTier: 'quick' })).trim();
+        chTr[m.id] = !r || /^FR\.?$/i.test(r) ? '=' : r; chTrSave();
+      } catch (e) {}
+      delete chTrBusy[m.id];
+      if (location.hash.startsWith('#plus/chat') && !sec.hidden && !$('#ch-in:focus')) CUSTOM.chat();
+    });
+  }
+  async function chFix(btn) {
+    const i = $('#ch-in'), txt = (i && i.value || '').trim(); if (!txt) return toast('Écris ton message d\'abord');
+    if (!window.claude) return toast('Correcteur indisponible');
+    btn.disabled = true; const old = btn.textContent; btn.textContent = '✨ …';
+    try {
+      const r = String(await aiSample("Corrige l'orthographe, la grammaire et la ponctuation de ce message, sans changer le sens, le ton ni la langue. Garde-le court et simple. Réponds uniquement avec le message corrigé, sans guillemets ni commentaire.\n\nMessage :\n" + txt.slice(0, 1500), { modelTier: 'quick' })).trim();
+      if (r && i.value.trim() === txt) { i.value = r; toast('Message corrigé ✅'); }
+    } catch (e) { toast('Correction impossible : vérifie la connexion'); }
+    btn.disabled = false; btn.textContent = old; i.focus();
+  }
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-chfix]'); if (b) chFix(b); });
+  // correcteur du clavier (Android / iPhone) activé dans toutes les zones de texte
+  const AC_SKIP = /iban|bic|mail|tel|siret|immat|pass|mdp|code|serie|num/i;
+  const acOn = (el) => { if (el.dataset.ac || AC_SKIP.test(el.id || el.name || '')) return; if (el.tagName === 'INPUT' && !['text', 'search', ''].includes((el.getAttribute('type') || '').toLowerCase())) return; el.dataset.ac = 1; el.setAttribute('spellcheck', 'true'); el.setAttribute('autocorrect', 'on'); if (!el.hasAttribute('autocapitalize')) el.setAttribute('autocapitalize', 'sentences'); if (!el.lang) el.lang = 'fr'; };
+  const acScan = (r) => { if (r && r.querySelectorAll) r.querySelectorAll('textarea,input').forEach(acOn); };
+  try { new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType === 1) { if (/^(TEXTAREA|INPUT)$/.test(n.tagName)) acOn(n); else acScan(n); } }))).observe(document.body, { childList: true, subtree: true }); acScan(document.body); } catch (e) {}
   P.chat = { t: 'Messagerie', ic: '💬', d: 'Groupe de toute l\'équipe et discussions avec le patron', custom: 1 };
   const chRow = (u, nom, sub) => { const L = chMsgs[u] || [], last = L[L.length - 1], n = chUnread(u);
     return `<button class="px-it" type="button" data-chopen="${esc(u)}" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left;cursor:pointer"><span ${owner && u !== CH_G ? `data-avup="${esc(u)}" title="Changer la photo" ` : ''}style="position:relative;flex:none;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;background:${u === CH_G ? '#1565c0' : 'var(--soft)'}">${u === CH_G ? '👥' : chAv(owner ? u : 'patron', owner ? '👷' : '👔')}${owner && u !== CH_G ? '<b style="position:absolute;right:-4px;bottom:-4px;font-size:14px;background:var(--card);border-radius:50%;padding:1px">📷</b>' : ''}</span><span style="flex:1;min-width:0"><b>${esc(nom)}</b><small style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${last ? esc((last.auteur === uid ? 'Toi : ' : u === CH_G && last.nom ? last.nom.split(' ')[0] + ' : ' : '') + String(last.texte || '').slice(0, 70)) : esc(sub)}</small></span>${n ? `<span style="flex:none;background:#25d366;color:#fff;border-radius:20px;padding:0 8px;font:700 13px/22px Barlow,sans-serif">${n}</span>` : ''}</button>`; };
@@ -1024,9 +1062,9 @@
     sec.innerHTML = `<div class="sec" style="margin-top:0"><button class="btn" type="button" data-chback>‹ Retour</button><h2 style="flex:1;margin-left:10px;font-size:20px">${esc(who)}</h2></div>` +
       `<div id="ch-list" style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px">${L.length ? L.map((m) => { const me = m.auteur === uid, d = chT(m) ? new Date(chT(m)) : null, hr = d ? esc(d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })) : 'envoi…';
         if (m.auteur === 'bot') return `<div style="align-self:center;max-width:92%;text-align:center;background:light-dark(#fff6e0,#2c2410);border:1px solid light-dark(#f0d28a,#5a4a1c);border-radius:14px;padding:10px 14px;white-space:pre-wrap">${esc(m.texte)}<small style="display:block;opacity:.7;font-size:11px;margin-top:4px">${hr}</small></div>`;
-        return `<div style="align-self:${me ? 'flex-end' : 'flex-start'};max-width:82%;background:${me ? '#1565c0' : 'var(--card)'};color:${me ? '#fff' : 'inherit'};border:1px solid ${me ? '#1565c0' : 'var(--line)'};border-radius:14px;padding:8px 12px;white-space:pre-wrap;word-break:break-word">${grp && !me ? `<b style="display:flex;align-items:center;gap:6px;font-size:13px;color:#ff9800">${chAv(m.auteur, '', 22)}${esc(m.nom || '')}</b>` : ''}${esc(m.texte)}<small style="display:block;opacity:.75;font-size:11px;margin-top:2px;color:inherit">${hr}</small></div>`; }).join('') : `<div class="empty">Aucun message. ${grp ? 'Dis bonjour à l\'équipe 👋' : 'Écris ' + (owner ? 'à ' + esc(who) : 'au patron') + ' ci-dessous.'}</div>`}</div>
-      <form id="ch-f" class="card" style="position:sticky;bottom:70px;display:flex;gap:8px;align-items:flex-end;padding:8px"><textarea id="ch-in" rows="2" placeholder="Écris ton message…" style="flex:1;resize:vertical"></textarea><button class="btn p" type="submit">Envoyer</button></form>`;
-    chSetSeen(u); refreshBadge();
+        return `<div style="align-self:${me ? 'flex-end' : 'flex-start'};max-width:82%;background:${me ? '#1565c0' : 'var(--card)'};color:${me ? '#fff' : 'inherit'};border:1px solid ${me ? '#1565c0' : 'var(--line)'};border-radius:14px;padding:8px 12px;white-space:pre-wrap;word-break:break-word">${grp && !me ? `<b style="display:flex;align-items:center;gap:6px;font-size:13px;color:#ff9800">${chAv(m.auteur, '', 22)}${esc(m.nom || '')}</b>` : ''}${chTxt(m, me)}<small style="display:block;opacity:.75;font-size:11px;margin-top:2px;color:inherit">${hr}</small></div>`; }).join('') : `<div class="empty">Aucun message. ${grp ? 'Dis bonjour à l\'équipe 👋' : 'Écris ' + (owner ? 'à ' + esc(who) : 'au patron') + ' ci-dessous.'}</div>`}</div>
+      <form id="ch-f" class="card" style="position:sticky;bottom:70px;display:flex;gap:8px;align-items:flex-end;padding:8px"><textarea id="ch-in" rows="2" placeholder="Écris ton message…" style="flex:1;resize:vertical" spellcheck="true" autocorrect="on" autocapitalize="sentences"></textarea><div style="display:flex;flex-direction:column;gap:6px"><button class="btn" type="button" data-chfix title="Corriger les fautes">✨ Corriger</button><button class="btn p" type="submit">Envoyer</button></div></form>`;
+    chSetSeen(u); refreshBadge(); if (owner) chTrQueue(L);
     setTimeout(() => { const b = $('#ch-f'); if (b) b.scrollIntoView({ block: 'end' }); }, 50);
   };
   function chAvUp(u) {
