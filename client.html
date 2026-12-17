@@ -26,6 +26,7 @@ h1{font-size:22px;margin:0 0 4px;color:var(--dk)}h2{font-size:18px;margin:0 0 10
 .ct{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:76px;border-radius:14px;text-decoration:none;color:#fff;font-weight:700;font-size:13px;border:0}
 .ct span{font-size:26px;line-height:1}
 .c1{background:#1f63c9}.c2{background:#25d366}.c3{background:#7b5cc4}.c4{background:#ea8a00}
+.ce-hero{background:linear-gradient(135deg,#0b4f8a 0%,#1b8a7a 100%);color:#fff;border:0}.ce-hero h1{color:#fff;font-size:28px;line-height:1.15;margin:12px 0 8px}.ce-hero p{opacity:.92;margin:0}.ce-badge{display:inline-block;margin-top:14px;background:#ffd54f;color:#3e2700;font-weight:800;padding:6px 12px;border-radius:30px;font-size:15px}.ce-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.ce-b{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px}.ce-b span{font-size:30px;display:block}.ce-b b{display:block;margin:6px 0 2px}.ce-b small{color:var(--mute);font-size:13px;line-height:1.3;display:block}.ce-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.ce-row small{display:block}.ce-st{display:flex;align-items:center;gap:12px}.ce-st button{width:44px;height:44px;border-radius:50%;border:0;background:var(--dk);color:#fff;font-size:24px;font-weight:700;cursor:pointer}.ce-st b{font-size:22px;min-width:24px;text-align:center}.ce-px{text-align:center;margin-top:14px}.ce-big{font-size:40px;font-weight:800;color:var(--dk)}.ce-big small{font-size:16px;color:var(--mute);font-weight:600}.ce-4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:14px 0 10px}.ce-y{background:var(--bg);border-radius:12px;padding:8px 4px;font-size:12px;display:flex;flex-direction:column;gap:2px}.ce-y span{font-weight:700;font-size:13px}.ce-y.off{background:#fff3c4;border:2px solid #ffc107}.ce-y.off span{color:#a15c00}.ce-save{background:#e8f5e9;color:#1b5e20;border-radius:12px;padding:10px;font-size:15px}.ce-ok{list-style:none;padding:0;margin:0}.ce-ok li{padding:7px 0 7px 30px;position:relative;border-bottom:1px solid var(--line)}.ce-ok li:before{content:'✓';position:absolute;left:4px;color:var(--ok);font-weight:800}.b-gold{background:linear-gradient(135deg,#0b4f8a,#1b8a7a);color:#fff;position:relative}.b-gold em{position:absolute;top:-8px;right:10px;background:#ffd54f;color:#3e2700;font-style:normal;font-size:12px;font-weight:800;padding:3px 8px;border-radius:20px}
 .big{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:16px;border-radius:16px;border:0;font:inherit;font-weight:700;font-size:18px;margin-bottom:10px;cursor:pointer}
 .big span{font-size:30px}.big small{display:block;font-weight:400;font-size:14px;opacity:.9}
 .b-red{background:var(--red);color:#fff}.b-blue{background:var(--bp);color:#fff}.b-green{background:var(--ok);color:#fff}.b-ai{background:linear-gradient(135deg,#0b4f8a,#6a4fc4);color:#fff}.b-white{background:#fff;color:var(--ink);border:1.5px solid var(--line)}
@@ -178,6 +179,7 @@ select{width:100%;font:inherit;font-size:16px;padding:12px;border:1.5px solid va
     h += '<button class="big b-ai" type="button" data-ai><span>🤖</span><div>Assistant AS CLIMVENTIL<small>Une panne ? Essayons de la régler ensemble, ou prenez rendez-vous</small></div></button>';
     h += '<button class="big b-red" type="button" data-go="depannage"><span>🚨</span><div>J\'ai un problème<small>Panne, fuite, bruit, code erreur : on vous rappelle vite</small></div></button>';
     h += '<button class="big b-green" type="button" data-go="entretien"><span>🛠</span><div>Entretien de ma clim<small>Choisissez votre créneau, on confirme le rendez-vous</small></div></button>';
+    h += '<button class="big b-gold" type="button" data-cego><em>🎁 4e année offerte</em><span>🛡️</span><div>Contrat d\'entretien<small>Prix bloqué 4 ans, prioritaire en cas de panne</small></div></button>';
     h += '<button class="big b-blue" type="button" data-go="devis"><span>📝</span><div>Demander un devis<small>Pièces, m², photos : recevez une estimation de prix</small></div></button>';
     h += '<button class="big b-white" type="button" data-rate><span>⭐</span><div>Noter AS CLIMVENTIL<small>Votre avis nous aide beaucoup</small></div></button>';
     h += contacts();
@@ -225,6 +227,56 @@ select{width:100%;font:inherit;font-size:16px;padding:12px;border:1.5px solid va
     });
   }
 
+  /* ---------- contrat d'entretien : belle présentation + calcul du prix + souscription ---------- */
+  var CE = { ui: 1, gr: 1 };
+  function ceT() { var t = (INFO && INFO.entretien) || {}; return { ui: +t.ui || 40, gr: +t.gr || 100, tva: t.tva != null ? +t.tva : 10 }; }
+  function ceEur(n) { return (Math.round(n * 100) / 100).toLocaleString('fr-FR', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' €'; }
+  function cePrix() { var t = ceT(), ht = CE.ui * t.ui + CE.gr * t.gr; return { ht: ht, ttc: Math.round(ht * (1 + t.tva / 100) * 100) / 100 }; }
+  function ceDraw() {
+    var p = cePrix(), el = document.getElementById('ce-px'); if (!el) return;
+    document.getElementById('ce-ui').textContent = CE.ui; document.getElementById('ce-gr').textContent = CE.gr;
+    el.innerHTML = '<div class="ce-big">' + ceEur(p.ttc) + '<small> TTC / an</small></div><div class="mute" style="margin-top:2px">soit ' + ceEur(p.ht) + ' HT</div>'
+      + '<div class="ce-4">'
+      + [1, 2, 3, 4].map(function (a) { return '<div class="ce-y' + (a === 4 ? ' off' : '') + '"><b>Année ' + a + '</b><span>' + (a === 4 ? 'OFFERTE 🎁' : ceEur(p.ttc)) + '</span></div>'; }).join('')
+      + '</div><div class="ce-save">🎁 Vous économisez <b>' + ceEur(p.ttc) + '</b> : 4 ans d\'entretien pour ' + ceEur(p.ttc * 3) + ' TTC au lieu de ' + ceEur(p.ttc * 4) + '</div>';
+  }
+  function contrat() {
+    var m = me();
+    app.innerHTML = '<div class="card ce-hero"><button class="btn" type="button" data-home style="background:rgba(255,255,255,.18);color:#fff;border-color:rgba(255,255,255,.35)">‹ Retour</button>'
+      + '<div class="ce-badge">🎁 4e année OFFERTE</div><h1>Votre clim entretenue,<br>l\'esprit tranquille</h1>'
+      + '<p>Le contrat d\'entretien AS CLIMVENTIL : une visite complète chaque année, un prix bloqué pendant 4 ans, et la 4e année offerte.</p></div>'
+      + '<div class="ce-grid">'
+      + [['🌬️', 'Un air plus sain', 'Filtres et batteries nettoyés et désinfectés : fini les odeurs et les bactéries.'], ['⚡', 'Moins de consommation', 'Une clim propre consomme moins et refroidit mieux.'], ['🛡️', 'Une clim qui dure', 'On repère les petits défauts avant la grosse panne.'], ['🚀', 'Prioritaire', 'En cas de panne, vous passez avant les autres.']]
+        .map(function (b) { return '<div class="ce-b"><span>' + b[0] + '</span><b>' + b[1] + '</b><small>' + b[2] + '</small></div>'; }).join('') + '</div>'
+      + '<div class="card"><h2 style="margin-top:0">🧮 Calculez votre prix</h2>'
+      + '<div class="ce-row"><div><b>Unités intérieures</b><small class="mute">Les appareils dans les pièces</small></div><div class="ce-st"><button type="button" data-ce="ui:-1">−</button><b id="ce-ui">1</b><button type="button" data-ce="ui:1">+</button></div></div>'
+      + '<div class="ce-row"><div><b>Groupes extérieurs</b><small class="mute">Le ou les blocs dehors</small></div><div class="ce-st"><button type="button" data-ce="gr:-1">−</button><b id="ce-gr">1</b><button type="button" data-ce="gr:1">+</button></div></div>'
+      + '<div id="ce-px" class="ce-px"></div></div>'
+      + '<div class="card"><h2 style="margin-top:0">✅ Compris à chaque visite</h2><ul class="ce-ok">'
+      + ['Nettoyage et désinfection des filtres et de la batterie', 'Nettoyage du groupe extérieur', 'Contrôle des pressions et de l\'étanchéité du circuit', 'Vérification de l\'évacuation des condensats', 'Contrôle électrique et des sécurités', 'Test complet de fonctionnement', 'Rapport d\'entretien envoyé dans votre appli']
+        .map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>'
+      + '<p class="mute" style="margin:8px 0 0">Engagement 3 ans, payé chaque année avant la visite. Toutes marques. Chaque année, on vous prévient dans l\'appli quand c\'est le moment.</p></div>'
+      + '<div class="card"><h2 style="margin-top:0">✍️ Je souscris</h2><p class="mute" style="margin-top:0">André vous rappelle pour confirmer et fixer la date de la 1re visite.</p>'
+      + '<label class="l" for="ce-n">Nom et prénom *</label><input id="ce-n" autocomplete="name" value="' + esc(m.nom) + '">'
+      + '<label class="l" for="ce-t">Téléphone *</label><input id="ce-t" type="tel" autocomplete="tel" value="' + esc(m.tel) + '">'
+      + '<label class="l" for="ce-m">E-mail</label><input id="ce-m" type="email" autocomplete="email" value="' + esc(m.email) + '">'
+      + '<label class="l" for="ce-a">Adresse</label><input id="ce-a" autocomplete="street-address" value="' + esc(m.adresse) + '">'
+      + '<button class="big b-green" type="button" data-cesend style="margin-top:12px;justify-content:center"><span>🛡️</span><div>Je souscris au contrat</div></button><p id="ce-st" class="mute"></p></div>';
+    ceDraw(); window.scrollTo(0, 0);
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-ce],[data-cego],[data-cesend]'); if (!t) return;
+    if (t.hasAttribute('data-cego')) return contrat();
+    if (t.hasAttribute('data-ce')) { var a = t.getAttribute('data-ce').split(':'); CE[a[0]] = Math.max(a[0] === 'ui' ? 1 : 0, Math.min(20, CE[a[0]] + (+a[1]))); return ceDraw(); }
+    var st = document.getElementById('ce-st'), n = document.getElementById('ce-n').value.trim(), tel = document.getElementById('ce-t').value.trim();
+    if (n.length < 2) { st.textContent = 'Indiquez votre nom.'; return; }
+    if (tel.replace(/\D/g, '').length < 10) { st.textContent = 'Indiquez votre téléphone.'; return; }
+    var p = cePrix(); t.disabled = true; st.textContent = 'Envoi…';
+    sendDemande({ type: 'entretien', motif: 'entretien', nom: n, tel: tel, email: document.getElementById('ce-m').value.trim(), adresse: document.getElementById('ce-a').value.trim(),
+      texte: '🛡️ SOUSCRIPTION CONTRAT D\'ENTRETIEN (3 ans + 4e année offerte) : ' + CE.ui + ' unité(s) intérieure(s) + ' + CE.gr + ' groupe(s) extérieur(s), ' + ceEur(p.ttc) + ' TTC / an (' + ceEur(p.ht) + ' HT).' })
+      .then(function () { app.innerHTML = '<div class="card" style="text-align:center"><div style="font-size:56px">🎉</div><h1>Merci, c\'est noté !</h1><p>Votre demande de contrat d\'entretien est bien envoyée. André vous rappelle très vite pour fixer la 1re visite.</p><button class="btn p w" type="button" data-home>Retour à l\'accueil</button></div>'; window.scrollTo(0, 0); })
+      .catch(function () { t.disabled = false; st.textContent = 'Envoi impossible, vérifiez votre connexion.'; });
+  });
   /* ---------- formulaires ---------- */
   function form(m) {
     if (m === 'devis') return formDevis();
