@@ -436,7 +436,7 @@
   P.demandes = { t: 'Demandes des clients', ic: '📲', d: 'Devis, dépannages et entretiens envoyés depuis l\'appli client', own: 1, coll: 'demandesClients', custom: 1, alerts: (L) => L.filter((x) => x.statut === 'nouveau') };
   P.reglages = { t: 'Réglages', ic: '⚙️', d: 'Lien d\'avis Google', own: 1, custom: 1 };
 
-  const ORDER = ['affect', 'epi', 'epiremise', 'demandes', 'chat', 'taches', 'docsal', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'suivi', 'clients', 'contrats', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'releve', 'arrivees', 'retabs', 'apprentis', 'heurech', 'facpay', 'rappels', 'bilan', 'stats', 'reglages'];
+  const ORDER = ['affect', 'epi', 'epiremise', 'offreent', 'demandes', 'chat', 'taches', 'docsal', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'suivi', 'clients', 'contrats', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'releve', 'arrivees', 'retabs', 'apprentis', 'heurech', 'facpay', 'rappels', 'bilan', 'stats', 'reglages'];
 
   /* ---------- rendu ---------- */
   let cur = null, editId = null, month = today().slice(0, 7);
@@ -452,7 +452,7 @@
     ['👥 Équipe', ['affect', 'epi', 'epiremise', 'chat', 'taches', 'messages', 'docsal', 'conges', 'pointage', 'releve', 'arrivees', 'retabs', 'apprentis']],
     ['🏗️ Chantiers', ['chantiers', 'suivi', 'visites', 'materiel', 'stock', 'reserves', 'attach', 'pv']],
     ['❄️ Fluides et technique', ['gaz', 'scan', 'calculs', 'bilan', 'outillage']],
-    ['💼 Gestion', ['demandes', 'facpay', 'clients', 'contrats', 'rappels', 'frais', 'vehicules', 'documents', 'heurech', 'stats']],
+    ['💼 Gestion', ['demandes', 'facpay', 'clients', 'contrats', 'offreent', 'rappels', 'frais', 'vehicules', 'documents', 'heurech', 'stats']],
   ];
   const MENU_SAL = [
     ['📅 Ma journée', ['epiremise', 'chat', 'taches', 'pointage', 'conges', 'docsal']],
@@ -1542,6 +1542,63 @@
     const seen = {}; return out.filter((r) => { const k = r.client.toLowerCase() + r.quoi.slice(0, 12); if (seen[k]) return false; seen[k] = 1; return true; }).map((r) => ({ ...r, fait: done[r.k] || '' })).sort((a, b) => (!!a.fait - !!b.fait) || a.quand.localeCompare(b.quand));
   }
   const rpTxt = (r) => `Bonjour,\n\nC'est AS CLIMVENTIL. Il est bientôt temps de prévoir ${r.obj}.\n\nUn entretien régulier garde votre climatisation efficace, économe et conforme. Quel jour vous arrangerait dans les prochaines semaines ?\n\nBonne journée,\nAndré — AS CLIMVENTIL\n06 99 09 58 97`;
+  /* ---------- offre contrat d'entretien pour les clients particuliers (3 ans payés + 4e année offerte) ---------- */
+  const OE_DEF = { ui: 40, gr: 100, tva: 10 };
+  const OE_ST = { a: '📞 À contacter', c: '⏳ Contacté', o: '✅ Accepté', n: '❌ Pas intéressé' };
+  let oeCfg = null, oeOn = false;
+  function oeWatch() { if (oeOn || !db) return; oeOn = true; db.doc('config/offreEntretien').onSnapshot((d) => { oeCfg = d.exists ? d.data() : { tarifs: OE_DEF, prospects: [] }; if (location.hash === '#plus/offreent' && !sec.hidden && !document.activeElement.closest('#v-plus input,#v-plus textarea')) CUSTOM.offreent(); }, () => { oeOn = false; }); }
+  const oeT = () => ({ ...OE_DEF, ...((oeCfg || {}).tarifs || {}) });
+  const oeHT = (p) => { const t = oeT(); return num(p.ui) * num(t.ui) + num(p.gr) * num(t.gr); };
+  const oeTTC = (p) => Math.round(oeHT(p) * (1 + num(oeT().tva) / 100) * 100) / 100;
+  const oeE = (n) => (Math.round(n * 100) / 100).toLocaleString('fr-FR', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' €';
+  const oeCiv = (p) => String(p.civ || p.nom || '').trim();
+  const oeSms = (p) => `Bonjour ${oeCiv(p)}, c'est André d'AS CLIMVENTIL. Pour que votre climatisation reste efficace et dure longtemps, je vous propose un contrat d'entretien : ${oeE(oeTTC(p))} TTC par an pour ${p.ui} unité${p.ui > 1 ? 's' : ''} intérieure${p.ui > 1 ? 's' : ''} et ${p.gr} groupe${p.gr > 1 ? 's' : ''} extérieur${p.gr > 1 ? 's' : ''}, et la 4e année est OFFERTE (engagement 3 ans). Prix bloqué 4 ans et intervention prioritaire en cas de panne. Intéressé ? Répondez simplement à ce message. André – 06 99 09 58 97`;
+  const oeMail = (p) => `Bonjour ${oeCiv(p)},\n\nNous avons installé ou entretenu votre climatisation et nous vous remercions de votre confiance.\n\nUne climatisation entretenue chaque année consomme moins, souffle un air plus sain et dure plus longtemps. Nous vous proposons notre contrat d'entretien :\n\n• Votre installation : ${p.ui} unité${p.ui > 1 ? 's' : ''} intérieure${p.ui > 1 ? 's' : ''} et ${p.gr} groupe${p.gr > 1 ? 's' : ''} extérieur${p.gr > 1 ? 's' : ''}\n• Entretien complet une fois par an : ${oeE(oeTTC(p))} TTC (${oeE(oeHT(p))} HT)\n• Engagement 3 ans : la 4e année est OFFERTE (vous économisez ${oeE(oeTTC(p))})\n• Prix bloqué pendant 4 ans\n• Intervention prioritaire en cas de panne\n\nPour en profiter, répondez simplement à ce mail ou appelez-moi au 06 99 09 58 97. Nous convenons ensemble de la date de la première visite.\n\nBien cordialement,\nAndré — AS CLIMVENTIL`;
+  async function oeSave(fn) { const c = JSON.parse(JSON.stringify(oeCfg || { tarifs: OE_DEF, prospects: [] })); fn(c); c.maj = Date.now(); oeCfg = c; await db.doc('config/offreEntretien').set(c); }
+  P.offreent = { t: 'Offre contrat d\'entretien', ic: '💶', d: 'Clients particuliers à qui proposer un entretien : 3 ans payés, 4e année offerte', own: 1, custom: 1 };
+  CUSTOM.offreent = () => {
+    oeWatch(); if (!oeCfg) { sec.innerHTML = pageHead(P.offreent) + '<div class="empty">Chargement…</div>'; return; }
+    const t = oeT(), L = (oeCfg.prospects || []).map((p, i) => ({ ...p, i })), n = (s) => L.filter((p) => (p.st || 'a') === s).length;
+    const tot = L.filter((p) => p.st === 'o').reduce((s, p) => s + oeHT(p), 0);
+    sec.innerHTML = pageHead(P.offreent) + `<div class="card"><b>💶 Tes tarifs (HT, par visite annuelle)</b>
+      <div class="row" style="gap:8px;margin-top:8px"><div class="f" style="flex:1"><label>Unité intérieure</label><input type="number" data-oet="ui" value="${esc(t.ui)}"></div><div class="f" style="flex:1"><label>Groupe extérieur</label><input type="number" data-oet="gr" value="${esc(t.gr)}"></div><div class="f" style="flex:1"><label>TVA %</label><input type="number" data-oet="tva" value="${esc(t.tva)}"></div></div>
+      <small class="mute">Offre : contrat de 3 ans payé chaque année, la 4e année est offerte. Le client voit le prix TTC.</small></div>
+      <div class="px-sum">${n('a')} à contacter · ${n('c')} contacté${n('c') > 1 ? 's' : ''} · <b>${n('o')} accepté${n('o') > 1 ? 's' : ''}</b>${tot ? ' · ' + oeE(tot) + ' HT/an' : ''}</div>` +
+      L.map((p) => { const wa = waNum(p.tel); return `<div class="px-it" style="${p.st === 'o' ? 'border:2px solid #2e7d32' : p.st === 'n' ? 'opacity:.55' : ''}"><b>${esc(p.nom)}</b><small>${esc(p.adr || '')}${p.note ? ' · ' + esc(p.note) : ''}</small>
+        <div class="row" style="gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap"><span>UI</span><button class="btn" type="button" data-oeq="${p.i}:ui:-1">−</button><b>${p.ui}</b><button class="btn" type="button" data-oeq="${p.i}:ui:1">+</button><span style="margin-left:8px">Groupes</span><button class="btn" type="button" data-oeq="${p.i}:gr:-1">−</button><b>${p.gr}</b><button class="btn" type="button" data-oeq="${p.i}:gr:1">+</button></div>
+        <small><b>${oeE(oeHT(p))} HT</b> / ${oeE(oeTTC(p))} TTC par an · 4 ans pour ${oeE(oeTTC(p) * 3)} TTC au lieu de ${oeE(oeTTC(p) * 4)}</small>
+        <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${wa ? `<button class="btn p" type="button" data-oewa="${p.i}">WhatsApp</button>` : ''}${p.tel ? `<button class="btn" type="button" data-oesms="${p.i}">SMS</button>` : ''}${p.email ? `<button class="btn" type="button" data-oemail="${p.i}">E-mail</button>` : ''}${!p.tel && !p.email ? '<small class="mute">Pas de téléphone ni de mail</small>' : ''}
+        <select data-oest="${p.i}" style="flex:1;min-width:150px">${Object.entries(OE_ST).map(([k, v]) => `<option value="${k}"${(p.st || 'a') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
+        ${p.contacte ? `<small class="mute">Contacté le ${esc(fmtD(p.contacte))}</small>` : ''}</div>`; }).join('') +
+      `<details class="card" style="margin-top:12px"><summary style="cursor:pointer"><b>+ Ajouter un client</b></summary><form id="oe-f" style="margin-top:8px"><div class="f"><label>Nom</label><input id="oe-n" required></div><div class="f"><label>Téléphone</label><input id="oe-t" type="tel"></div><div class="f"><label>E-mail</label><input id="oe-m" type="email"></div><div class="f"><label>Adresse</label><input id="oe-a"></div><div class="row" style="gap:8px"><div class="f" style="flex:1"><label>Unités intérieures</label><input id="oe-ui" type="number" min="0" value="1"></div><div class="f" style="flex:1"><label>Groupes</label><input id="oe-gr" type="number" min="0" value="1"></div></div><button class="btn p w" type="submit">Ajouter</button></form></details>`;
+  };
+  document.addEventListener('change', async (e) => {
+    const t = e.target; if (!owner || !t.dataset) return;
+    if (t.dataset.oet) { const k = t.dataset.oet, v = num(t.value); await oeSave((c) => { c.tarifs = { ...OE_DEF, ...(c.tarifs || {}), [k]: v }; }); t.blur(); CUSTOM.offreent(); return; }
+    if (t.dataset.oest !== undefined) {
+      const i = +t.dataset.oest, st = t.value, p = (oeCfg.prospects || [])[i]; if (!p) return;
+      await oeSave((c) => { c.prospects[i].st = st; if (st === 'c' && !c.prospects[i].contacte) c.prospects[i].contacte = today(); });
+      if (st === 'o' && !p.contrat) {
+        try { const r = await db.collection('contrats').add({ client: p.nom, adresse: p.adr || '', tel: p.tel || '', equip: p.ui + ' unité(s) intérieure(s) + ' + p.gr + ' groupe(s) extérieur(s) — contrat 3 ans + 4e année offerte', freq: '12 mois', montant: oeHT(p), debut: today(), cree: Date.now() });
+          await oeSave((c) => { c.prospects[i].contrat = r.id; }); toast('Contrat créé dans « Contrats d\'entretien »'); } catch (er) { toast('Contrat non créé'); }
+      }
+      CUSTOM.offreent();
+    }
+  });
+  document.addEventListener('submit', async (e) => {
+    if (e.target.id !== 'oe-f' || !owner) return; e.preventDefault();
+    const p = { nom: $('#oe-n').value.trim(), tel: $('#oe-t').value.trim(), email: $('#oe-m').value.trim(), adr: $('#oe-a').value.trim(), ui: Math.max(0, +$('#oe-ui').value || 0), gr: Math.max(0, +$('#oe-gr').value || 0), st: 'a' };
+    if (!p.nom) return toast('Nom du client'); await oeSave((c) => { (c.prospects = c.prospects || []).push(p); }); toast('Client ajouté'); CUSTOM.offreent();
+  });
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-oeq],[data-oewa],[data-oesms],[data-oemail]'); if (!t || !owner) return;
+    if (t.dataset.oeq) { const [i, k, d] = t.dataset.oeq.split(':'); await oeSave((c) => { c.prospects[+i][k] = Math.max(0, num(c.prospects[+i][k]) + (+d)); }); CUSTOM.offreent(); return; }
+    const i = +(t.dataset.oewa || t.dataset.oesms || t.dataset.oemail), p = (oeCfg.prospects || [])[i]; if (!p) return;
+    await oeSave((c) => { if ((c.prospects[i].st || 'a') === 'a') c.prospects[i].st = 'c'; if (!c.prospects[i].contacte) c.prospects[i].contacte = today(); });
+    if (t.dataset.oewa) location.href = 'https://wa.me/' + waNum(p.tel) + '?text=' + encodeURIComponent(oeSms(p));
+    else if (t.dataset.oesms) location.href = 'sms:' + String(p.tel).replace(/[^\d+]/g, '') + '?body=' + encodeURIComponent(oeSms(p));
+    else location.href = 'mailto:' + p.email + '?subject=' + encodeURIComponent('Entretien de votre climatisation : la 4e année offerte') + '&body=' + encodeURIComponent(oeMail(p));
+  });
   P.rappels = { t: 'Rappels clients', ic: '📣', d: 'Entretiens et contrôles à prévoir : message prêt à envoyer au client', own: 1, custom: 1 };
   CUSTOM.rappels = () => {
     const L = rpList(); rpMsgs = {};
