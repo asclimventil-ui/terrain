@@ -795,7 +795,7 @@ route();
   $('#hf').hidden=!owner;$('#h-lock').hidden=owner;$('#hlf').hidden=!owner;renderHot();
   if(!db){clearTimeout(tm);st.textContent='Hors ligne';const b=$('#ban');b.textContent='Connexion impossible : vérifie ta connexion internet.';b.style.display='block';return}
   let got=0;const done=()=>{if(++got>=2){clearTimeout(tm);st.textContent='Synchronisé'}};
-  db.collection('interventions').orderBy('date','desc').limit(1000).onSnapshot(s=>{inter=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache)done();render()},()=>{clearTimeout(tm);st.textContent='Fiches indisponibles'});
+  db.collection('interventions').orderBy('date','desc').limit(1000).onSnapshot(s=>{inter=s.docs.map(d=>({id:d.id,...d.data()})).filter(d=>!d.epiRemise);if(!s.metadata.fromCache)done();render()},()=>{clearTimeout(tm);st.textContent='Fiches indisponibles'});
   db.collection('bouteilles').limit(500).onSnapshot(s=>{bout=s.docs.map(d=>({id:d.id,...d.data()}));renderBt();if(cur&&!$('#ed').hidden){readEd();renderFlRows()}},()=>{});
   db.collection('hotlines').orderBy('marque').limit(200).onSnapshot(s=>{hot=s.docs.map(d=>({id:d.id,...d.data()}));renderHot()},()=>{});
   if(owner)db.collection('outils').limit(500).onSnapshot(s=>{outils=s.docs.map(d=>({id:d.id,...d.data()}));renderOt();renderEch()},()=>{});

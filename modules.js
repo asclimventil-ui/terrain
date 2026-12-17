@@ -436,29 +436,30 @@
   P.demandes = { t: 'Demandes des clients', ic: '📲', d: 'Devis, dépannages et entretiens envoyés depuis l\'appli client', own: 1, coll: 'demandesClients', custom: 1, alerts: (L) => L.filter((x) => x.statut === 'nouveau') };
   P.reglages = { t: 'Réglages', ic: '⚙️', d: 'Lien d\'avis Google', own: 1, custom: 1 };
 
-  const ORDER = ['affect', 'epi', 'demandes', 'chat', 'taches', 'docsal', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'suivi', 'clients', 'contrats', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'releve', 'arrivees', 'retabs', 'apprentis', 'heurech', 'facpay', 'rappels', 'bilan', 'stats', 'reglages'];
+  const ORDER = ['affect', 'epi', 'epiremise', 'demandes', 'chat', 'taches', 'docsal', 'visites', 'chantiers', 'gaz', 'scan', 'calculs', 'pv', 'attach', 'reserves', 'outillage', 'suivi', 'clients', 'contrats', 'materiel', 'stock', 'frais', 'vehicules', 'documents', 'messages', 'conges', 'pointage', 'releve', 'arrivees', 'retabs', 'apprentis', 'heurech', 'facpay', 'rappels', 'bilan', 'stats', 'reglages'];
 
   /* ---------- rendu ---------- */
   let cur = null, editId = null, month = today().slice(0, 7);
   const visible = (k) => !P[k].own || owner;
   function badge(k) {
     const p = P[k]; if (k === 'docsal') { const n = dsNew(); return n ? `<span class="px-badge">${n}</span>` : ''; }
+    if (k === 'epiremise') { const n = erPending(); return n ? `<span class="px-badge">${n}</span>` : ''; }
     if (k === 'chat') { const n = chTotal(); return `<span class="px-badge" data-chbadge${n ? '' : ' style="display:none"'}>${n || ''}</span>`; }
     if (!p.coll || !p.alerts) { if (k === 'stock') { const n = list('stock').filter((s) => num(s.qte) <= num(s.mini)).length; return n ? `<span class="px-badge">${n}</span>` : ''; } return ''; }
     const n = p.alerts(list(p.coll)).length; return n ? `<span class="px-badge">${n}</span>` : '';
   }
   const MENU = [
-    ['👥 Équipe', ['affect', 'epi', 'chat', 'taches', 'messages', 'docsal', 'conges', 'pointage', 'releve', 'arrivees', 'retabs', 'apprentis']],
+    ['👥 Équipe', ['affect', 'epi', 'epiremise', 'chat', 'taches', 'messages', 'docsal', 'conges', 'pointage', 'releve', 'arrivees', 'retabs', 'apprentis']],
     ['🏗️ Chantiers', ['chantiers', 'suivi', 'visites', 'materiel', 'stock', 'reserves', 'attach', 'pv']],
     ['❄️ Fluides et technique', ['gaz', 'scan', 'calculs', 'bilan', 'outillage']],
     ['💼 Gestion', ['demandes', 'facpay', 'clients', 'contrats', 'rappels', 'frais', 'vehicules', 'documents', 'heurech', 'stats']],
   ];
   const MENU_SAL = [
-    ['📅 Ma journée', ['chat', 'taches', 'pointage', 'conges', 'docsal']],
+    ['📅 Ma journée', ['epiremise', 'chat', 'taches', 'pointage', 'conges', 'docsal']],
     ['🏗️ Sur le chantier', ['chantiers', 'materiel', 'reserves', 'pv', 'frais']],
     ['🛠️ Technique', ['#fluides', '#hotlines', 'gaz', 'scan', 'calculs', 'stock', 'outillage', 'documents']],
   ];
-  const SAL_T = { taches: 'Mes tâches', pointage: 'Mes heures', conges: 'Demander un congé', docsal: 'Mes papiers', documents: 'Notices et documents', calculs: 'Charge en fluide', stock: 'Stock du camion' };
+  const SAL_T = { epiremise: 'Mes EPI (signature)', taches: 'Mes tâches', pointage: 'Mes heures', conges: 'Demander un congé', docsal: 'Mes papiers', documents: 'Notices et documents', calculs: 'Charge en fluide', stock: 'Stock du camion' };
   const SAL_H = { '#fluides': ['❄️', 'Registre fluides', 'fluides'], '#hotlines': ['🛠️', 'Aide au dépannage', 'hotlines'] };
   function renderMenu() {
     if (!owner) {
@@ -757,7 +758,7 @@
     const btns = change
       ? `<div class="px-msg" style="border:2px solid #ff9800;margin:8px 0 0"><b>🔄 Changement de chantier</b><small>Tu es pointé sur ${esc(last.chantier)}. Le patron t'envoie sur ${esc(af.chantier)}.</small><button class="btn p w sm-big" type="button" data-arswitch style="margin-top:8px">🔄 Je pars de ${esc(last.chantier)} et j'arrive sur ${esc(af.chantier)}</button></div>`
       : `<div class="row"><button class="btn${inn ? '' : ' p'} sm-big" type="button" data-ar="arrivee" style="flex:1">✅ J'arrive</button><button class="btn${inn ? ' p' : ''} sm-big" type="button" data-ar="depart" style="flex:1">🏁 Je pars</button></div>`;
-    return epiBox + `<div class="px-msg" style="background:var(--card);border-color:var(--line)"><b style="font-size:20px">📍 Pointage</b>${st}${chBox}${btns}
+    return erBanner() + epiBox + `<div class="px-msg" style="background:var(--card);border-color:var(--line)"><b style="font-size:20px">📍 Pointage</b>${st}${chBox}${btns}
       ${mine.length ? mine.map((x) => `<small>${x.type === 'depart' ? '🏁 Départ' : '✅ Arrivée'} à ${esc(arTime(x))} — ${esc(x.chantier)}</small>`).join('') : ''}
       <small style="margin-top:6px">📍 Le téléphone donne ta position seulement quand tu appuies. La 1re fois, choisis « Autoriser lorsque l'appli est utilisée ».</small></div>`;
   }
@@ -980,6 +981,198 @@
     if (t.dataset.ar) { arPoint(t.dataset.ar, t); return; }
     if (t.dataset.arday) { const d = new Date(arDay + 'T12:00'); d.setDate(d.getDate() + (+t.dataset.arday)); arDay = iso(d); CUSTOM.arrivees(); }
   });
+  /* ---------- remise des EPI signée : le patron prépare, le salarié coche « Lu et approuvé » et signe sur son téléphone ---------- */
+  const ER_ITEMS = [['casque', 'Casque de chantier'], ['chaussures', 'Chaussures de sécurité S3'], ['gants', 'Gants de manutention'], ['gantsfroid', 'Gants anti-froid (manipulation fluide)'], ['lunettes', 'Lunettes de protection'], ['auditif', 'Protections auditives'], ['gilet', 'Gilet haute visibilité'], ['masque', 'Masque anti-poussière FFP2'], ['harnais', 'Harnais + longe (travail en hauteur)'], ['vetements', 'Vêtements de travail']];
+  const ER_MOTIFS = ['Première dotation', 'Remplacement (usure)', 'Remplacement (casse)', 'Remplacement (perte)', 'Complément'];
+  const ER_ENG = ['les porter sur chaque chantier, pendant toute la durée du travail ;', 'en prendre soin et les garder sur moi, pas oubliés dans un camion ou sur un chantier ;', 'signaler le jour même à mon employeur tout EPI perdu, cassé ou usé, avec ce qui s\'est passé ;', 'restituer ces équipements en cas de départ de la société.'];
+  const ER_PATRON = 'André Filipe GOUVEIA DA SILVA';
+  P.epiremise = { t: 'Remise des EPI signée', ic: '✍️', d: 'Le salarié coche « Lu et approuvé » et signe sur son téléphone, tu reçois le PDF signé', custom: 1 };
+  let erList = [], erOn = false, erForm = null;
+  const erPending = () => owner ? 0 : erList.filter((x) => x.statut !== 'signe').length;
+  const erT = (ms) => { if (!ms) return ''; const d = new Date(ms); return d.toLocaleDateString('fr-FR') + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
+  function erWatch() {
+    const f = arFs(); if (!f || erOn || !uid) return; erOn = true;
+    const q = owner ? f.collection('interventions').where('epiRemise', '==', true) : f.collection('interventions').where('auteur', '==', uid).where('epiRemise', '==', true);
+    q.onSnapshot((s) => { erList = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.cree || 0) - (a.cree || 0)); if (location.hash === '#plus/epiremise' && !sec.hidden && !erForm) CUSTOM.epiremise(); else refresh(); }, () => { erOn = false; });
+  }
+  const erBanner = () => { const n = erPending(); return n ? `<button class="px-msg" type="button" data-pxgo="epiremise" style="width:100%;text-align:left;border:2px solid #1565c0;cursor:pointer"><b style="font-size:18px">✍️ ${n > 1 ? n + ' remises d\'EPI' : 'Une remise d\'EPI'} à signer</b><small>Le patron t'a remis des EPI. Vérifie la liste, coche « Lu et approuvé » et signe.</small></button>` : ''; };
+  /* pavé de signature au doigt */
+  function erPad(id, label) {
+    return `<div class="f"><label>${esc(label)}</label><canvas data-erpad="${id}" width="600" height="220" style="width:100%;height:150px;border:2px dashed var(--line);border-radius:10px;background:#fff;touch-action:none"></canvas><button class="btn" type="button" data-erclr="${id}" style="margin-top:6px">Effacer</button></div>`;
+  }
+  const erPads = {};
+  function erPadInit() {
+    document.querySelectorAll('[data-erpad]').forEach((c) => {
+      if (c._on) return; c._on = 1; const g = c.getContext('2d'), k = c.dataset.erpad; erPads[k] = { c, used: false };
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.lineWidth = 3.2; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#0d2a6b';
+      let dn = false; const pt = (e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+      c.addEventListener('pointerdown', (e) => { dn = true; c.setPointerCapture(e.pointerId); const [x, y] = pt(e); g.beginPath(); g.moveTo(x, y); g.lineTo(x + .1, y + .1); g.stroke(); erPads[k].used = true; e.preventDefault(); });
+      c.addEventListener('pointermove', (e) => { if (!dn) return; const [x, y] = pt(e); g.lineTo(x, y); g.stroke(); e.preventDefault(); });
+      const up = () => { dn = false; }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+    });
+  }
+  const erSig = (k) => { const p = erPads[k]; return p && p.used ? p.c.toDataURL('image/png') : ''; };
+  document.addEventListener('click', (e) => { const t = e.target.closest('[data-erclr]'); if (!t) return; const p = erPads[t.dataset.erclr]; if (!p) return; const g = p.c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, p.c.width, p.c.height); p.used = false; });
+
+  CUSTOM.epiremise = () => {
+    erWatch();
+    if (erForm && ($('#er-f') || $('#er-sf'))) return;
+    if (erForm && erForm.kind === 'new' && owner) return erNewForm();
+    if (erForm && erForm.kind === 'sign' && !owner) return erSignForm(erForm.id);
+    if (!owner) {
+      const todo = erList.filter((x) => x.statut !== 'signe'), done = erList.filter((x) => x.statut === 'signe');
+      sec.innerHTML = pageHead({ t: '✍️ Mes EPI' }) + `<p class="mute">Les EPI que la société t'a remis. Signe chaque remise : le document signé reste ici et le patron le reçoit.</p>` +
+        (todo.length ? '<h3>À signer</h3>' + todo.map((x) => `<div class="px-it" style="border:2px solid #1565c0"><b>${esc(x.motif || 'Remise d\'EPI')} du ${esc(fmtD(x.date))}</b><small>${(x.items || []).length} équipement(s) : ${esc((x.items || []).map((i) => i.l).join(', '))}</small><button class="btn p w sm-big" type="button" data-ersign="${esc(x.id)}" style="margin-top:8px">✍️ Vérifier et signer</button></div>`).join('') : '') +
+        (done.length ? '<h3>Signées</h3>' + done.map((x) => `<div class="px-it"><b>✅ ${esc(x.motif || 'Remise d\'EPI')} du ${esc(fmtD(x.date))}</b><small>Signée le ${esc(erT(x.signeMs))}</small><button class="btn" type="button" data-erview="${esc(x.id)}" style="margin-top:6px">👁️ Voir le document signé</button></div>`).join('') : '') +
+        (!erList.length ? '<div class="empty">Aucune remise d\'EPI pour l\'instant.</div>' : '');
+      return;
+    }
+    const M = (cache.rtmembres || []).filter((m) => m.uid && m.uid !== uid && !/c[ée]line/i.test(m.nom || ''));
+    sec.innerHTML = pageHead(P.epiremise) + `<button class="btn p w" type="button" data-ernew style="margin-bottom:12px">+ Nouvelle remise d'EPI</button>` +
+      (M.length ? `<div class="px-sum">${M.map((m) => { const L = erList.filter((x) => x.auteur === m.uid), s = L.filter((x) => x.statut === 'signe').length; return `<b>${esc(m.nom)}</b> : ${s} signée(s)${L.length - s ? ', <span style="color:#e65100">' + (L.length - s) + ' en attente</span>' : ''}`; }).join(' · ')}</div>` : '') +
+      (erList.length ? erList.map((x) => `<div class="px-it" style="${x.statut === 'signe' ? '' : 'border:2px solid #ff9800'}"><b>${esc(x.nom)} — ${esc(x.motif || 'Remise')} du ${esc(fmtD(x.date))}</b><small>${esc((x.items || []).map((i) => i.l + (i.taille ? ' (T. ' + i.taille + ')' : '') + (+i.qte > 1 ? ' x' + i.qte : '')).join(', '))}</small>
+        <small style="color:${x.statut === 'signe' ? '#2e7d32' : '#e65100'}">${x.statut === 'signe' ? '✅ Lu et approuvé, signé le ' + esc(erT(x.signeMs)) : '⏳ En attente de la signature du salarié'}</small>
+        <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${x.statut === 'signe' ? `<button class="btn p" type="button" data-erpdf="${esc(x.id)}">📄 PDF signé</button>` : `<button class="btn" type="button" data-errel="${esc(x.id)}">🔔 Relancer</button>`}<button class="btn r" type="button" data-erdel="${esc(x.id)}">Supprimer</button></div></div>`).join('') : '<div class="empty">Aucune remise d\'EPI pour l\'instant.</div>');
+  };
+  function erNewForm() {
+    const M = (cache.rtmembres || []).filter((m) => m.uid && m.uid !== uid && !/c[ée]line/i.test(m.nom || ''));
+    sec.innerHTML = pageHead(P.epiremise) + `<form class="card" id="er-f">
+      <div class="f"><label>Salarié</label><select id="er-who"><option value="">— choisir —</option>${M.map((m) => `<option value="${esc(m.uid)}">${esc(m.nom || 'Salarié')}</option>`).join('')}</select></div>
+      <div class="f"><label>Date de remise</label><input type="date" id="er-date" value="${today()}"></div>
+      <div class="f"><label>Motif</label><select id="er-motif">${ER_MOTIFS.map((m) => `<option>${esc(m)}</option>`).join('')}</select></div>
+      <label class="ck" style="font-weight:600"><input type="checkbox" id="er-min" style="width:22px;height:22px"> Apprenti mineur : un parent signe aussi</label>
+      <h3 style="margin-top:12px">EPI remis</h3>
+      ${ER_ITEMS.map(([k, l]) => `<div style="border-top:1px solid var(--line);padding:8px 0"><label class="ck" style="border:0;padding:0"><input type="checkbox" data-erk="${k}" style="width:22px;height:22px"> ${esc(l)}</label><div class="row" style="gap:6px;margin-top:4px"><input data-ert="${k}" placeholder="Taille" style="flex:1"><input data-erq="${k}" type="number" min="1" value="1" style="width:80px" aria-label="Quantité"></div></div>`).join('')}
+      <div style="border-top:1px solid var(--line);padding:8px 0"><input id="er-autre" placeholder="Autre EPI (facultatif)"><div class="row" style="gap:6px;margin-top:4px"><input id="er-autre-t" placeholder="Taille" style="flex:1"><input id="er-autre-q" type="number" min="1" value="1" style="width:80px" aria-label="Quantité"></div></div>
+      ${erPad('patron', 'Ta signature (pour AS CLIMVENTIL)')}
+      <p class="mute">Le cachet de la société et ta signature sont ajoutés sur le PDF. Le salarié reçoit une notification pour vérifier et signer.</p>
+      <div class="row"><button class="btn p" type="submit" style="flex:1">📨 Envoyer au salarié pour signature</button><button class="btn" type="button" data-ercancel>Annuler</button></div></form>`;
+    erPadInit();
+  }
+  function erSignForm(id) {
+    const x = erList.find((y) => y.id === id); if (!x) { erForm = null; return CUSTOM.epiremise(); }
+    sec.innerHTML = pageHead({ t: '✍️ Remise d\'EPI à signer' }) + `<form class="card" id="er-sf" data-id="${esc(id)}">
+      <p><b>AS CLIMVENTIL</b> te remet gratuitement, le ${esc(fmtD(x.date))} (${esc(x.motif || 'remise')}) :</p>
+      ${(x.items || []).map((i) => `<div class="px-it" style="margin:4px 0">✅ <b>${esc(i.l)}</b>${i.taille ? ' — taille ' + esc(i.taille) : ''}${+i.qte > 1 ? ' — quantité ' + esc(i.qte) : ''}</div>`).join('')}
+      <h3 style="margin-top:12px">Mon engagement</h3><p>Je reconnais avoir reçu ces équipements en bon état. Je m'engage à :</p><ol>${ER_ENG.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
+      <p>Je sais que le non-port des EPI, ou leur perte répétée par négligence, peut entraîner une sanction disciplinaire.</p>
+      <label class="ck" style="font-weight:700;font-size:17px"><input type="checkbox" id="er-lu" style="width:26px;height:26px"> Lu et approuvé</label>
+      ${erPad('sal', 'Ma signature')}
+      ${x.mineur ? `<h3>Parent (apprenti mineur)</h3><div class="f"><label>Nom et prénom du parent</label><input id="er-pnom"></div><label class="ck"><input type="checkbox" id="er-plu" style="width:22px;height:22px"> Lu et approuvé (parent)</label>${erPad('parent', 'Signature du parent')}` : ''}
+      <div class="row"><button class="btn p sm-big" type="submit" style="flex:1">✍️ Je signe</button><button class="btn" type="button" data-ercancel>Plus tard</button></div></form>`;
+    erPadInit();
+  }
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-ernew],[data-ercancel],[data-ersign],[data-erview],[data-erpdf],[data-errel],[data-erdel]'); if (!t) return;
+    if (t.hasAttribute('data-ernew')) { erForm = { kind: 'new' }; return erNewForm(); }
+    if (t.hasAttribute('data-ercancel')) { erForm = null; return CUSTOM.epiremise(); }
+    if (t.dataset.ersign) { erForm = { kind: 'sign', id: t.dataset.ersign }; return erSignForm(t.dataset.ersign); }
+    if (t.dataset.erview) return erView(t.dataset.erview);
+    if (t.dataset.erpdf) return erPdf(t.dataset.erpdf);
+    const x = erList.find((y) => y.id === (t.dataset.errel || t.dataset.erdel)); if (!x) return;
+    if (t.dataset.errel) { if (window.__nfPush) window.__nfPush(x.auteur, '✍️ Rappel : tu as une remise d\'EPI à signer dans l\'appli', '#plus/epiremise'); return toast('Relance envoyée à ' + x.nom); }
+    if (!t.dataset.arm) { t.dataset.arm = 1; t.textContent = 'Appuie encore'; return; }
+    try { await arFs().doc('interventions/' + x.id).delete(); toast('Remise supprimée'); } catch (er) { toast('Suppression impossible'); }
+  });
+  document.addEventListener('submit', async (e) => {
+    const fm = e.target; if (!fm || (fm.id !== 'er-f' && fm.id !== 'er-sf')) return; e.preventDefault(); const f = arFs(); if (!f) return toast('Connexion requise');
+    if (fm.id === 'er-f') {
+      const who = $('#er-who').value, m = (cache.rtmembres || []).find((y) => y.uid === who); if (!who || !m) return toast('Choisis le salarié');
+      const items = [];
+      ER_ITEMS.forEach(([k, l]) => { if (fm.querySelector(`[data-erk="${k}"]`).checked) items.push({ k, l, taille: fm.querySelector(`[data-ert="${k}"]`).value.trim().slice(0, 20), qte: Math.max(1, +fm.querySelector(`[data-erq="${k}"]`).value || 1) }); });
+      const au = $('#er-autre').value.trim(); if (au) items.push({ k: 'autre', l: au.slice(0, 60), taille: $('#er-autre-t').value.trim().slice(0, 20), qte: Math.max(1, +$('#er-autre-q').value || 1) });
+      if (!items.length) return toast('Coche au moins un EPI');
+      const sp = erSig('patron'); if (!sp) return toast('Signe dans le cadre avant d\'envoyer');
+      const date = $('#er-date').value || today(), ref = f.collection('interventions').doc();
+      try {
+        await ref.set({ epiRemise: true, type: 'Remise EPI', auteur: who, nom: m.nom || 'Salarié', date, motif: $('#er-motif').value, mineur: $('#er-min').checked, items, sigPatron: sp, patron: ER_PATRON, cree: Date.now(), statut: 'a_signer' });
+        if (window.__nfPush) window.__nfPush(who, '✍️ Le patron t\'a remis des EPI : vérifie la liste et signe dans l\'appli', '#plus/epiremise');
+        erForm = null; toast('Envoyé à ' + (m.nom || 'le salarié') + ' pour signature'); CUSTOM.epiremise();
+      } catch (er) { toast('Envoi impossible : vérifie la connexion'); }
+      return;
+    }
+    const x = erList.find((y) => y.id === fm.dataset.id); if (!x) return;
+    if (!$('#er-lu').checked) return toast('Coche « Lu et approuvé »');
+    const ss = erSig('sal'); if (!ss) return toast('Signe dans le cadre');
+    const upd = { luApprouve: true, sigSal: ss, signeMs: Date.now(), signeLe: firebase.firestore.FieldValue.serverTimestamp(), statut: 'signe', appareil: String(navigator.userAgent || '').slice(0, 160) };
+    if (x.mineur) {
+      const pn = $('#er-pnom').value.trim(), sp = erSig('parent');
+      if (pn.length < 3) return toast('Nom et prénom du parent'); if (!$('#er-plu').checked) return toast('Le parent coche « Lu et approuvé »'); if (!sp) return toast('Signature du parent');
+      Object.assign(upd, { parentNom: pn.slice(0, 60), sigParent: sp, parentLu: true });
+    }
+    try {
+      await f.doc('interventions/' + x.id).update(upd);
+      if (window.__nfPush) window.__nfPush('owner', '✍️ ' + (x.nom || 'Un salarié') + ' a signé sa remise des EPI (lu et approuvé)', '#plus/epiremise');
+      erForm = null; toast('Signé, merci ! Le patron a reçu le document.'); CUSTOM.epiremise();
+    } catch (er) { toast('Signature non enregistrée : vérifie la connexion'); }
+  });
+  /* le salarié voit son document signé dans l'appli */
+  function erView(id) {
+    const x = erList.find((y) => y.id === id); if (!x) return;
+    sec.innerHTML = pageHead({ t: '📄 Remise d\'EPI signée' }) + `<div class="card" style="background:#fff;color:#111">
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #111;padding-bottom:6px"><img src="logo.png" alt="" style="height:44px"><small style="text-align:right">AS CLIMVENTIL — SASU au capital de 30 000 €<br>SIRET 895 116 002 00018</small></div>
+      <h3 style="text-align:center">Fiche de remise des EPI</h3>
+      <p>Salarié : <b>${esc(x.nom)}</b><br>Date de remise : <b>${esc(fmtD(x.date))}</b> — ${esc(x.motif || '')}</p>
+      ${(x.items || []).map((i) => `<div style="border-bottom:1px solid #ddd;padding:4px 0">☑ ${esc(i.l)}${i.taille ? ' — T. ' + esc(i.taille) : ''}${+i.qte > 1 ? ' — x' + esc(i.qte) : ''}</div>`).join('')}
+      <p style="margin-top:10px">Je reconnais avoir reçu gratuitement ces équipements en bon état et je m'engage à :</p><ol>${ER_ENG.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
+      <p><b>Lu et approuvé</b> — signé le ${esc(erT(x.signeMs))}</p><img src="${esc(x.sigSal || '')}" alt="Signature" style="max-width:220px;border:1px solid #ddd">
+      ${x.mineur && x.sigParent ? `<p><b>Parent : ${esc(x.parentNom || '')}</b> — lu et approuvé</p><img src="${esc(x.sigParent)}" alt="Signature du parent" style="max-width:220px;border:1px solid #ddd">` : ''}
+      <p style="margin-top:10px">Pour AS CLIMVENTIL : ${esc(x.patron || ER_PATRON)}, Président</p><img src="${esc(x.sigPatron || '')}" alt="Signature" style="max-width:220px;border:1px solid #ddd">
+      <div style="display:inline-block;border:3px double #1565c0;color:#1565c0;padding:6px 10px;margin-top:8px;transform:rotate(-3deg);font-size:12px;text-align:center"><b>AS CLIMVENTIL</b><br>3 rue du Mont Cassin<br>94480 Ablon-sur-Seine<br>SIRET 895 116 002 00018</div></div>
+      <button class="btn w" type="button" data-pxgo="epiremise" style="margin-top:10px">‹ Retour</button>`;
+  }
+  /* le PDF signé pour le patron */
+  async function erPdf(id) {
+    const x = erList.find((y) => y.id === id); if (!x) return; if (!dl) return toast('Téléchargement indisponible');
+    toast('Préparation du PDF…');
+    const [L, lg] = await Promise.all([loadPdfLib(), logoP()]);
+    const doc = await L.PDFDocument.create(), F = await doc.embedFont(L.StandardFonts.Helvetica), B = await doc.embedFont(L.StandardFonts.HelveticaBold);
+    const ink = L.rgb(.1, .13, .17), grey = L.rgb(.42, .45, .48), line = L.rgb(.75, .78, .8), soft = L.rgb(.93, .95, .97), stamp = L.rgb(.08, .34, .75), PW = 595.28, PH = 841.89, M = 42;
+    const clean = (s) => String(s ?? '').replace(/[^\n\x20-\x7E\xA0-\xFFŒœ€‘’“”–—…•]/g, '').trim();
+    const pg = doc.addPage([PW, PH]);
+    const txt = (s, X, top, sz = 10, f = F, col = ink, al) => { s = clean(s); const w = f.widthOfTextAtSize(s, sz); pg.drawText(s, { x: al === 'r' ? X - w : al === 'c' ? X - w / 2 : X, y: PH - top - sz * .8, size: sz, font: f, color: col }); };
+    const wrap = (s, sz, w, f = F) => { const out = []; let cur = ''; clean(s).split(' ').forEach((wd) => { const tr = cur ? cur + ' ' + wd : wd; if (f.widthOfTextAtSize(tr, sz) > w && cur) { out.push(cur); cur = wd; } else cur = tr; }); if (cur) out.push(cur); return out; };
+    let im = null; if (lg) { try { im = await doc.embedPng(lg); } catch (e) {} }
+    if (im) pg.drawImage(im, { x: M, y: PH - 92, width: 56, height: 56 });
+    txt('AS CLIMVENTIL', PW - M, 40, 14, B, ink, 'r');
+    txt('SASU au capital de 30 000 € - SIRET 895 116 002 00018', PW - M, 58, 8, F, grey, 'r');
+    txt('Siège : 3 rue du Mont Cassin, 94480 Ablon-sur-Seine', PW - M, 69, 8, F, grey, 'r');
+    txt('Bureau : 8 av. de la Carelle, 94290 Villeneuve-le-Roi', PW - M, 80, 8, F, grey, 'r');
+    pg.drawLine({ start: { x: M, y: PH - 100 }, end: { x: PW - M, y: PH - 100 }, thickness: 1.2, color: ink });
+    txt('FICHE DE REMISE DES ÉQUIPEMENTS DE PROTECTION INDIVIDUELLE', PW / 2, 116, 12.5, B, ink, 'c');
+    let t = 144;
+    txt('Salarié : ', M, t, 10.5, B); txt(x.nom, M + 52, t, 10.5); txt('Date de remise : ', PW / 2 + 20, t, 10.5, B); txt(fmtD(x.date), PW / 2 + 112, t, 10.5);
+    t += 17; txt('Motif : ', M, t, 10.5, B); txt(x.motif || '', M + 42, t, 10.5);
+    t += 24; const C = [M + 8, M + 300, M + 390, PW - M - 8];
+    pg.drawRectangle({ x: M, y: PH - t - 20, width: PW - 2 * M, height: 20, color: soft });
+    txt('Équipement', C[0], t + 6, 9.5, B); txt('Taille', C[1], t + 6, 9.5, B); txt('Quantité', C[2], t + 6, 9.5, B); txt('Reçu', C[3], t + 6, 9.5, B, ink, 'r');
+    t += 20;
+    (x.items || []).forEach((i) => { txt(i.l, C[0], t + 6, 10); txt(i.taille || '-', C[1], t + 6, 10); txt(String(i.qte || 1), C[2] + 18, t + 6, 10); txt('X', C[3] - 12, t + 6, 10, B); pg.drawRectangle({ x: C[3] - 15, y: PH - t - 17, width: 13, height: 13, borderColor: ink, borderWidth: .8 }); t += 20; pg.drawLine({ start: { x: M, y: PH - t }, end: { x: PW - M, y: PH - t }, thickness: .5, color: line }); });
+    t += 14; txt('Engagement du salarié', M, t, 11, B); t += 18;
+    wrap('Je reconnais avoir reçu gratuitement les équipements ci-dessus, en bon état. Je m\'engage à :', 9.5, PW - 2 * M).forEach((l) => { txt(l, M, t, 9.5); t += 13; });
+    ER_ENG.forEach((e2, n) => { wrap((n + 1) + '. ' + e2, 9.5, PW - 2 * M - 12).forEach((l) => { txt(l, M + 10, t, 9.5); t += 13; }); });
+    wrap('Je sais que le non-port des EPI, ou leur perte répétée par négligence, peut entraîner une sanction disciplinaire.', 9.5, PW - 2 * M).forEach((l) => { txt(l, M, t, 9.5); t += 13; });
+    t += 12;
+    const box = (X, w, title, sub, sig, note) => { pg.drawRectangle({ x: X, y: PH - t - 132, width: w, height: 132, borderColor: line, borderWidth: .8 }); txt(title, X + 8, t + 8, 9.5, B); if (sub) txt(sub, X + 8, t + 22, 8.5, F, grey); if (note) txt(note, X + 8, t + 34, 8.5, B, stamp); return sig; };
+    const W3 = (PW - 2 * M - 16) / 2;
+    const sigs = [[M, box(M, W3, 'Le salarié : ' + x.nom, 'Mention : « Lu et approuvé »', x.sigSal, 'Lu et approuvé — signé le ' + erT(x.signeMs))], [M + W3 + 16, box(M + W3 + 16, W3, 'Pour AS CLIMVENTIL', (x.patron || ER_PATRON) + ', Président', x.sigPatron, '')]];
+    for (const [X, s] of sigs) { if (!s) continue; try { const ii = await doc.embedPng(s); const k = Math.min(130 / ii.width, 80 / ii.height); pg.drawImage(ii, { x: X + 10, y: PH - t - 124, width: ii.width * k, height: ii.height * k }); } catch (e) {} }
+    /* cachet de la société */
+    const sx = M + W3 + 16 + W3 - 128, sy = PH - t - 126, rot = L.degrees(-6);
+    pg.drawRectangle({ x: sx, y: sy, width: 120, height: 56, borderColor: stamp, borderWidth: 2, rotate: rot, borderOpacity: .85 });
+    pg.drawRectangle({ x: sx + 4, y: sy + 4, width: 112, height: 48, borderColor: stamp, borderWidth: .7, rotate: rot, borderOpacity: .85 });
+    [['AS CLIMVENTIL', 10, B, 38], ['3 rue du Mont Cassin', 6.5, F, 27], ['94480 Ablon-sur-Seine', 6.5, F, 19], ['SIRET 895 116 002 00018', 6.5, F, 11]].forEach(([s, sz, f, dy]) => { const w = f.widthOfTextAtSize(s, sz), a = -6 * Math.PI / 180, ox = (120 - w) / 2; pg.drawText(s, { x: sx + ox * Math.cos(a) - dy * Math.sin(a), y: sy + ox * Math.sin(a) + dy * Math.cos(a), size: sz, font: f, color: stamp, rotate: rot, opacity: .85 }); });
+    t += 140;
+    if (x.mineur) {
+      pg.drawRectangle({ x: M, y: PH - t - 100, width: PW - 2 * M, height: 100, borderColor: line, borderWidth: .8 });
+      txt('Représentant légal (apprenti mineur) : ' + (x.parentNom || ''), M + 8, t + 8, 9.5, B); txt(x.parentLu ? 'Lu et approuvé' : '', M + 8, t + 22, 8.5, B, stamp);
+      if (x.sigParent) { try { const ii = await doc.embedPng(x.sigParent); const k = Math.min(200 / ii.width, 66 / ii.height); pg.drawImage(ii, { x: M + 10, y: PH - t - 94, width: ii.width * k, height: ii.height * k }); } catch (e) {} }
+      t += 110;
+    }
+    wrap('Document signé électroniquement dans l\'appli terrain AS CLIMVENTIL. Signature du salarié enregistrée le ' + erT(x.signeMs) + '. Réf. ' + x.id + '. Un exemplaire reste consultable par le salarié dans son appli.', 7.5, PW - 2 * M).forEach((l, n) => { txt(l, M, PH - 60 + n * 10, 7.5, F, grey); });
+    const out = await doc.save();
+    await dl.save({ filename: safeName('Remise EPI ' + x.nom + ' ' + fmtD(x.date).replace(/\//g, '-')) + '.pdf', data: new Blob([out], { type: 'application/pdf' }) });
+  }
   /* ---------- messagerie : groupe de toute l'équipe + une discussion par salarié avec le patron ---------- */
   let chCur = null, chUnsub = {}, chNom = '';
   const chMsgs = {};
@@ -2086,12 +2279,12 @@
       const u = await window.claude.use('user'); owner = await u.isOwner(); uid = await u.id(); email = (u.email && await u.email()) || '';
     } catch (e) { return; }
     if (!db) return;
-    watch('messages'); watch('chantiers'); if (owner) watch('chantiersPriv'); arWatch(); chWatch(); dsWatch(); suWatch();
+    watch('messages'); watch('chantiers'); if (owner) watch('chantiersPriv'); arWatch(); chWatch(); dsWatch(); erWatch(); suWatch();
     if (owner) {
       ['vehicules', 'contrats', 'documents', 'stock', 'clients', 'outillage', 'demandesClients'].forEach((c) => watch(c));
       watch('conges', 1);
       db.doc('config/app').onSnapshot((d) => { cfg = d.exists ? d.data() : {}; }, () => {});
-      db.collection('interventions').orderBy('date', 'desc').limit(1000).onSnapshot((s) => { cache.interventions = s.docs.map((d) => ({ id: d.id, ...d.data() })); refresh(); }, () => {});
+      db.collection('interventions').orderBy('date', 'desc').limit(1000).onSnapshot((s) => { cache.interventions = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((d) => !d.epiRemise); refresh(); }, () => {});
       db.collection('heures').orderBy('date', 'desc').limit(2000).onSnapshot((s) => { cache.heures = s.docs.map((d) => ({ id: d.id, ...d.data() })); refresh(); }, () => {});
       watch('rentab'); watch('frais', 1); watch('devis'); watch('bouteilles');
       db.doc('config/rappels').onSnapshot((d) => { cache.rpcfg = d.exists ? d.data() : {}; }, () => {});
