@@ -1580,7 +1580,9 @@
       await oeSave((c) => { c.prospects[i].st = st; if (st === 'c' && !c.prospects[i].contacte) c.prospects[i].contacte = today(); });
       if (st === 'o' && !p.contrat) {
         try { const r = await db.collection('contrats').add({ client: p.nom, adresse: p.adr || '', tel: p.tel || '', equip: p.ui + ' unité(s) intérieure(s) + ' + p.gr + ' groupe(s) extérieur(s) — contrat 3 ans + 4e année offerte', freq: '12 mois', montant: oeHT(p), debut: today(), cree: Date.now() });
-          await oeSave((c) => { c.prospects[i].contrat = r.id; }); toast('Contrat créé dans « Contrats d\'entretien »'); } catch (er) { toast('Contrat non créé'); }
+          await oeSave((c) => { c.prospects[i].contrat = r.id; }); toast('Contrat créé dans « Contrats d\'entretien »');
+          if (window.__espaceFor) { try { const cc = { client: p.nom, contact: p.civ || '', tel: p.tel || '', email: p.email || '', adresse: p.adr || '' }; const k = await window.__espaceFor(cc, { date: today(), contrat: true }); await db.doc('contrats/' + r.id).update({ espace: k }); if (window.__espaceShare) window.__espaceShare(cc); } catch (er2) {} }
+        } catch (er) { toast('Contrat non créé'); }
       }
       CUSTOM.offreent();
     }
@@ -1599,6 +1601,25 @@
     else if (t.dataset.oesms) location.href = 'sms:' + String(p.tel).replace(/[^\d+]/g, '') + '?body=' + encodeURIComponent(oeSms(p));
     else location.href = 'mailto:' + p.email + '?subject=' + encodeURIComponent('Entretien de votre climatisation : la 4e année offerte') + '&body=' + encodeURIComponent(oeMail(p));
   });
+  // chaque jour (1re ouverture par le gérant) : la date du prochain entretien de chaque contrat est recopiée dans l'espace du client
+  // -> l'appli client affiche le rappel et la fenêtre « C'est l'heure de votre entretien » 30 jours avant
+  (function ceSync(n) {
+    setTimeout(async () => {
+      if (!owner || !db) return n < 12 && ceSync(n + 1);
+      const k = 'ceSync_' + today(); try { if (localStorage.getItem(k)) return; } catch (e) {}
+      try {
+        const [cs, es] = await Promise.all([db.collection('contrats').get(), db.collection('espaces').get()]);
+        const E = es.docs.map((d) => ({ id: d.id, ...d.data() }));
+        for (const d of cs.docs) {
+          const c = d.data(), nx = P.contrats.next(c); if (!nx) continue;
+          const lw = String(c.client || '').trim().toLowerCase(), e = E.find((x) => x.id === c.espace) || E.find((x) => x.nomL === lw); if (!e) continue;
+          if (e.entretien !== nx || !e.contrat) await db.doc('espaces/' + e.id).update({ entretien: nx, contrat: true, maj: Date.now() });
+          if (!c.espace) await db.doc('contrats/' + d.id).update({ espace: e.id }).catch(() => {});
+        }
+        try { localStorage.setItem(k, '1'); } catch (e) {}
+      } catch (e) {}
+    }, 8000);
+  })(0);
   P.rappels = { t: 'Rappels clients', ic: '📣', d: 'Entretiens et contrôles à prévoir : message prêt à envoyer au client', own: 1, custom: 1 };
   CUSTOM.rappels = () => {
     const L = rpList(); rpMsgs = {};
