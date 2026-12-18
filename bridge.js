@@ -330,11 +330,11 @@
   /* ---------- téléchargements (gérant seulement) ---------- */
   const b64 = (blob) => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(blob); });
   const dlApi = {
-    async save({ filename, data, text }) {
+    async save({ filename, data, text, subject }) {
       if (!isOwner) { alert('Réservé au gérant : la fiche reste dans l\'appli.'); throw new Error('reserve'); }
       if (native && P.Filesystem && P.Share) {
         const w = await P.Filesystem.writeFile({ path: filename, data: await b64(data), directory: 'CACHE' });
-        await P.Share.share(text ? { title: filename, text, files: [w.uri], dialogTitle: 'Envoyer au client' } : { title: filename, files: [w.uri] });
+        await P.Share.share(text ? { title: subject || filename, text, files: [w.uri], dialogTitle: 'Envoyer' } : { title: filename, files: [w.uri] });
         return;
       }
       if (text && navigator.share) {

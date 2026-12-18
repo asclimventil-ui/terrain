@@ -1887,15 +1887,15 @@
     pyWatch(); watch('conges', 1); watch('frais', 1);
     const c = pyC || {}, A = (c.hs || {})[r.per.au] || {}, sent = (c.envois || {})[r.per.au], { CG, FT } = pyData(r), HS = r.people.filter((p) => p.hs > 0);
     return `<div class="card" style="border:2px solid #1b8a3a;margin:10px 0"><h3 style="margin-top:0">💶 Envoi au comptable (salaires)</h3>
-      <small class="mute">Vérifie le relevé, puis valide : le comptable reçoit par mail le PDF des heures, absences et retards, les congés et les notes de frais du ${esc(fmtD(r.per.du))} au ${esc(fmtD(r.per.au))}.</small>
+      <small class="mute">Vérifie le relevé, puis valide : ton Yahoo Mail s'ouvre avec le PDF des heures, absences et retards, les congés et les notes de frais pour le comptable, du ${esc(fmtD(r.per.du))} au ${esc(fmtD(r.per.au))}.</small>
       <div class="f" style="margin-top:8px"><label for="py-mail">E-mail du comptable</label><input id="py-mail" type="email" value="${esc(c.email || '')}" placeholder="Adresse du cabinet pour les salaires"></div>
       <b>Heures au-delà de 35 h par semaine</b>
       ${HS.length ? HS.map((p) => `<label style="display:flex;gap:10px;align-items:center;margin:6px 0"><input type="checkbox" data-pyhs="${esc(rlFirst(p.nom))}"${A[rlFirst(p.nom)] ? ' checked' : ''} style="width:22px;height:22px"><span>${esc(p.nom)} : ${rlH(p.hs)} — déclarer en heures sup</span></label>`).join('') + '<small class="mute">Non coché = pas déclaré au comptable. Rien n\'est déclaré sans ton accord.</small>' : '<p class="mute" style="margin:4px 0">Aucune.</p>'}
       <b style="display:block;margin-top:8px">Congés acceptés</b>${CG.length ? CG.map((x) => `<div><small>${esc(pyNom(x.qui))} : ${esc(x.type || 'Congé')} du ${esc(fmtD(x.du))} au ${esc(fmtD(x.au))}</small></div>`).join('') : '<p class="mute" style="margin:4px 0">Aucun.</p>'}
       <b style="display:block;margin-top:8px">Notes de frais</b>${Object.keys(FT).length ? Object.entries(FT).map(([n, v]) => `<div><small>${esc(n)} : ${pyEur(v)} TTC</small></div>`).join('') : '<p class="mute" style="margin:4px 0">Aucune.</p>'}
-      <button class="btn p w" type="button" data-pysend style="margin-top:10px;min-height:52px"${/@/.test(c.email || '') ? '' : ' disabled'}>✅ Valider et envoyer au comptable</button>
+      <button class="btn p w" type="button" data-pysend style="margin-top:10px;min-height:52px"${/@/.test(c.email || '') ? '' : ' disabled'}>✅ Valider et envoyer depuis Yahoo</button>
       ${!/@/.test(c.email || '') ? '<small class="mute">Indique d\'abord l\'e-mail du comptable.</small>' : ''}
-      ${sent ? `<p style="margin:8px 0 0">${sent.statut === 'erreur' ? '⚠️ Envoi impossible : ' + esc(sent.erreur || '') : '✅ Envoyé le ' + new Date(sent.t).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + ' à ' + esc(sent.to)}</p>` : ''}</div>`;
+      ${sent ? `<p style="margin:8px 0 0">${sent.statut === 'erreur' ? '⚠️ Envoi impossible : ' + esc(sent.erreur || '') : '✅ Préparé dans Yahoo Mail le ' + new Date(sent.t).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + ' à ' + esc(sent.to)}</p>` : ''}</div>`;
   }
   async function pySend(btn) {
     const c = pyC || {}, to = String(c.email || '').trim(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return toast('E-mail du comptable');
@@ -1911,11 +1911,13 @@
       + '\n\nHeures supplémentaires : ' + (hs.length ? '\n' + hs.map((p) => '• ' + p.nom + ' : ' + rlH(p.hs)).join('\n') : 'aucune.')
       + '\n\nCordialement,\nAndré Filipe GOUVEIA DA SILVA\nPrésident – AS CLIMVENTIL\n06 99 09 58 97';
     try {
-      await db.doc('config/paie_' + r.per.au).set({ to, texte, pdf: btoa(b), nom: 'Releve heures ' + res.mo + ' AS CLIMVENTIL.pdf', sujet: 'AS CLIMVENTIL – Éléments de paie ' + res.mo, statut: 'a_envoyer', t: Date.now() });
-      await db.doc('config/paie').set({ envois: { [r.per.au]: { t: Date.now(), to, statut: 'envoi' } } }, { merge: true });
+      const sujet = 'AS CLIMVENTIL – Éléments de paie ' + res.mo;
+      try { await navigator.clipboard.writeText(to); } catch (e) {}
+      await db.doc('config/paie').set({ envois: { [r.per.au]: { t: Date.now(), to, statut: 'yahoo' } } }, { merge: true });
       db.doc('config/releve').set({ imprime: r.per.au.slice(0, 7) }, { merge: true }).catch(() => {});
-      toast('Envoi au comptable en cours…');
-    } catch (e) { btn.disabled = false; toast('Envoi impossible'); }
+      alert('Choisis Yahoo Mail : le PDF et le texte sont prêts.\n\nL\'adresse du comptable (' + to + ') est copiée : appuie longtemps dans « À » puis « Coller », et envoie.');
+      await dl.save({ filename: 'Releve heures ' + res.mo + ' AS CLIMVENTIL.pdf', data: new Blob([res.out], { type: 'application/pdf' }), text: texte, subject: sujet });
+    } catch (e) { btn.disabled = false; if (String(e && e.message) !== 'reserve') toast('Envoi impossible'); }
   }
   document.addEventListener('change', async (e) => {
     const t = e.target; if (!owner || !db || !t) return;
