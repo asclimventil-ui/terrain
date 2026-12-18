@@ -32,8 +32,12 @@
   window.__espaceUrl = (k) => URL0 + k;
 
   // fenêtre de partage du lien
-  function sharePanel(k, c) {
-    const msg = `Bonjour${c.contact ? ' ' + c.contact : ''},\n\nVoici votre espace AS CLIMVENTIL : vos documents, votre entretien, une demande de devis ou un dépannage en un appui.\n\n📲 ${URL0 + k}\n\nAjoutez-le sur l'écran d'accueil de votre téléphone pour nous joindre facilement.\n\nAndré – AS CLIMVENTIL\n06 99 09 58 97`;
+  function sharePanel(k, c, kind) {
+    const bj = `Bonjour${c.contact ? ' ' + c.contact : ''},\n\n`, fin = `\n\nAndré – AS CLIMVENTIL\n06 99 09 58 97`;
+    const inst = `📲 Pour l'avoir comme une appli sur votre téléphone :\n• iPhone : ouvrez le lien avec Safari, puis Partager → « Sur l'écran d'accueil ».\n• Android : ouvrez le lien avec Chrome, puis « Installer l'appli ».`;
+    const msg = kind === 'contrat'
+      ? `${bj}Merci pour votre accord ! Votre contrat d'entretien AS CLIMVENTIL est prêt, avec votre prix déjà calculé. Vous pouvez le lire, le signer avec le doigt sur votre téléphone, puis le télécharger ou l'imprimer :\n\n✍️ ${URL0 + k}\n\nCe lien est aussi votre espace client : rappel d'entretien, dépannage, documents.\n\n${inst}${fin}`
+      : `${bj}Voici votre espace AS CLIMVENTIL : vos documents, votre entretien, une demande de devis ou un dépannage en un appui.\n\n📲 ${URL0 + k}\n\n${inst}${fin}`;
     const o = document.createElement('div'); o.id = 'es-ov';
     o.style.cssText = 'position:fixed;inset:0;z-index:9000;background:var(--bg,#0f1115);color:var(--ink,#fff);overflow:auto;padding:14px';
     o.innerHTML = `<div style="max-width:640px;margin:0 auto"><div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><button class="btn" type="button" data-esx>‹ Fermer</button><h2 style="flex:1;margin:0;font-size:22px">📲 Espace client</h2></div>
@@ -43,9 +47,9 @@
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
       <button class="btn p" type="button" data-eswa="${esc(c.tel || '')}">🟢 WhatsApp</button><button class="btn" type="button" data-essms="${esc(c.tel || '')}">💬 SMS</button>
       <button class="btn" type="button" data-esmail="${esc(c.email || '')}">✉ Mail</button><button class="btn" type="button" data-escp>📋 Copier le lien</button></div></div>`;
-    document.body.appendChild(o); o._k = k;
+    document.body.appendChild(o); o._k = k; o._sub = kind === 'contrat' ? 'Votre contrat d\'entretien AS CLIMVENTIL à signer' : 'Votre espace AS CLIMVENTIL';
   }
-  window.__espaceShare = async (c) => { try { const k = await espaceFor(c); sharePanel(k, c); } catch (e) { toast(e.message || 'Impossible'); } };
+  window.__espaceShare = async (c, kind) => { try { const k = await espaceFor(c); sharePanel(k, c, kind); } catch (e) { toast(e.message || 'Impossible'); } };
 
   // page « Demandes des clients »
   let unsub = null, dm = [], esp = [], ins = [];
@@ -100,7 +104,7 @@
     const nv = dm.filter((d) => d.statut === 'nouveau');
     box.innerHTML = `<p class="mute">Ce que les clients envoient depuis l'appli AS CLIMVENTIL (ouverte à tous, avec l'assistant 🤖) : rendez-vous à confirmer, dépannages, devis, avis. Un rendez-vous confirmé va dans ton planning. Lien de l'appli à partager : <a href="https://asclimventil-ui.github.io/terrain/client.html" target="_blank" rel="noopener">asclimventil-ui.github.io/terrain/client.html</a>.</p>`
       + (dm.length ? (nv.length ? `<div class="px-gh">À traiter <span class="px-n">${nv.length}</span></div>` + nv.map(card).join('') : '') + (dm.length > nv.length ? `<details class="px-gr"><summary class="px-gh">Traitées <span class="px-n">${dm.length - nv.length}</span></summary>${dm.filter((d) => d.statut !== 'nouveau').map(card).join('')}</details>` : '') : '<div class="empty">Aucune demande pour l\'instant.</div>')
-      + `${insHtml()}<details class="px-gr"><summary class="px-gh">Espaces clients <span class="px-n">${esp.length}</span></summary>${esp.map((e) => `<div class="px-it"><b>${esc(e.nom)}</b>${e.adresse ? `<small>📍 ${esc(e.adresse)}</small>` : ''}<small>${e.entretien ? '🛠 Entretien : ' + esc(e.entretien.split('-').reverse().join('/')) + (e.contrat ? ' (contrat)' : '') : ''}${e.actif ? '' : ' · ⛔ coupé'}</small><div class="row"><button class="btn" type="button" data-essh="${esc(e.id)}">📲 Envoyer le lien</button><button class="btn" type="button" data-esoff="${esc(e.id)}">${e.actif ? '⛔ Couper l\'accès' : '✅ Rouvrir'}</button></div></div>`).join('')}</details>`;
+      + `${insHtml()}<details class="px-gr"><summary class="px-gh">Espaces clients <span class="px-n">${esp.length}</span></summary>${esp.map((e) => `<div class="px-it"><b>${esc(e.nom)}</b>${e.adresse ? `<small>📍 ${esc(e.adresse)}</small>` : ''}<small>${e.entretien ? '🛠 Entretien : ' + esc(e.entretien.split('-').reverse().join('/')) + (e.contrat ? ' (contrat)' : '') : ''}${e.offre ? (e.offre.signe ? ' · ✍️ contrat signé le ' + esc(String(e.offre.signe).split('-').reverse().join('/')) : ' · ✍️ contrat à signer') : ''}${e.actif ? '' : ' · ⛔ coupé'}</small><div class="row"><button class="btn" type="button" data-essh="${esc(e.id)}">📲 Envoyer le lien</button><button class="btn" type="button" data-esoff="${esc(e.id)}">${e.actif ? '⛔ Couper l\'accès' : '✅ Rouvrir'}</button></div></div>`).join('')}</details>`;
   }
   window.__dmPage = (box) => {
     if (unsub) unsub();
@@ -117,7 +121,7 @@
     const o = $('#es-ov'), m = o && $('#es-msg', o) ? $('#es-msg', o).value : '';
     if (t.dataset.eswa !== undefined) { const n = waNum(t.dataset.eswa); location.href = 'https://wa.me/' + (n || '') + '?text=' + encodeURIComponent(m); return; }
     if (t.dataset.essms !== undefined) { location.href = 'sms:' + (t.dataset.essms || '').replace(/\s/g, '') + (/iphone|ipad/i.test(navigator.userAgent) ? '&' : '?') + 'body=' + encodeURIComponent(m); return; }
-    if (t.dataset.esmail !== undefined) { location.href = 'mailto:' + encodeURIComponent(t.dataset.esmail || '') + '?subject=' + encodeURIComponent('Votre espace AS CLIMVENTIL') + '&body=' + encodeURIComponent(m); return; }
+    if (t.dataset.esmail !== undefined) { location.href = 'mailto:' + encodeURIComponent(t.dataset.esmail || '') + '?subject=' + encodeURIComponent((o && o._sub) || 'Votre espace AS CLIMVENTIL') + '&body=' + encodeURIComponent(m); return; }
     if (t.dataset.escp !== undefined) { try { await navigator.clipboard.writeText(URL0 + o._k); toast('Lien copié'); } catch (er) { toast('Copie impossible'); } return; }
     if (t.dataset.dmst) { const d = dm.find((x) => x.id === t.dataset.dmst); if (d) await fs().doc('demandesClients/' + d.id).update({ statut: d.statut === 'nouveau' ? 'traité' : 'nouveau', traite: Date.now() }).catch(() => toast('Impossible')); return; }
     if (t.dataset.dmok) { const d = dm.find((x) => x.id === t.dataset.dmok); if (d) { t.disabled = true; try { await confirmRdv(d); } catch (er) { toast('Impossible : ' + (er.message || er)); } t.disabled = false; } return; }
@@ -127,7 +131,7 @@
       if (dd && dd.medias) { try { const r = await firebase.storage().ref('devisClients/' + dd.id).listAll(); await Promise.all(r.items.map((x) => x.delete())); } catch (er) { console.warn(er); } delete medC[dd.id]; }
       await fs().doc('demandesClients/' + t.dataset.dmdel).delete().catch(() => toast('Impossible')); return; }
     if (t.dataset.dmimg) { const [id, i] = t.dataset.dmimg.split(':'); const d = dm.find((x) => x.id === id); if (!d) return; const v = document.createElement('div'); v.style.cssText = 'position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.95);display:flex;align-items:center;justify-content:center'; v.innerHTML = `<img src="${d.photos[+i]}" alt="" style="max-width:100%;max-height:100%">`; v.onclick = () => v.remove(); document.body.appendChild(v); return; }
-    if (t.dataset.essh) { const e2 = esp.find((x) => x.id === t.dataset.essh); if (e2) sharePanel(e2.id, { client: e2.nom, contact: e2.contact, tel: e2.tel, email: e2.email }); return; }
+    if (t.dataset.essh) { const e2 = esp.find((x) => x.id === t.dataset.essh); if (e2) sharePanel(e2.id, { client: e2.nom, contact: e2.contact, tel: e2.tel, email: e2.email }, e2.offre && !e2.offre.signe ? 'contrat' : ''); return; }
     if (t.dataset.esoff) { const e2 = esp.find((x) => x.id === t.dataset.esoff); if (e2) await fs().doc('espaces/' + e2.id).update({ actif: !e2.actif }).catch(() => toast('Impossible')); }
   });
 })();

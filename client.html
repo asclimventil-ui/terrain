@@ -64,6 +64,8 @@ details.pl summary{cursor:pointer;font-weight:700;color:var(--dk)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.chips button{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:9px 13px;font:inherit;font-size:14px;font-weight:600;color:var(--ink);cursor:pointer}.chips button.on{background:var(--dk);border-color:var(--dk);color:#fff}
 .pc{border:1.5px solid var(--line);border-radius:14px;padding:12px;margin:0 0 10px}.pc .ph{grid-template-columns:repeat(3,1fr)}
 select{width:100%;font:inherit;font-size:16px;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);margin:6px 0 8px}
+.sg-doc{background:#fff;color:#111;border:1px solid var(--line);border-radius:14px;padding:18px;font-size:14px;line-height:1.45;margin:12px 0}.sg-doc h2{font-size:18px;text-align:center;margin:12px 0 2px}.sg-doc h3{font-size:14px;margin:14px 0 4px;color:#0b4f8a}.sg-doc table{width:100%;border-collapse:collapse;margin:6px 0}.sg-doc td{border:1px solid #ccd;padding:6px 8px}.sg-doc td:last-child{text-align:right;white-space:nowrap}.sg-pad{width:100%;height:190px;background:#fff;border:2px dashed #9ab;border-radius:12px;touch-action:none;display:block}.sg-sig{display:flex;gap:12px;margin-top:16px}.sg-sig>div{flex:1;border:1px solid #ccd;border-radius:8px;padding:8px;min-height:110px}.sg-sig img{max-width:100%;max-height:90px;display:block;margin-top:4px}
+@media print{body.prt>*{display:none!important}body.prt #sg-print{display:block!important}#sg-print .sg-doc{border:0;padding:0;margin:0;font-size:12px}@page{margin:14mm}}
 </style>
 </head>
 <body>
@@ -171,6 +173,7 @@ select{width:100%;font:inherit;font-size:16px;padding:12px;border:1.5px solid va
         h += '<div class="card ent' + (due ? ' due' : '') + '"><h2>🛠 Mon entretien</h2><p style="margin:0 0 10px">' + (d < 0 ? 'Votre entretien annuel est à faire (prévu le ' + fmtD(E.entretien) + ').' : due ? 'Votre entretien annuel arrive : le ' + fmtD(E.entretien) + '.' : 'Prochain entretien conseillé : <b>' + fmtD(E.entretien) + '</b>.') + (E.contrat ? '<br><small class="mute">Contrat d\'entretien AS CLIMVENTIL</small>' : '') + '</p>'
           + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn p" type="button" data-go="entretien" style="flex:1">Prendre rendez-vous</button><button class="btn" type="button" data-ics style="flex:1">📅 Me le rappeler</button></div></div>';
       }
+      if (E.offre) { var sg0 = sgSigne(); h += '<div class="card" style="border:2px solid ' + (sg0 ? '#1b8a3a' : '#ea8a00') + '"><h2 style="margin-top:0">' + (sg0 ? '✅ Mon contrat d\'entretien' : '✍️ Votre contrat d\'entretien est prêt') + '</h2><p style="margin:0 0 10px">' + (sg0 ? 'Signé le ' + fmtD(sg0.d) + '. ' : '') + (+E.offre.ui) + ' unité(s) intérieure(s) + ' + (+E.offre.gr) + ' groupe(s) extérieur(s) : <b>' + sgEur(E.offre.ttc) + ' TTC / an</b>, 4e année offerte.</p><button class="btn p w" type="button" data-sg>' + (sg0 ? '📄 Voir / télécharger le contrat' : '✍️ Lire et signer le contrat') + '</button></div>'; }
     } else {
       h += '<div class="card"><h1>Bienvenue chez AS CLIMVENTIL</h1><p class="mute" style="margin:0">Installation, dépannage et entretien de climatisation et VMC, toutes marques, en Île-de-France et jusqu\'à 2 h de Paris. Envoyez votre demande ici, on vous répond vite.</p></div>';
     }
@@ -600,6 +603,74 @@ select{width:100%;font:inherit;font-size:16px;padding:12px;border:1.5px solid va
   });
   var info = db.doc('public/info').get().then(function (s) { INFO = s.exists ? s.data() : {}; }).catch(function () {});
   // fenêtre « C'est l'heure de votre entretien » : 30 jours avant la date, une fois par jour
+  /* ---------- contrat d'entretien préparé par André : lu, signé au doigt, téléchargé / imprimé ---------- */
+  var SG_K = function () { return 'asc_sig_' + K; };
+  var sgEur = function (n) { n = Math.round((+n || 0) * 100) / 100; return n.toLocaleString('fr-FR', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' €'; };
+  var sgSigne = function () { var o = E && E.offre; if (!o) return null; if (o.signe && o.sig) return { nom: o.nom || '', sig: o.sig, d: o.signe }; var l = null; try { l = JSON.parse(LS.get(SG_K()) || 'null'); } catch (e) {} return l && l.ref === o.ref ? l : null; };
+  var sgDrawn = false;
+  function sgDoc(o, s) {
+    var ui = +o.ui || 0, gr = +o.gr || 0, pl = function (n, a, b) { return n + ' ' + (n > 1 ? b : a); };
+    return '<div class="sg-doc"><div style="display:flex;gap:10px;align-items:center"><img src="logo.png" alt="" style="width:54px;height:54px;object-fit:contain"><div><b>AS CLIMVENTIL</b><br><small>SASU au capital de 30 000 € · 3 rue du Mont Cassin, 94480 Ablon-sur-Seine<br>SIRET 895 116 002 00018 · TVA FR18895116002<br>06 99 09 58 97 · asclimventil@yahoo.com</small></div></div>'
+      + '<h2>CONTRAT D\'ENTRETIEN DE CLIMATISATION</h2><p style="text-align:center;margin:0"><small>N° ' + esc(o.ref || '') + ' · établi le ' + fmtD(o.debut) + '</small></p>'
+      + '<h3>Le client</h3><p style="margin:0">' + esc(E.nom || '') + (E.adresse ? '<br>' + esc(E.adresse) : '') + (E.tel ? '<br>Tél. ' + esc(E.tel) : '') + (E.email ? ' · ' + esc(E.email) : '') + '</p>'
+      + '<h3>1. Installation entretenue</h3><p style="margin:0">' + pl(ui, 'unité intérieure', 'unités intérieures') + ' et ' + pl(gr, 'groupe extérieur', 'groupes extérieurs') + ', toutes marques.</p>'
+      + '<h3>2. À chaque visite (1 visite par an)</h3><ul style="margin:0;padding-left:18px">' + ['Nettoyage et désinfection des filtres et de la batterie', 'Nettoyage du groupe extérieur', 'Contrôle des pressions et de l\'étanchéité du circuit', 'Vérification de l\'évacuation des condensats', 'Contrôle électrique et des sécurités', 'Test complet de fonctionnement', 'Rapport d\'entretien envoyé dans votre appli'].map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>'
+      + '<h3>3. Prix</h3><table><tr><td>Entretien annuel</td><td>' + sgEur(o.ht) + ' HT</td></tr><tr><td>TVA ' + (+o.tva || 10) + ' %</td><td>' + sgEur((+o.ttc || 0) - (+o.ht || 0)) + '</td></tr><tr><td><b>Total par an</b></td><td><b>' + sgEur(o.ttc) + ' TTC</b></td></tr><tr><td>4e année</td><td><b>OFFERTE</b></td></tr></table>'
+      + '<p style="margin:0">Soit ' + sgEur(o.ttc * 3) + ' TTC pour 4 ans d\'entretien au lieu de ' + sgEur(o.ttc * 4) + '. Prix bloqué pendant 4 ans.</p>'
+      + '<h3>4. Durée et paiement</h3><p style="margin:0">Engagement de 3 ans à partir de la signature ; la 4e année d\'entretien est offerte. L\'entretien est payé chaque année avant la visite. La date de chaque visite est fixée ensemble ; l\'appli AS CLIMVENTIL vous prévient quand c\'est le moment.</p>'
+      + '<h3>5. En cas de panne</h3><p style="margin:0">Intervention prioritaire. Les dépannages, pièces et fluide frigorigène ne sont pas compris dans le contrat : ils font l\'objet d\'un devis.</p>'
+      + '<h3>6. Droit de rétractation</h3><p style="margin:0">Vous pouvez changer d\'avis pendant 14 jours après la signature, sans frais et sans justification, en nous prévenant par mail, courrier ou téléphone (articles L221-18 et suivants du Code de la consommation).</p>'
+      + '<div class="sg-sig"><div><small>Le client — « Lu et approuvé, bon pour accord »</small>' + (s ? '<br><b>' + esc(s.nom) + '</b><br><small>Signé le ' + fmtD(s.d) + '</small><img src="' + esc(s.sig) + '" alt="Signature">' : '<br><small class="mute">Signature ci-dessous</small>') + '</div><div><small>AS CLIMVENTIL</small><br><b>André Filipe GOUVEIA DA SILVA</b><br><small>Président</small></div></div></div>';
+  }
+  function sgPage() {
+    var o = E && E.offre; if (!o) return home(); mode = 'sg'; var s = sgSigne();
+    app.innerHTML = '<button class="btn" type="button" data-home>‹ Retour</button>'
+      + (s ? '<div class="card" style="background:#e8f5e9;border-color:#a5d6a7;margin-top:10px"><b>✅ Contrat signé le ' + fmtD(s.d) + '</b><p class="mute" style="margin:4px 0 0">Merci ! Pour garder une copie, appuyez sur « Télécharger / imprimer », puis choisissez « Enregistrer en PDF » ou votre imprimante.</p></div>'
+        : '<div class="card" style="margin-top:10px"><h1 style="margin-top:0">✍️ Votre contrat d\'entretien</h1><p class="mute" style="margin:0">Votre prix est déjà calculé. Lisez le contrat, puis signez avec le doigt en bas de la page.</p></div>')
+      + sgDoc(o, s)
+      + (s ? '' : '<div class="card"><h2 style="margin-top:0">✍️ Signature</h2><label class="l" for="sg-n">Nom et prénom *</label><input id="sg-n" autocomplete="name" value="' + esc(E.contact || E.nom || '') + '">'
+        + '<label style="display:flex;gap:10px;align-items:flex-start;margin:12px 0"><input type="checkbox" id="sg-ok" style="width:24px;height:24px;flex:none"><span>J\'ai lu le contrat et je l\'accepte (bon pour accord).</span></label>'
+        + '<p class="mute" style="margin:0 0 6px">Signez dans le cadre avec le doigt :</p><canvas id="sg-pad" class="sg-pad"></canvas>'
+        + '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" type="button" data-sgclr style="flex:1">Effacer</button><button class="btn p" type="button" data-sgok style="flex:2">✍️ Signer le contrat</button></div><p id="sg-st" class="mute" style="margin:8px 0 0"></p></div>')
+      + '<button class="btn w" type="button" data-sgp style="margin-top:10px">🖨️ Télécharger / imprimer le contrat</button>';
+    window.scrollTo(0, 0); if (!s) sgPad();
+  }
+  function sgPad() {
+    var c = document.getElementById('sg-pad'); if (!c) return; var r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr); var x = c.getContext('2d'); x.scale(dpr, dpr);
+    x.lineWidth = 2.6; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#0b2a6b'; sgDrawn = false;
+    var on = false, p = function (e) { var b = c.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+    c.onpointerdown = function (e) { on = true; try { c.setPointerCapture(e.pointerId); } catch (er) {} var a = p(e); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(a[0] + 0.1, a[1] + 0.1); x.stroke(); sgDrawn = true; e.preventDefault(); };
+    c.onpointermove = function (e) { if (!on) return; var a = p(e); x.lineTo(a[0], a[1]); x.stroke(); e.preventDefault(); };
+    c.onpointerup = c.onpointercancel = function () { on = false; };
+  }
+  function sgImg() { var c = document.getElementById('sg-pad'), o = document.createElement('canvas'); o.width = 600; o.height = Math.round(600 * c.height / c.width) || 200; var x = o.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, o.width, o.height); x.drawImage(c, 0, 0, o.width, o.height); return o.toDataURL('image/png'); }
+  function sgSend(btn) {
+    var st = document.getElementById('sg-st'), n = document.getElementById('sg-n').value.trim(), o = E.offre;
+    if (n.length < 2) { st.textContent = 'Indiquez votre nom et prénom.'; return; }
+    if (!document.getElementById('sg-ok').checked) { st.textContent = 'Cochez « J\'ai lu le contrat et je l\'accepte ».'; return; }
+    if (!sgDrawn) { st.textContent = 'Signez dans le cadre avec le doigt.'; return; }
+    var sig = sgImg(), d = iso(new Date()); btn.disabled = true; st.textContent = 'Envoi de la signature…';
+    sendDemande({ type: 'message', nom: n, tel: E.tel || '', email: E.email || '', adresse: E.adresse || '', photos: [sig],
+      texte: '✍️ CONTRAT D\'ENTRETIEN SIGNÉ – n° ' + (o.ref || '') + ' – ' + (+o.ui) + ' UI + ' + (+o.gr) + ' groupe(s), ' + sgEur(o.ttc) + ' TTC/an (' + sgEur(o.ht) + ' HT), 3 ans + 4e année offerte. Signé par ' + n + ' le ' + fmtD(d) + '.' })
+      .then(function () { LS.set(SG_K(), JSON.stringify({ ref: o.ref, nom: n, sig: sig, d: d })); sgPage(); })
+      .catch(function () { btn.disabled = false; st.textContent = 'Envoi impossible, vérifiez votre connexion et réessayez.'; });
+  }
+  function sgPrint() {
+    var o = E && E.offre; if (!o) return;
+    if (nativeApp) { window.open('https://asclimventil-ui.github.io/terrain/client.html?k=' + K + '#signature', '_blank'); return; }
+    var p = document.getElementById('sg-print'); if (!p) { p = document.createElement('div'); p.id = 'sg-print'; p.style.display = 'none'; document.body.appendChild(p); }
+    p.innerHTML = sgDoc(o, sgSigne()); var t0 = document.title; document.title = 'Contrat entretien AS CLIMVENTIL ' + (o.ref || '');
+    var fin = function () { document.body.classList.remove('prt'); document.title = t0; window.removeEventListener('afterprint', fin); };
+    window.addEventListener('afterprint', fin); document.body.classList.add('prt'); setTimeout(function () { window.print(); }, 300); setTimeout(fin, 120000);
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-sg],[data-sgclr],[data-sgok],[data-sgp]'); if (!t) return;
+    if (t.hasAttribute('data-sg')) return sgPage();
+    if (t.hasAttribute('data-sgclr')) return sgPad();
+    if (t.hasAttribute('data-sgok')) return sgSend(t);
+    sgPrint();
+  });
   function entPop() {
     if (!E || !E.entretien || mode) return; var d = days(E.entretien); if (d > 30) return;
     var k = 'asc_entpop_' + new Date().toISOString().slice(0, 10); if (LS.get(k)) return; LS.set(k, '1');
@@ -615,7 +686,7 @@ select{width:100%;font:inherit;font-size:16px;padding:12px;border:1.5px solid va
     o.addEventListener('click', function (e) { var t = e.target.closest('[data-epgo],[data-epx]'); if (!t && e.target !== o) return; o.remove(); if (t && t.hasAttribute('data-epgo')) form('entretien'); });
   }
   var esp = K ? db.doc('espaces/' + K).get().then(function (s) { E = s.exists && s.data().actif ? s.data() : null; }).catch(function () { E = null; }) : Promise.resolve();
-  Promise.all([info, esp]).then(function () { if (nativeApp) notifInstall(ios ? 'appli iPhone' : 'Play Store'); else if (standalone) notifInstall(ios ? 'iPhone, écran d\'accueil' : 'écran d\'accueil'); var h = location.hash; home(); if (h === '#assistant') aiPage(); else if (/^#(depannage|devis|entretien)$/.test(h)) form(h.slice(1)); else if (h === '#contrat') contrat(); setTimeout(entPop, 1200); });
+  Promise.all([info, esp]).then(function () { if (nativeApp) notifInstall(ios ? 'appli iPhone' : 'Play Store'); else if (standalone) notifInstall(ios ? 'iPhone, écran d\'accueil' : 'écran d\'accueil'); var h = location.hash; home(); if (h === '#assistant') aiPage(); else if (/^#(depannage|devis|entretien)$/.test(h)) form(h.slice(1)); else if (h === '#contrat') contrat(); else if (E && E.offre && (h === '#signature' || !sgSigne())) sgPage(); setTimeout(entPop, 1200); });
 })();
 </script>
 </body>

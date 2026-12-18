@@ -1552,8 +1552,8 @@
   const oeTTC = (p) => Math.round(oeHT(p) * (1 + num(oeT().tva) / 100) * 100) / 100;
   const oeE = (n) => (Math.round(n * 100) / 100).toLocaleString('fr-FR', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' €';
   const oeCiv = (p) => String(p.civ || p.nom || '').trim();
-  const oeSms = (p) => `Bonjour ${oeCiv(p)}, c'est André d'AS CLIMVENTIL. Pour que votre climatisation reste efficace et dure longtemps, je vous propose un contrat d'entretien : ${oeE(oeTTC(p))} TTC par an pour ${p.ui} unité${p.ui > 1 ? 's' : ''} intérieure${p.ui > 1 ? 's' : ''} et ${p.gr} groupe${p.gr > 1 ? 's' : ''} extérieur${p.gr > 1 ? 's' : ''}, et la 4e année est OFFERTE (engagement 3 ans). Prix bloqué 4 ans et intervention prioritaire en cas de panne. Intéressé ? Répondez simplement à ce message. André – 06 99 09 58 97`;
-  const oeMail = (p) => `Bonjour ${oeCiv(p)},\n\nNous avons installé ou entretenu votre climatisation et nous vous remercions de votre confiance.\n\nUne climatisation entretenue chaque année consomme moins, souffle un air plus sain et dure plus longtemps. Nous vous proposons notre contrat d'entretien :\n\n• Votre installation : ${p.ui} unité${p.ui > 1 ? 's' : ''} intérieure${p.ui > 1 ? 's' : ''} et ${p.gr} groupe${p.gr > 1 ? 's' : ''} extérieur${p.gr > 1 ? 's' : ''}\n• Entretien complet une fois par an : ${oeE(oeTTC(p))} TTC (${oeE(oeHT(p))} HT)\n• Engagement 3 ans : la 4e année est OFFERTE (vous économisez ${oeE(oeTTC(p))})\n• Prix bloqué pendant 4 ans\n• Intervention prioritaire en cas de panne\n\nPour en profiter, répondez simplement à ce mail ou appelez-moi au 06 99 09 58 97. Nous convenons ensemble de la date de la première visite.\n\nBien cordialement,\nAndré — AS CLIMVENTIL`;
+  const oeSms = (p) => `Bonjour ${oeCiv(p)}, c'est André d'AS CLIMVENTIL. Pour que votre climatisation reste efficace et dure longtemps, je vous propose un contrat d'entretien : ${oeE(oeTTC(p))} TTC par an pour ${p.ui} unité${p.ui > 1 ? 's' : ''} intérieure${p.ui > 1 ? 's' : ''} et ${p.gr} groupe${p.gr > 1 ? 's' : ''} extérieur${p.gr > 1 ? 's' : ''}, et la 4e année est OFFERTE (engagement 3 ans). Prix bloqué 4 ans et intervention prioritaire en cas de panne. Intéressé ? Répondez simplement à ce message. Notre appli : https://asclimventil-ui.github.io/terrain/client.html – André, 06 99 09 58 97`;
+  const oeMail = (p) => `Bonjour ${oeCiv(p)},\n\nNous avons installé ou entretenu votre climatisation et nous vous remercions de votre confiance.\n\nUne climatisation entretenue chaque année consomme moins, souffle un air plus sain et dure plus longtemps. Nous vous proposons notre contrat d'entretien :\n\n• Votre installation : ${p.ui} unité${p.ui > 1 ? 's' : ''} intérieure${p.ui > 1 ? 's' : ''} et ${p.gr} groupe${p.gr > 1 ? 's' : ''} extérieur${p.gr > 1 ? 's' : ''}\n• Entretien complet une fois par an : ${oeE(oeTTC(p))} TTC (${oeE(oeHT(p))} HT)\n• Engagement 3 ans : la 4e année est OFFERTE (vous économisez ${oeE(oeTTC(p))})\n• Prix bloqué pendant 4 ans\n• Intervention prioritaire en cas de panne\n\nPour en profiter, répondez simplement à ce mail ou appelez-moi au 06 99 09 58 97. Nous convenons ensemble de la date de la première visite.\n\n📲 Notre appli AS CLIMVENTIL (rendez-vous, dépannage, rappel d'entretien) :\n• Android : https://play.google.com/store/apps/details?id=fr.asclimventil.client\n• iPhone : https://asclimventil-ui.github.io/terrain/client.html (ouvrir avec Safari, puis Partager → « Sur l'écran d'accueil »)\n\nBien cordialement,\nAndré — AS CLIMVENTIL`;
   async function oeSave(fn) { const c = JSON.parse(JSON.stringify(oeCfg || { tarifs: OE_DEF, prospects: [] })); fn(c); c.maj = Date.now(); oeCfg = c; await db.doc('config/offreEntretien').set(c); }
   P.offreent = { t: 'Offre contrat d\'entretien', ic: '💶', d: 'Clients particuliers à qui proposer un entretien : 3 ans payés, 4e année offerte', own: 1, custom: 1 };
   CUSTOM.offreent = () => {
@@ -1581,7 +1581,7 @@
       if (st === 'o' && !p.contrat) {
         try { const r = await db.collection('contrats').add({ client: p.nom, adresse: p.adr || '', tel: p.tel || '', equip: p.ui + ' unité(s) intérieure(s) + ' + p.gr + ' groupe(s) extérieur(s) — contrat 3 ans + 4e année offerte', freq: '12 mois', montant: oeHT(p), debut: today(), cree: Date.now() });
           await oeSave((c) => { c.prospects[i].contrat = r.id; }); toast('Contrat créé dans « Contrats d\'entretien »');
-          if (window.__espaceFor) { try { const cc = { client: p.nom, contact: p.civ || '', tel: p.tel || '', email: p.email || '', adresse: p.adr || '' }; const k = await window.__espaceFor(cc, { date: today(), contrat: true }); await db.doc('contrats/' + r.id).update({ espace: k }); if (window.__espaceShare) window.__espaceShare(cc); } catch (er2) {} }
+          if (window.__espaceFor) { try { const cc = { client: p.nom, contact: p.civ || '', tel: p.tel || '', email: p.email || '', adresse: p.adr || '' }; const k = await window.__espaceFor(cc, { date: today(), contrat: true }); const ref = 'CE-' + today().slice(0, 4) + '-' + r.id.slice(0, 5).toUpperCase(); await db.doc('contrats/' + r.id).update({ espace: k, ref }); await db.doc('espaces/' + k).set({ offre: { ui: num(p.ui), gr: num(p.gr), ht: oeHT(p), ttc: oeTTC(p), tva: num(oeT().tva), debut: today(), ref, contrat: r.id } }, { merge: true }); if (window.__espaceShare) window.__espaceShare(cc, 'contrat'); } catch (er2) {} }
         } catch (er) { toast('Contrat non créé'); }
       }
       CUSTOM.offreent();
@@ -1619,6 +1619,26 @@
         try { localStorage.setItem(k, '1'); } catch (e) {}
       } catch (e) {}
     }, 8000);
+  })(0);
+  // contrats signés au doigt dans l'appli client : la signature arrive dans « Demandes des clients »,
+  // on la range dans l'espace du client (il retrouve son contrat signé) et dans le contrat
+  (function sgSync(n) {
+    setTimeout(async () => {
+      if (!owner || !db) return n < 12 && sgSync(n + 1);
+      try {
+        const es = await db.collection('espaces').get();
+        for (const d of es.docs) {
+          const o = d.data().offre; if (!o || o.signe || !o.ref) continue;
+          const q = await db.collection('demandesClients').where('k', '==', d.id).get();
+          const s = q.docs.map((x) => x.data()).filter((x) => /^✍️ CONTRAT D'ENTRETIEN SIGNÉ/.test(x.texte || '') && String(x.texte).includes(o.ref) && (x.photos || [])[0]).sort((a, b) => (b.t || 0) - (a.t || 0))[0];
+          if (!s) continue;
+          const dt = iso(new Date(s.t || Date.now()));
+          await db.doc('espaces/' + d.id).update({ 'offre.signe': dt, 'offre.nom': s.nom || '', 'offre.sig': s.photos[0], maj: Date.now() });
+          if (o.contrat) await db.doc('contrats/' + o.contrat).update({ signe: dt, signePar: s.nom || '' }).catch(() => {});
+          toast('✍️ Contrat signé : ' + (s.nom || d.data().nom || ''));
+        }
+      } catch (e) { console.warn('sgSync', e); }
+    }, 9000);
   })(0);
   P.rappels = { t: 'Rappels clients', ic: '📣', d: 'Entretiens et contrôles à prévoir : message prêt à envoyer au client', own: 1, custom: 1 };
   CUSTOM.rappels = () => {
