@@ -459,7 +459,7 @@
     ['🏗️ Sur le chantier', ['chantiers', 'materiel', 'reserves', 'pv', 'frais']],
     ['🛠️ Technique', ['#fluides', '#hotlines', 'gaz', 'scan', 'calculs', 'stock', 'outillage', 'documents']],
   ];
-  const SAL_T = { epiremise: 'Mes EPI (signature)', taches: 'Mes tâches', pointage: 'Mes heures', conges: 'Demander un congé', docsal: 'Mes papiers', documents: 'Notices et documents', calculs: 'Charge en fluide', stock: 'Stock du camion' };
+  const SAL_T = { epiremise: 'Documents à signer', taches: 'Mes tâches', pointage: 'Mes heures', conges: 'Demander un congé', docsal: 'Mes papiers', documents: 'Notices et documents', calculs: 'Charge en fluide', stock: 'Stock du camion' };
   const SAL_H = { '#fluides': ['❄️', 'Registre fluides', 'fluides'], '#hotlines': ['🛠️', 'Aide au dépannage', 'hotlines'] };
   function renderMenu() {
     if (!owner) {
@@ -986,7 +986,8 @@
   const ER_MOTIFS = ['Première dotation', 'Remplacement (usure)', 'Remplacement (casse)', 'Remplacement (perte)', 'Complément'];
   const ER_ENG = ['les porter sur chaque chantier, pendant toute la durée du travail ;', 'en prendre soin et les garder sur moi, pas oubliés dans un camion ou sur un chantier ;', 'signaler le jour même à mon employeur tout EPI perdu, cassé ou usé, avec ce qui s\'est passé ;', 'restituer ces équipements en cas de départ de la société.'];
   const ER_PATRON = 'André Filipe GOUVEIA DA SILVA';
-  P.epiremise = { t: 'Remise des EPI signée', ic: '✍️', d: 'Le salarié coche « Lu et approuvé » et signe sur son téléphone, tu reçois le PDF signé', custom: 1 };
+  P.epiremise = { t: 'Documents et EPI à signer', ic: '✍️', d: 'Remise des EPI, comptes rendus, notes : le salarié coche « Lu et approuvé » et signe sur son téléphone, tu reçois le PDF signé', custom: 1 };
+  const erTitle = (x) => x.kind === 'doc' ? (x.titre || 'Document') : (x.motif || 'Remise d\'EPI') + ' du ' + fmtD(x.date);
   let erList = [], erOn = false, erForm = null;
   const erPending = () => owner ? 0 : erList.filter((x) => x.statut !== 'signe').length;
   const erT = (ms) => { if (!ms) return ''; const d = new Date(ms); return d.toLocaleDateString('fr-FR') + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
@@ -995,7 +996,7 @@
     const q = owner ? f.collection('interventions').where('epiRemise', '==', true) : f.collection('interventions').where('auteur', '==', uid).where('epiRemise', '==', true);
     q.onSnapshot((s) => { erList = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (b.cree || 0) - (a.cree || 0)); if (location.hash === '#plus/epiremise' && !sec.hidden && !erForm) CUSTOM.epiremise(); else refresh(); }, () => { erOn = false; });
   }
-  const erBanner = () => { const n = erPending(); return n ? `<button class="px-msg" type="button" data-pxgo="epiremise" style="width:100%;text-align:left;border:2px solid #1565c0;cursor:pointer"><b style="font-size:18px">✍️ ${n > 1 ? n + ' remises d\'EPI' : 'Une remise d\'EPI'} à signer</b><small>Le patron t'a remis des EPI. Vérifie la liste, coche « Lu et approuvé » et signe.</small></button>` : ''; };
+  const erBanner = () => { const n = erPending(); return n ? `<button class="px-msg" type="button" data-pxgo="epiremise" style="width:100%;text-align:left;border:2px solid #1565c0;cursor:pointer"><b style="font-size:18px">✍️ ${n > 1 ? n + ' documents' : 'Un document'} à signer</b><small>Lis le document, coche « Lu et approuvé » et signe avec le doigt.</small></button>` : ''; };
   /* pavé de signature au doigt */
   function erPad(id, label) {
     return `<div class="f"><label>${esc(label)}</label><canvas data-erpad="${id}" width="600" height="220" style="width:100%;height:150px;border:2px dashed var(--line);border-radius:10px;background:#fff;touch-action:none"></canvas><button class="btn" type="button" data-erclr="${id}" style="margin-top:6px">Effacer</button></div>`;
@@ -1018,21 +1019,22 @@
     erWatch();
     if (erForm && ($('#er-f') || $('#er-sf'))) return;
     if (erForm && erForm.kind === 'new' && owner) return erNewForm();
+    if (erForm && erForm.kind === 'docnew' && owner) return erDocForm();
     if (erForm && erForm.kind === 'sign' && !owner) return erSignForm(erForm.id);
     if (!owner) {
       const todo = erList.filter((x) => x.statut !== 'signe'), done = erList.filter((x) => x.statut === 'signe');
-      sec.innerHTML = pageHead({ t: '✍️ Mes EPI' }) + `<p class="mute">Les EPI que la société t'a remis. Signe chaque remise : le document signé reste ici et le patron le reçoit.</p>` +
-        (todo.length ? '<h3>À signer</h3>' + todo.map((x) => `<div class="px-it" style="border:2px solid #1565c0"><b>${esc(x.motif || 'Remise d\'EPI')} du ${esc(fmtD(x.date))}</b><small>${(x.items || []).length} équipement(s) : ${esc((x.items || []).map((i) => i.l).join(', '))}</small><button class="btn p w sm-big" type="button" data-ersign="${esc(x.id)}" style="margin-top:8px">✍️ Vérifier et signer</button></div>`).join('') : '') +
-        (done.length ? '<h3>Signées</h3>' + done.map((x) => `<div class="px-it"><b>✅ ${esc(x.motif || 'Remise d\'EPI')} du ${esc(fmtD(x.date))}</b><small>Signée le ${esc(erT(x.signeMs))}</small><button class="btn" type="button" data-erview="${esc(x.id)}" style="margin-top:6px">👁️ Voir le document signé</button></div>`).join('') : '') +
-        (!erList.length ? '<div class="empty">Aucune remise d\'EPI pour l\'instant.</div>' : '');
+      sec.innerHTML = pageHead({ t: '✍️ Mes documents à signer' }) + `<p class="mute">Les documents et remises d'EPI à signer. Une fois signé, le document reste ici et le patron le reçoit.</p>` +
+        (todo.length ? '<h3>À signer</h3>' + todo.map((x) => `<div class="px-it" style="border:2px solid #1565c0"><b>${x.kind === 'doc' ? '📄 ' : '🦺 '}${esc(erTitle(x))}</b><small>${x.kind === 'doc' ? 'Envoyé le ' + esc(fmtD(x.date)) : (x.items || []).length + ' équipement(s) : ' + esc((x.items || []).map((i) => i.l).join(', '))}</small><button class="btn p w sm-big" type="button" data-ersign="${esc(x.id)}" style="margin-top:8px">✍️ Vérifier et signer</button></div>`).join('') : '') +
+        (done.length ? '<h3>Signées</h3>' + done.map((x) => `<div class="px-it"><b>✅ ${esc(erTitle(x))}</b><small>Signée le ${esc(erT(x.signeMs))}</small><button class="btn" type="button" data-erview="${esc(x.id)}" style="margin-top:6px">👁️ Voir le document signé</button></div>`).join('') : '') +
+        (!erList.length ? '<div class="empty">Aucun document à signer pour l\'instant.</div>' : '');
       return;
     }
     const M = (cache.rtmembres || []).filter((m) => m.uid && m.uid !== uid && !/c[ée]line/i.test(m.nom || ''));
-    sec.innerHTML = pageHead(P.epiremise) + `<button class="btn p w" type="button" data-ernew style="margin-bottom:12px">+ Nouvelle remise d'EPI</button>` +
+    sec.innerHTML = pageHead(P.epiremise) + `<div class="row" style="gap:8px;margin-bottom:12px"><button class="btn p" type="button" data-ernew style="flex:1">🦺 Remise d'EPI</button><button class="btn p" type="button" data-erdocnew style="flex:1">📄 Document à signer</button></div>` +
       (M.length ? `<div class="px-sum">${M.map((m) => { const L = erList.filter((x) => x.auteur === m.uid), s = L.filter((x) => x.statut === 'signe').length; return `<b>${esc(m.nom)}</b> : ${s} signée(s)${L.length - s ? ', <span style="color:#e65100">' + (L.length - s) + ' en attente</span>' : ''}`; }).join(' · ')}</div>` : '') +
-      (erList.length ? erList.map((x) => `<div class="px-it" style="${x.statut === 'signe' ? '' : 'border:2px solid #ff9800'}"><b>${esc(x.nom)} — ${esc(x.motif || 'Remise')} du ${esc(fmtD(x.date))}</b><small>${esc((x.items || []).map((i) => i.l + (i.taille ? ' (T. ' + i.taille + ')' : '') + (+i.qte > 1 ? ' x' + i.qte : '')).join(', '))}</small>
+      (erList.length ? erList.map((x) => `<div class="px-it" style="${x.statut === 'signe' ? '' : 'border:2px solid #ff9800'}"><b>${esc(x.nom)} — ${x.kind === 'doc' ? '📄 ' : '🦺 '}${esc(erTitle(x))}</b><small>${x.kind === 'doc' ? 'Envoyé le ' + esc(fmtD(x.date)) : esc((x.items || []).map((i) => i.l + (i.taille ? ' (T. ' + i.taille + ')' : '') + (+i.qte > 1 ? ' x' + i.qte : '')).join(', '))}</small>
         <small style="color:${x.statut === 'signe' ? '#2e7d32' : '#e65100'}">${x.statut === 'signe' ? '✅ Lu et approuvé, signé le ' + esc(erT(x.signeMs)) : '⏳ En attente de la signature du salarié'}</small>
-        <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${x.statut === 'signe' ? `<button class="btn p" type="button" data-erpdf="${esc(x.id)}">📄 PDF signé</button>` : `<button class="btn" type="button" data-errel="${esc(x.id)}">🔔 Relancer</button>`}<button class="btn r" type="button" data-erdel="${esc(x.id)}">Supprimer</button></div></div>`).join('') : '<div class="empty">Aucune remise d\'EPI pour l\'instant.</div>');
+        <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">${x.statut === 'signe' ? `<button class="btn p" type="button" data-erpdf="${esc(x.id)}">📄 PDF signé</button>` : `<button class="btn" type="button" data-errel="${esc(x.id)}">🔔 Relancer</button>`}<button class="btn r" type="button" data-erdel="${esc(x.id)}">Supprimer</button></div></div>`).join('') : '<div class="empty">Rien pour l\'instant.</div>');
   };
   function erNewForm() {
     const M = (cache.rtmembres || []).filter((m) => m.uid && m.uid !== uid && !/c[ée]line/i.test(m.nom || ''));
@@ -1049,8 +1051,28 @@
       <div class="row"><button class="btn p" type="submit" style="flex:1">📨 Envoyer au salarié pour signature</button><button class="btn" type="button" data-ercancel>Annuler</button></div></form>`;
     erPadInit();
   }
+  function erDocForm() {
+    const M = (cache.rtmembres || []).filter((m) => m.uid && m.uid !== uid && !/c[ée]line/i.test(m.nom || ''));
+    sec.innerHTML = pageHead(P.epiremise) + `<form class="card" id="er-df">
+      <div class="f"><label>Titre</label><input id="er-dti" placeholder="Ex. : Compte rendu de la réunion du 18/12/2026"></div>
+      <div class="f"><label>Texte du document (le salarié le lit avant de signer)</label><textarea id="er-dtx" rows="12"></textarea></div>
+      <h3>Salariés qui doivent signer</h3>${M.map((m) => `<div style="border-top:1px solid var(--line);padding:6px 0"><label class="ck" style="border:0;padding:0"><input type="checkbox" data-erdu="${esc(m.uid)}" style="width:22px;height:22px"> ${esc(m.nom || 'Salarié')}</label><label style="font-size:13px;display:flex;gap:6px;align-items:center;margin-left:30px"><input type="checkbox" data-erdp="${esc(m.uid)}"> apprenti mineur : un parent signe aussi</label></div>`).join('')}
+      ${erPad('patron', 'Ta signature (pour AS CLIMVENTIL)')}
+      <div class="row"><button class="btn p" type="submit" style="flex:1">📨 Envoyer pour signature</button><button class="btn" type="button" data-ercancel>Annuler</button></div></form>`;
+    erPadInit();
+  }
   function erSignForm(id) {
     const x = erList.find((y) => y.id === id); if (!x) { erForm = null; return CUSTOM.epiremise(); }
+    if (x.kind === 'doc') {
+      sec.innerHTML = pageHead({ t: '✍️ Document à signer' }) + `<form class="card" id="er-sf" data-id="${esc(id)}"><h3 style="margin-top:0">${esc(x.titre || 'Document')}</h3>
+        ${String(x.texte || '').split(/\n\s*\n/).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('')}
+        <p class="mute">De : ${esc(x.patron || ER_PATRON)}, Président d'AS CLIMVENTIL — le ${esc(fmtD(x.date))}</p>
+        <label class="ck" style="font-weight:700;font-size:17px"><input type="checkbox" id="er-lu" style="width:26px;height:26px"> Lu et approuvé</label>
+        ${erPad('sal', 'Ma signature')}
+        ${x.mineur ? `<h3>Parent (apprenti mineur)</h3><div class="f"><label>Nom et prénom du parent</label><input id="er-pnom"></div><label class="ck"><input type="checkbox" id="er-plu" style="width:22px;height:22px"> Lu et approuvé (parent)</label>${erPad('parent', 'Signature du parent')}` : ''}
+        <div class="row"><button class="btn p sm-big" type="submit" style="flex:1">✍️ Je signe</button><button class="btn" type="button" data-ercancel>Plus tard</button></div></form>`;
+      return erPadInit();
+    }
     sec.innerHTML = pageHead({ t: '✍️ Remise d\'EPI à signer' }) + `<form class="card" id="er-sf" data-id="${esc(id)}">
       <p><b>AS CLIMVENTIL</b> te remet gratuitement, le ${esc(fmtD(x.date))} (${esc(x.motif || 'remise')}) :</p>
       ${(x.items || []).map((i) => `<div class="px-it" style="margin:4px 0">✅ <b>${esc(i.l)}</b>${i.taille ? ' — taille ' + esc(i.taille) : ''}${+i.qte > 1 ? ' — quantité ' + esc(i.qte) : ''}</div>`).join('')}
@@ -1063,19 +1085,30 @@
     erPadInit();
   }
   document.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-ernew],[data-ercancel],[data-ersign],[data-erview],[data-erpdf],[data-errel],[data-erdel]'); if (!t) return;
+    const t = e.target.closest('[data-ernew],[data-erdocnew],[data-ercancel],[data-ersign],[data-erview],[data-erpdf],[data-errel],[data-erdel]'); if (!t) return;
     if (t.hasAttribute('data-ernew')) { erForm = { kind: 'new' }; return erNewForm(); }
+    if (t.hasAttribute('data-erdocnew')) { erForm = { kind: 'docnew' }; return erDocForm(); }
     if (t.hasAttribute('data-ercancel')) { erForm = null; return CUSTOM.epiremise(); }
     if (t.dataset.ersign) { erForm = { kind: 'sign', id: t.dataset.ersign }; return erSignForm(t.dataset.ersign); }
     if (t.dataset.erview) return erView(t.dataset.erview);
     if (t.dataset.erpdf) return erPdf(t.dataset.erpdf);
     const x = erList.find((y) => y.id === (t.dataset.errel || t.dataset.erdel)); if (!x) return;
-    if (t.dataset.errel) { if (window.__nfPush) window.__nfPush(x.auteur, '✍️ Rappel : tu as une remise d\'EPI à signer dans l\'appli', '#plus/epiremise'); return toast('Relance envoyée à ' + x.nom); }
+    if (t.dataset.errel) { if (window.__nfPush) window.__nfPush(x.auteur, '✍️ Rappel : tu as un document à signer dans l\'appli : ' + erTitle(x), '#plus/epiremise'); return toast('Relance envoyée à ' + x.nom); }
     if (!t.dataset.arm) { t.dataset.arm = 1; t.textContent = 'Appuie encore'; return; }
     try { await arFs().doc('interventions/' + x.id).delete(); toast('Remise supprimée'); } catch (er) { toast('Suppression impossible'); }
   });
   document.addEventListener('submit', async (e) => {
-    const fm = e.target; if (!fm || (fm.id !== 'er-f' && fm.id !== 'er-sf')) return; e.preventDefault(); const f = arFs(); if (!f) return toast('Connexion requise');
+    const fm = e.target; if (!fm || (fm.id !== 'er-f' && fm.id !== 'er-sf' && fm.id !== 'er-df')) return; e.preventDefault(); const f = arFs(); if (!f) return toast('Connexion requise');
+    if (fm.id === 'er-df') {
+      const titre = $('#er-dti').value.trim(), texte = $('#er-dtx').value.trim(), who = [...fm.querySelectorAll('[data-erdu]:checked')].map((c) => c.dataset.erdu);
+      if (!titre || texte.length < 10) return toast('Titre et texte obligatoires'); if (!who.length) return toast('Choisis au moins un salarié');
+      const sp = erSig('patron'); if (!sp) return toast('Signe dans le cadre avant d\'envoyer');
+      try {
+        for (const w of who) { const m = (cache.rtmembres || []).find((y) => y.uid === w) || {}; await f.collection('interventions').doc().set({ epiRemise: true, kind: 'doc', type: 'Document à signer', auteur: w, nom: m.nom || 'Salarié', date: today(), titre: titre.slice(0, 120), texte: texte.slice(0, 20000), mineur: !!(fm.querySelector(`[data-erdp="${w}"]`) || {}).checked, sigPatron: sp, patron: ER_PATRON, cree: Date.now(), statut: 'a_signer' }); if (window.__nfPush) window.__nfPush(w, '✍️ Document à signer : ' + titre.slice(0, 80), '#plus/epiremise'); }
+        erForm = null; toast('Envoyé pour signature'); CUSTOM.epiremise();
+      } catch (er) { toast('Envoi impossible : vérifie la connexion'); }
+      return;
+    }
     if (fm.id === 'er-f') {
       const who = $('#er-who').value, m = (cache.rtmembres || []).find((y) => y.uid === who); if (!who || !m) return toast('Choisis le salarié');
       const items = [];
@@ -1102,13 +1135,21 @@
     }
     try {
       await f.doc('interventions/' + x.id).update(upd);
-      if (window.__nfPush) window.__nfPush('owner', '✍️ ' + (x.nom || 'Un salarié') + ' a signé sa remise des EPI (lu et approuvé)', '#plus/epiremise');
+      if (window.__nfPush) window.__nfPush('owner', '✍️ ' + (x.nom || 'Un salarié') + ' a signé (lu et approuvé) : ' + erTitle(x), '#plus/epiremise');
       erForm = null; toast('Signé, merci ! Le patron a reçu le document.'); CUSTOM.epiremise();
     } catch (er) { toast('Signature non enregistrée : vérifie la connexion'); }
   });
   /* le salarié voit son document signé dans l'appli */
   function erView(id) {
     const x = erList.find((y) => y.id === id); if (!x) return;
+    if (x.kind === 'doc') {
+      sec.innerHTML = pageHead({ t: '📄 Document signé' }) + `<div class="card" style="background:#fff;color:#111"><div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #111;padding-bottom:6px"><img src="logo.png" alt="" style="height:44px"><small style="text-align:right">AS CLIMVENTIL — SASU au capital de 30 000 €<br>SIRET 895 116 002 00018</small></div>
+        <h3>${esc(x.titre)}</h3>${String(x.texte || '').split(/\n\s*\n/).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('')}
+        <p><b>${esc(x.nom)} — lu et approuvé</b>, signé le ${esc(erT(x.signeMs))}</p><img src="${esc(x.sigSal || '')}" alt="Signature" style="max-width:220px;border:1px solid #ddd">
+        ${x.mineur && x.sigParent ? `<p><b>Parent : ${esc(x.parentNom || '')}</b> — lu et approuvé</p><img src="${esc(x.sigParent)}" alt="" style="max-width:220px;border:1px solid #ddd">` : ''}
+        <p>Pour AS CLIMVENTIL : ${esc(x.patron || ER_PATRON)}, Président</p>${x.sigPatron ? `<img src="${esc(x.sigPatron)}" alt="" style="max-width:220px;border:1px solid #ddd">` : ''}</div><button class="btn w" type="button" data-pxgo="epiremise" style="margin-top:10px">‹ Retour</button>`;
+      return;
+    }
     sec.innerHTML = pageHead({ t: '📄 Remise d\'EPI signée' }) + `<div class="card" style="background:#fff;color:#111">
       <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #111;padding-bottom:6px"><img src="logo.png" alt="" style="height:44px"><small style="text-align:right">AS CLIMVENTIL — SASU au capital de 30 000 €<br>SIRET 895 116 002 00018</small></div>
       <h3 style="text-align:center">Fiche de remise des EPI</h3>
@@ -1122,8 +1163,40 @@
       <button class="btn w" type="button" data-pxgo="epiremise" style="margin-top:10px">‹ Retour</button>`;
   }
   /* le PDF signé pour le patron */
+  async function erDocPdf(x) {
+    toast('Préparation du PDF…');
+    const [L, lg] = await Promise.all([loadPdfLib(), logoP()]);
+    const doc = await L.PDFDocument.create(), F = await doc.embedFont(L.StandardFonts.Helvetica), B = await doc.embedFont(L.StandardFonts.HelveticaBold);
+    const ink = L.rgb(.1, .13, .17), grey = L.rgb(.42, .45, .48), line = L.rgb(.75, .78, .8), stamp = L.rgb(.08, .34, .75), PW = 595.28, PH = 841.89, M = 46;
+    const clean = (s) => String(s ?? '').replace(/[^\n\x20-\x7E\xA0-\xFFŒœ€‘’“”–—…•]/g, '').trim();
+    const wrap = (s, sz, w, f = F) => { const out = []; let cur = ''; clean(s).split(/\s+/).forEach((wd) => { const tr = cur ? cur + ' ' + wd : wd; if (f.widthOfTextAtSize(tr, sz) > w && cur) { out.push(cur); cur = wd; } else cur = tr; }); if (cur) out.push(cur); return out; };
+    let im = null; if (lg) { try { im = await doc.embedPng(lg); } catch (e) {} }
+    let pg, t;
+    const txt = (s, X, top, sz = 10, f = F, col = ink, al) => { s = clean(s); const w = f.widthOfTextAtSize(s, sz); pg.drawText(s, { x: al === 'r' ? X - w : X, y: PH - top - sz * .8, size: sz, font: f, color: col }); };
+    const page = () => { pg = doc.addPage([PW, PH]); if (im) pg.drawImage(im, { x: M, y: PH - 84, width: 48, height: 48 }); txt('AS CLIMVENTIL', PW - M, 40, 13, B, ink, 'r'); txt('SASU au capital de 30 000 € - SIRET 895 116 002 00018', PW - M, 57, 7.5, F, grey, 'r'); txt('3 rue du Mont Cassin, 94480 Ablon-sur-Seine - 8 av. de la Carelle, 94290 Villeneuve-le-Roi', PW - M, 67, 7.5, F, grey, 'r'); pg.drawLine({ start: { x: M, y: PH - 92 }, end: { x: PW - M, y: PH - 92 }, thickness: 1, color: ink }); t = 108; };
+    const need = (h) => { if (t + h > PH - 70) page(); };
+    page();
+    wrap(x.titre, 12, PW - 2 * M, B).forEach((l) => { txt(l, M, t, 12, B); t += 16; }); t += 4;
+    txt('Destinataire : ' + x.nom + ' - le ' + fmtD(x.date), M, t, 9, F, grey); t += 18;
+    String(x.texte || '').split(/\n/).forEach((p) => { if (!p.trim()) { t += 6; return; } wrap(p, 9.5, PW - 2 * M).forEach((l) => { need(13); txt(l, M, t, 9.5); t += 13; }); });
+    t += 10; need(150);
+    const W2 = (PW - 2 * M - 16) / 2;
+    pg.drawRectangle({ x: M, y: PH - t - 130, width: W2, height: 130, borderColor: line, borderWidth: .8 }); pg.drawRectangle({ x: M + W2 + 16, y: PH - t - 130, width: W2, height: 130, borderColor: line, borderWidth: .8 });
+    txt(clean('Le salarié : ' + x.nom), M + 8, t + 8, 9.5, B); txt('Lu et approuvé - signé le ' + erT(x.signeMs), M + 8, t + 22, 8.5, B, stamp);
+    txt('Pour AS CLIMVENTIL', M + W2 + 24, t + 8, 9.5, B); txt((x.patron || ER_PATRON) + ', Président', M + W2 + 24, t + 22, 8.5, F, grey);
+    for (const [X, s] of [[M, x.sigSal], [M + W2 + 16, x.sigPatron]]) { if (!s) continue; try { const ii = await doc.embedPng(s); const k = Math.min(130 / ii.width, 80 / ii.height); pg.drawImage(ii, { x: X + 10, y: PH - t - 124, width: ii.width * k, height: ii.height * k }); } catch (e) {} }
+    const sx = M + 2 * W2 + 16 - 128, sy = PH - t - 124, rot = L.degrees(-6);
+    pg.drawRectangle({ x: sx, y: sy, width: 120, height: 56, borderColor: stamp, borderWidth: 2, rotate: rot, borderOpacity: .85 });
+    [['AS CLIMVENTIL', 10, B, 38], ['3 rue du Mont Cassin', 6.5, F, 27], ['94480 Ablon-sur-Seine', 6.5, F, 19], ['SIRET 895 116 002 00018', 6.5, F, 11]].forEach(([s, sz, f, dy]) => { const w = f.widthOfTextAtSize(s, sz), a = -6 * Math.PI / 180, ox = (120 - w) / 2; pg.drawText(s, { x: sx + ox * Math.cos(a) - dy * Math.sin(a), y: sy + ox * Math.sin(a) + dy * Math.cos(a), size: sz, font: f, color: stamp, rotate: rot, opacity: .85 }); });
+    t += 140;
+    if (x.mineur) { need(105); pg.drawRectangle({ x: M, y: PH - t - 100, width: PW - 2 * M, height: 100, borderColor: line, borderWidth: .8 }); txt('Représentant légal (apprenti mineur) : ' + (x.parentNom || ''), M + 8, t + 8, 9.5, B); if (x.parentLu) txt('Lu et approuvé', M + 8, t + 22, 8.5, B, stamp); if (x.sigParent) { try { const ii = await doc.embedPng(x.sigParent); const k = Math.min(200 / ii.width, 66 / ii.height); pg.drawImage(ii, { x: M + 10, y: PH - t - 94, width: ii.width * k, height: ii.height * k }); } catch (e) {} } }
+    wrap('Document signé électroniquement dans l\'appli terrain AS CLIMVENTIL le ' + erT(x.signeMs) + '. Réf. ' + x.id + '. Un exemplaire reste consultable par le salarié dans son appli.', 7.5, PW - 2 * M).forEach((l, n) => { txt(l, M, PH - 56 + n * 10, 7.5, F, grey); });
+    const out = await doc.save();
+    await dl.save({ filename: safeName(x.titre + ' - ' + x.nom) + '.pdf', data: new Blob([out], { type: 'application/pdf' }) });
+  }
   async function erPdf(id) {
     const x = erList.find((y) => y.id === id); if (!x) return; if (!dl) return toast('Téléchargement indisponible');
+    if (x.kind === 'doc') return erDocPdf(x);
     toast('Préparation du PDF…');
     const [L, lg] = await Promise.all([loadPdfLib(), logoP()]);
     const doc = await L.PDFDocument.create(), F = await doc.embedFont(L.StandardFonts.Helvetica), B = await doc.embedFont(L.StandardFonts.HelveticaBold);
