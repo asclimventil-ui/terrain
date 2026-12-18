@@ -628,7 +628,7 @@ select{width:100%;font:inherit;font-size:16px;padding:12px;border:1.5px solid va
       + (s ? '<div class="card" style="background:#e8f5e9;border-color:#a5d6a7;margin-top:10px"><b>✅ Contrat signé le ' + fmtD(s.d) + '</b><p class="mute" style="margin:4px 0 0">Merci ! Pour garder une copie, appuyez sur « Télécharger / imprimer », puis choisissez « Enregistrer en PDF » ou votre imprimante.</p></div>'
         : '<div class="card" style="margin-top:10px"><h1 style="margin-top:0">✍️ Votre contrat d\'entretien</h1><p class="mute" style="margin:0">Votre prix est déjà calculé. Lisez le contrat, puis signez avec le doigt en bas de la page.</p></div>')
       + sgDoc(o, s)
-      + (s ? '' : '<div class="card"><h2 style="margin-top:0">✍️ Signature</h2><label class="l" for="sg-n">Nom et prénom *</label><input id="sg-n" autocomplete="name" value="' + esc(E.contact || E.nom || '') + '">'
+      + (s ? '' : '<div class="card"><h2 style="margin-top:0">✍️ Signature</h2><label class="l" for="sg-n">Nom et prénom *</label><input id="sg-n" autocomplete="name" value="' + esc(E.nom || E.contact || '') + '">'
         + '<label style="display:flex;gap:10px;align-items:flex-start;margin:12px 0"><input type="checkbox" id="sg-ok" style="width:24px;height:24px;flex:none"><span>J\'ai lu le contrat et je l\'accepte (bon pour accord).</span></label>'
         + '<p class="mute" style="margin:0 0 6px">Signez dans le cadre avec le doigt :</p><canvas id="sg-pad" class="sg-pad"></canvas>'
         + '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" type="button" data-sgclr style="flex:1">Effacer</button><button class="btn p" type="button" data-sgok style="flex:2">✍️ Signer le contrat</button></div><p id="sg-st" class="mute" style="margin:8px 0 0"></p></div>')
