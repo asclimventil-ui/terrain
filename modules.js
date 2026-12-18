@@ -1635,6 +1635,13 @@
           const dt = iso(new Date(s.t || Date.now()));
           await db.doc('espaces/' + d.id).update({ 'offre.signe': dt, 'offre.nom': s.nom || '', 'offre.sig': s.photos[0], maj: Date.now() });
           if (o.contrat) await db.doc('contrats/' + o.contrat).update({ signe: dt, signePar: s.nom || '' }).catch(() => {});
+          else {
+            const e = d.data(), nl = String(e.nom || '').trim().toLowerCase();
+            const r = await db.collection('contrats').add({ client: e.nom || s.nom || '', adresse: e.adresse || '', tel: e.tel || '', email: e.email || '', equip: (+o.ui) + ' unité(s) intérieure(s) + ' + (+o.gr) + ' groupe(s) extérieur(s) — contrat 3 ans + 4e année offerte', freq: '12 mois', montant: +o.ht || 0, debut: dt, ref: o.ref, espace: d.id, signe: dt, signePar: s.nom || '', cree: Date.now() });
+            await db.doc('espaces/' + d.id).update({ 'offre.contrat': r.id, contrat: true });
+            const oc = await db.doc('config/offreEntretien').get();
+            if (oc.exists) { const pr = oc.data().prospects || []; let ch = false; pr.forEach((p) => { if (String(p.nom || '').trim().toLowerCase() === nl) { p.st = 'o'; p.contrat = r.id; ch = true; } }); if (ch) await db.doc('config/offreEntretien').update({ prospects: pr, maj: Date.now() }); }
+          }
           toast('✍️ Contrat signé : ' + (s.nom || d.data().nom || ''));
         }
       } catch (e) { console.warn('sgSync', e); }
