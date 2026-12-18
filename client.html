@@ -125,7 +125,7 @@ select{width:100%;font:inherit;font-size:16px;padding:12px;border:1.5px solid va
       var out = [], d = new Date(); d.setHours(12, 0, 0, 0);
       var start = motif === 'depannage' ? 1 : 2; d.setDate(d.getDate() + start);
       for (var i = 0; i < 30 && out.length < (n || 12); i++) {
-        if (JOURS.indexOf(d.getDay()) >= 0) {
+        if (JOURS.indexOf(d.getDay()) >= 0 && !(INFO.fermetures || []).some(function (f) { return iso(d) >= f.du && iso(d) <= f.au; })) {
           var ds = iso(d);
           SLOTS.forEach(function (h) { var pris = B.some(function (b) { return b.d === ds && b.h < h + 2 && (b.h + (b.dur || 2)) > h; }); if (!pris && out.length < (n || 12)) out.push(ds + ' ' + pad(h) + ':00'); });
         }
