@@ -1847,6 +1847,8 @@
         return { date: j.date, ch: ch || (j.abs ? 'ABSENT' + (j.abs.lieu ? ' - ' + j.abs.lieu : '') : ''), arr, dep, gps, min, ret, src, man: j.man, abs: j.abs };
       });
       p.min = p.L.reduce((s, x) => s + x.min, 0); p.ret = p.L.reduce((s, x) => s + x.ret, 0); p.nRet = p.L.filter((x) => x.ret > 0).length; p.nJ = p.L.filter((x) => x.min > 0).length; p.nAbs = p.L.filter((x) => x.abs).length;
+      const wk = {}; p.L.forEach((x) => { const d = new Date(x.date + 'T12:00'), k = iso(new Date(d.getTime() - ((d.getDay() + 6) % 7) * 864e5)); wk[k] = (wk[k] || 0) + x.min; });
+      p.hs = Object.values(wk).reduce((s, v) => s + Math.max(0, v - 35 * 60), 0);
     });
     return { per: P0, deb, people: Object.values(people).sort((a, b) => a.nom.localeCompare(b.nom)) };
   }
@@ -1858,7 +1860,7 @@
         <div class="f" style="flex:1;min-width:130px"><label for="rl-au">Au</label><input id="rl-au" type="date" value="${esc(r.per.au)}"></div>
         <div class="f" style="flex:1;min-width:110px"><label for="rl-deb">Début prévu</label><input id="rl-deb" type="time" value="${esc((cache.rlcfg || {}).debut || '08:00')}"></div></div>
         <small class="mute">Le retard se calcule sur la 1re heure pointée du jour (ou l'arrivée GPS si elle est plus tard). Tu peux aussi saisir un retard à la main, il remplace le calcul.</small></div>
-      <div class="row" style="gap:8px;margin:10px 0"><button class="btn p" type="button" data-rlpdf style="flex:1;min-height:52px">📄 PDF à imprimer / envoyer</button></div>
+      <div class="row" style="gap:8px;margin:10px 0"><button class="btn p" type="button" data-rlpdf style="flex:1;min-height:52px">📄 PDF à imprimer / envoyer</button></div>${pyCard(r)}
       <details class="card"><summary style="cursor:pointer"><b>➕ Saisir un retard à la main</b></summary><form id="rl-f" style="margin-top:8px">
         <div class="f"><label for="rl-n">Salarié</label><select id="rl-n">${[...new Set([...(cache.rtmembres || []).map((m) => m.nom).filter(Boolean), ...r.people.map((p) => p.nom)])].map((n) => `<option>${esc(n)}</option>`).join('')}</select></div>
         <div class="row" style="gap:8px"><div class="f" style="flex:1"><label for="rl-d">Jour</label><input id="rl-d" type="date" value="${esc(today())}" required></div><div class="f" style="flex:1"><label for="rl-m">Retard (minutes)</label><input id="rl-m" type="number" min="0" step="5" inputmode="numeric" required placeholder="45"></div></div>
@@ -1870,7 +1872,58 @@
           ${p.L.map((x) => `<div style="border-bottom:1px solid var(--line);padding:6px 0;font-size:14px"><b>${esc(dj(x.date))}</b> ${x.arr ? esc(x.arr) + '–' + esc(x.dep) : ''} · ${rlH(x.min)}${x.ret ? ` · <b style="color:#c62828">retard ${rlR(x.ret)}</b>` : ''}${x.ch ? `<br><small class="mute">${esc(x.ch)}</small>` : ''}${x.src ? `<br><small class="mute">${esc(x.src)}</small>` : ''}${x.man ? ` <button class="lk" type="button" data-rldel="${esc(x.man.id)}">retirer le retard saisi</button>` : ''}</div>`).join('')}</details>`).join('')
         : '<div class="empty">Aucune heure pointée sur cette période.</div>');
   };
-  async function rlPdf() {
+  // Salaires : le 25, André vérifie le relevé puis le valide ; le comptable reçoit le PDF + le récapitulatif par mail.
+  // Heures sup : jamais déclarées sans l'accord d'André (case à cocher par salarié).
+  let pyC = null;
+  function pyWatch() { if (pyC !== null || !db) return; pyC = {}; db.doc('config/paie').onSnapshot((s) => { pyC = s.exists ? s.data() : {}; refresh(); }, () => {}); }
+  const pyNom = (q) => { const m = (cache.rtmembres || []).find((x) => String(x.email || '').toLowerCase() === String(q || '').toLowerCase() || x.uid === q); return m && m.nom ? m.nom : String(q || ''); };
+  const pyEur = (n) => (Math.round(n * 100) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  function pyData(r) {
+    const CG = list('conges').filter((x) => x.statut === 'Accepté' && x.du <= r.per.au && x.au >= r.per.du).sort((a, b) => String(a.du).localeCompare(String(b.du)));
+    const FT = {}; list('frais').filter((x) => x.date >= r.per.du && x.date <= r.per.au).forEach((x) => { const n = pyNom(x.qui); FT[n] = (FT[n] || 0) + num(x.montant); });
+    return { CG, FT };
+  }
+  function pyCard(r) {
+    pyWatch(); watch('conges', 1); watch('frais', 1);
+    const c = pyC || {}, A = (c.hs || {})[r.per.au] || {}, sent = (c.envois || {})[r.per.au], { CG, FT } = pyData(r), HS = r.people.filter((p) => p.hs > 0);
+    return `<div class="card" style="border:2px solid #1b8a3a;margin:10px 0"><h3 style="margin-top:0">💶 Envoi au comptable (salaires)</h3>
+      <small class="mute">Vérifie le relevé, puis valide : le comptable reçoit par mail le PDF des heures, absences et retards, les congés et les notes de frais du ${esc(fmtD(r.per.du))} au ${esc(fmtD(r.per.au))}.</small>
+      <div class="f" style="margin-top:8px"><label for="py-mail">E-mail du comptable</label><input id="py-mail" type="email" value="${esc(c.email || '')}" placeholder="Adresse du cabinet pour les salaires"></div>
+      <b>Heures au-delà de 35 h par semaine</b>
+      ${HS.length ? HS.map((p) => `<label style="display:flex;gap:10px;align-items:center;margin:6px 0"><input type="checkbox" data-pyhs="${esc(rlFirst(p.nom))}"${A[rlFirst(p.nom)] ? ' checked' : ''} style="width:22px;height:22px"><span>${esc(p.nom)} : ${rlH(p.hs)} — déclarer en heures sup</span></label>`).join('') + '<small class="mute">Non coché = pas déclaré au comptable. Rien n\'est déclaré sans ton accord.</small>' : '<p class="mute" style="margin:4px 0">Aucune.</p>'}
+      <b style="display:block;margin-top:8px">Congés acceptés</b>${CG.length ? CG.map((x) => `<div><small>${esc(pyNom(x.qui))} : ${esc(x.type || 'Congé')} du ${esc(fmtD(x.du))} au ${esc(fmtD(x.au))}</small></div>`).join('') : '<p class="mute" style="margin:4px 0">Aucun.</p>'}
+      <b style="display:block;margin-top:8px">Notes de frais</b>${Object.keys(FT).length ? Object.entries(FT).map(([n, v]) => `<div><small>${esc(n)} : ${pyEur(v)} TTC</small></div>`).join('') : '<p class="mute" style="margin:4px 0">Aucune.</p>'}
+      <button class="btn p w" type="button" data-pysend style="margin-top:10px;min-height:52px"${/@/.test(c.email || '') ? '' : ' disabled'}>✅ Valider et envoyer au comptable</button>
+      ${!/@/.test(c.email || '') ? '<small class="mute">Indique d\'abord l\'e-mail du comptable.</small>' : ''}
+      ${sent ? `<p style="margin:8px 0 0">${sent.statut === 'erreur' ? '⚠️ Envoi impossible : ' + esc(sent.erreur || '') : '✅ Envoyé le ' + new Date(sent.t).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + ' à ' + esc(sent.to)}</p>` : ''}</div>`;
+  }
+  async function pySend(btn) {
+    const c = pyC || {}, to = String(c.email || '').trim(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return toast('E-mail du comptable');
+    const res = await rlPdf(true), r = res.r, A = (c.hs || {})[r.per.au] || {}, { CG, FT } = pyData(r);
+    if (!confirm('Envoyer les éléments de paie du ' + fmtD(r.per.du) + ' au ' + fmtD(r.per.au) + ' à ' + to + ' ?')) return;
+    btn.disabled = true;
+    let b = ''; const u = res.out; for (let i = 0; i < u.length; i += 0x8000) b += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+    const hs = r.people.filter((p) => p.hs > 0 && A[rlFirst(p.nom)]);
+    const texte = 'Bonjour,\n\nVeuillez trouver ci-joint le relevé des heures, absences et retards de nos salariés du ' + fmtD(r.per.du) + ' au ' + fmtD(r.per.au) + ', pour l\'établissement des salaires.\n\n'
+      + r.people.map((p) => '• ' + p.nom + ' : ' + p.nJ + ' jour' + (p.nJ > 1 ? 's' : '') + ' travaillé' + (p.nJ > 1 ? 's' : '') + ', ' + rlH(p.min) + (p.nAbs ? ', ' + p.nAbs + ' absence' + (p.nAbs > 1 ? 's' : '') : '') + (p.ret ? ', retards ' + rlR(p.ret) : '')).join('\n')
+      + '\n\nCongés et absences acceptés : ' + (CG.length ? '\n' + CG.map((x) => '• ' + pyNom(x.qui) + ' : ' + (x.type || 'Congé') + ' du ' + fmtD(x.du) + ' au ' + fmtD(x.au)).join('\n') : 'aucun.')
+      + '\n\nNotes de frais à rembourser : ' + (Object.keys(FT).length ? '\n' + Object.entries(FT).map(([n, v]) => '• ' + n + ' : ' + pyEur(v) + ' TTC').join('\n') : 'aucune.')
+      + '\n\nHeures supplémentaires : ' + (hs.length ? '\n' + hs.map((p) => '• ' + p.nom + ' : ' + rlH(p.hs)).join('\n') : 'aucune.')
+      + '\n\nCordialement,\nAndré Filipe GOUVEIA DA SILVA\nPrésident – AS CLIMVENTIL\n06 99 09 58 97';
+    try {
+      await db.doc('config/paie_' + r.per.au).set({ to, texte, pdf: btoa(b), nom: 'Releve heures ' + res.mo + ' AS CLIMVENTIL.pdf', sujet: 'AS CLIMVENTIL – Éléments de paie ' + res.mo, statut: 'a_envoyer', t: Date.now() });
+      await db.doc('config/paie').set({ envois: { [r.per.au]: { t: Date.now(), to, statut: 'envoi' } } }, { merge: true });
+      db.doc('config/releve').set({ imprime: r.per.au.slice(0, 7) }, { merge: true }).catch(() => {});
+      toast('Envoi au comptable en cours…');
+    } catch (e) { btn.disabled = false; toast('Envoi impossible'); }
+  }
+  document.addEventListener('change', async (e) => {
+    const t = e.target; if (!owner || !db || !t) return;
+    if (t.id === 'py-mail') { await db.doc('config/paie').set({ email: t.value.trim() }, { merge: true }); toast('E-mail du comptable enregistré'); return; }
+    if (t.dataset && t.dataset.pyhs !== undefined) { const r = rlCalc(); await db.doc('config/paie').set({ hs: { [r.per.au]: { [t.dataset.pyhs]: t.checked } } }, { merge: true }); }
+  });
+  document.addEventListener('click', (e) => { const t = e.target.closest('[data-pysend]'); if (t && owner) pySend(t); });
+  async function rlPdf(send) {
     const r = rlCalc(), L = await loadPdfLib(), doc = await L.PDFDocument.create(), F = await doc.embedFont(L.StandardFonts.Helvetica), B = await doc.embedFont(L.StandardFonts.HelveticaBold);
     const clean = (s) => String(s ?? '').replace(/–/g, '-').replace(/[^\x20-\x7E\xA0-\xFFŒœ€]/g, '').replace(/ /g, ' ');
     const red = L.rgb(.78, .16, .16), grey = L.rgb(.45, .45, .45);
@@ -1896,10 +1949,12 @@
       });
       line(); nl(16, p.nom); T('TOTAL ' + p.nom, 40, 10, B); R(rlH(p.min), 455, 10, B); R(rlR(p.ret), 555, 10, B, p.ret ? red : undefined);
       nl(14, p.nom); T(p.nJ + ' jour' + (p.nJ > 1 ? 's' : '') + ' travaillé' + (p.nJ > 1 ? 's' : '') + ' · ' + p.nRet + ' jour' + (p.nRet > 1 ? 's' : '') + ' avec retard' + (p.nAbs ? ' · ' + p.nAbs + ' absence' + (p.nAbs > 1 ? 's' : '') : ''), 40, 9, F, grey);
+      if (p.hs && (((pyC || {}).hs || {})[r.per.au] || {})[rlFirst(p.nom)]) { nl(14, p.nom); T('Heures supplementaires autorisees par l\'employeur : ' + rlH(p.hs), 40, 9, B); }
       nl(40, p.nom); T('Signature du salarié :', 40, 9); T('Signature de l\'employeur :', 320, 9);
     });
     const pages = doc.getPages(); pages.forEach((p, i) => p.drawText(clean('AS CLIMVENTIL - SASU - SIRET 895 116 002 00018 - Établi le ' + fmtD(today()) + ' - page ' + (i + 1) + '/' + pages.length), { x: 40, y: 25, size: 7, font: F, color: grey }));
     const out = await doc.save(), mo = new Date(r.per.au + 'T12:00').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    if (send === true) return { out, mo, r };
     try { arFs().doc('config/releve').set({ imprime: r.per.au.slice(0, 7) }, { merge: true }); } catch (e) {}
     await dl.save({ filename: 'Releve heures ' + mo + ' AS CLIMVENTIL.pdf', data: new Blob([out], { type: 'application/pdf' }), text: 'Bonjour,\n\nVeuillez trouver ci-joint le relevé des heures et des retards de nos salariés du ' + fmtD(r.per.du) + ' au ' + fmtD(r.per.au) + '.\n\nCordialement,\nAndré Filipe GOUVEIA DA SILVA\nAS CLIMVENTIL' });
   }
