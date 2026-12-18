@@ -1611,7 +1611,7 @@
         const [cs, es] = await Promise.all([db.collection('contrats').get(), db.collection('espaces').get()]);
         const E = es.docs.map((d) => ({ id: d.id, ...d.data() }));
         for (const d of cs.docs) {
-          const c = d.data(), nx = P.contrats.next(c); if (!nx) continue;
+          const c = d.data(), an = +today().slice(0, 4), sais = (c.derniere && c.derniere >= an + '-01-01') || today() > an + '-06-30' ? (an + 1) + '-05-15' : an + '-05-15', nx = c.rappelGerant ? P.contrats.next(c) : sais; if (!nx) continue;
           const lw = String(c.client || '').trim().toLowerCase(), e = E.find((x) => x.id === c.espace) || E.find((x) => x.nomL === lw); if (!e) continue;
           if (e.entretien !== nx || !e.contrat) await db.doc('espaces/' + e.id).update({ entretien: nx, contrat: true, maj: Date.now() });
           if (!c.espace) await db.doc('contrats/' + d.id).update({ espace: e.id }).catch(() => {});
