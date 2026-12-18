@@ -1632,12 +1632,15 @@
           const q = await db.collection('demandesClients').where('k', '==', d.id).get();
           const s = q.docs.map((x) => x.data()).filter((x) => /^✍️ CONTRAT D'ENTRETIEN SIGNÉ/.test(x.texte || '') && String(x.texte).includes(o.ref) && (x.photos || [])[0]).sort((a, b) => (b.t || 0) - (a.t || 0))[0];
           if (!s) continue;
+          const tg = /\[ui=(\d+);gr=(\d+);ht=([\d.]+);ttc=([\d.]+)\]/.exec(s.texte || ''); if (tg) Object.assign(o, { ui: +tg[1], gr: +tg[2], ht: +tg[3], ttc: +tg[4] });
           const dt = iso(new Date(s.t || Date.now()));
-          await db.doc('espaces/' + d.id).update({ 'offre.signe': dt, 'offre.nom': s.nom || '', 'offre.sig': s.photos[0], maj: Date.now() });
+          const up = { 'offre.signe': dt, 'offre.nom': s.nom || '', 'offre.sig': s.photos[0], 'offre.ui': +o.ui || 0, 'offre.gr': +o.gr || 0, 'offre.ht': +o.ht || 0, 'offre.ttc': +o.ttc || 0, maj: Date.now() };
+          if (s.adresse) up.adresse = s.adresse; if (s.tel) up.tel = s.tel; if (s.email) up.email = s.email;
+          await db.doc('espaces/' + d.id).update(up);
           if (o.contrat) await db.doc('contrats/' + o.contrat).update({ signe: dt, signePar: s.nom || '' }).catch(() => {});
           else {
             const e = d.data(), nl = String(e.nom || '').trim().toLowerCase();
-            const r = await db.collection('contrats').add({ client: e.nom || s.nom || '', adresse: e.adresse || '', tel: e.tel || '', email: e.email || '', equip: (+o.ui) + ' unité(s) intérieure(s) + ' + (+o.gr) + ' groupe(s) extérieur(s) — contrat 3 ans + 4e année offerte' + (o.an1 ? ' — 1re année à ' + o.an1 + ' € TTC' : ''), freq: '12 mois', montant: +o.ht || 0, an1: +o.an1 || 0, debut: dt, ref: o.ref, espace: d.id, signe: dt, signePar: s.nom || '', cree: Date.now() });
+            const r = await db.collection('contrats').add({ client: e.nom || s.nom || '', adresse: s.adresse || e.adresse || '', tel: s.tel || e.tel || '', email: s.email || e.email || '', equip: (+o.ui) + ' unité(s) intérieure(s) + ' + (+o.gr) + ' groupe(s) extérieur(s) — ' + (o.an1 === 0 ? 'contrat 4 ans : 1re année offerte puis 3 ans payés' : 'contrat 3 ans + 4e année offerte' + (o.an1 ? ' — 1re année à ' + o.an1 + ' € TTC' : '')), freq: '12 mois', montant: +o.ht || 0, an1: +o.an1 || 0, debut: dt, ref: o.ref, espace: d.id, signe: dt, signePar: s.nom || '', cree: Date.now() });
             await db.doc('espaces/' + d.id).update({ 'offre.contrat': r.id, contrat: true });
             const oc = await db.doc('config/offreEntretien').get();
             if (oc.exists) { const pr = oc.data().prospects || []; let ch = false; pr.forEach((p) => { if (String(p.nom || '').trim().toLowerCase() === nl) { p.st = 'o'; p.contrat = r.id; ch = true; } }); if (ch) await db.doc('config/offreEntretien').update({ prospects: pr, maj: Date.now() }); }
