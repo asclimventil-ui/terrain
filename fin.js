@@ -557,3 +557,48 @@
   }
   setInterval(draw, 2000);
 })();
+
+/* Fermeture de fin d'année : message programmé aux salariés + appli bloquée pendant la fermeture (fx) */
+(function fx() {
+  const P = (s) => Date.parse(s);
+  const DEB = P('2026-12-23T18:00:00+01:00'), FIN = P('2027-01-04T00:00:00+01:00');
+  const TA = 'Bonjour à tous 👋\n\nPetit rappel : AS CLIMVENTIL est fermée pour les fêtes, du mercredi 23 décembre au soir jusqu\'au dimanche 3 janvier inclus.\n\nReprise le lundi 4 janvier (au CFA ou en entreprise, selon votre calendrier d\'apprentissage).\n\nPensez à bien pointer votre départ aujourd\'hui. Pendant la fermeture, l\'application sera fermée : elle rouvrira à la reprise.\n\nMerci pour votre travail cette année, et bonnes fêtes à vous et à vos familles ! 🎄\n\nAndré';
+  const TB = 'Bonjour à tous 👋\n\nPetit rappel : AS CLIMVENTIL est fermée pour les fêtes, du mercredi 23 décembre au soir jusqu\'au dimanche 3 janvier inclus.\n\nReprise le lundi 4 janvier à 8h.\n\nPensez à bien pointer votre départ ce soir. Pendant la fermeture, l\'application sera fermée : elle rouvrira à la reprise.\n\nMerci pour votre travail cette année, et bonnes fêtes à vous et à vos familles ! 🎄\n\nAndré';
+  const MSG = [
+    { k: 'fx26a', at: P('2026-12-23T12:00:00+01:00'), uids: ['Yrox6cbnIjcXEWa5RAw7UhsD1Gp2', 'jy0UkeJLLXRyhqMceXVsAftCpxA2'], txt: TA },
+    { k: 'fx26b', at: P('2026-12-23T16:00:00+01:00'), uids: ['lGxU6lBLzsV21t2TR9OakYvwIJS2', 'AGx2ULmXEGTJLvOtQZo5KrLwLM13', 'YhjGxKgp9Af6XQecAyDYO2Rqxvc2'], txt: TB }
+  ];
+  const LOCK = '🎄 AS CLIMVENTIL est fermée pour les fêtes\n\ndu 23 décembre au soir au 3 janvier inclus.\n\nL\'application rouvrira le lundi 4 janvier.\n\nBonnes fêtes à tous !\nAndré';
+  const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const br = (t) => esc(t).replace(/\n/g, '<br>');
+  const user = () => { try { return window.firebase && firebase.apps.length ? firebase.auth().currentUser : null; } catch (e) { return null; } };
+  const isAdm = (u) => { const e = String((u && u.email) || '').toLowerCase(); return ((window.APP_CONFIG || {}).admins || []).some((a) => String(a).toLowerCase() === e); };
+  const seen = (k) => { try { return localStorage.getItem(k) === '1'; } catch (e) { return false; } };
+  const see = (k) => { try { localStorage.setItem(k, '1'); } catch (e) {} };
+  function lockOn(test) {
+    if (document.getElementById('fx-lock')) return;
+    const d = document.createElement('div'); d.id = 'fx-lock';
+    d.setAttribute('style', 'position:fixed;inset:0;z-index:2147483647;background:linear-gradient(160deg,#0b3d63,#0e6aa8);color:#fff;display:flex;align-items:center;justify-content:center;padding:28px;text-align:center;font:600 19px/1.5 system-ui,sans-serif;touch-action:none');
+    d.innerHTML = '<div style="max-width:420px"><div style="font-size:64px;margin-bottom:12px">🎄</div><div>' + br(LOCK) + '</div>' + (test ? '<button id="fx-x" style="margin-top:22px;padding:10px 18px;border:0;border-radius:10px;font:600 15px system-ui">Fermer l\'aperçu</button>' : '') + '</div>';
+    ['click', 'touchstart', 'keydown', 'contextmenu'].forEach((ev) => d.addEventListener(ev, (e) => { if (test && e.target.id === 'fx-x') { d.remove(); return; } e.stopPropagation(); }, true));
+    document.body.appendChild(d);
+  }
+  const lockOff = () => { const d = document.getElementById('fx-lock'); if (d) d.remove(); };
+  function popup(m, test) {
+    if (document.getElementById('fx-pop')) return;
+    const d = document.createElement('div'); d.id = 'fx-pop';
+    d.setAttribute('style', 'position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:18px');
+    d.innerHTML = '<div style="background:#fff;color:#111;border-radius:16px;max-width:440px;width:100%;padding:22px;font:15px/1.5 system-ui,sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.3)"><div style="font:700 18px system-ui;margin-bottom:10px;color:#0b3d63">📢 Message d\'André</div><div>' + br(m.txt) + '</div><button id="fx-ok" style="margin-top:18px;width:100%;padding:12px;border:0;border-radius:10px;background:#0e6aa8;color:#fff;font:700 16px system-ui">J\'ai compris 👍</button></div>';
+    d.querySelector('#fx-ok').onclick = () => { if (!test) see(m.k); d.remove(); };
+    document.body.appendChild(d);
+  }
+  function tick() {
+    const u = user(); if (!u) { lockOff(); return; }
+    const now = Date.now();
+    if (!isAdm(u) && now >= DEB && now < FIN) lockOn(); else if (!window.__fxTestOn) lockOff();
+    if (now < FIN) MSG.forEach((m) => { if (now >= m.at && m.uids.includes(u.uid) && !seen(m.k) && !(now >= DEB && !isAdm(u))) popup(m); });
+  }
+  window.__fxTest = (w) => { window.__fxTestOn = w === 'lock'; if (w === 'lock') lockOn(true); else popup(MSG[w === 'a' ? 0 : 1], true); };
+  setTimeout(tick, 2500); setInterval(tick, 20000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+})();
