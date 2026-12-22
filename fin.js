@@ -528,3 +528,32 @@
   window.__finSend = async (t) => { try { const d = await fs().doc('fins/' + t).get(); if (!d.exists) return toast('Dossier introuvable'); const X = d.data(); if (!$('#fn-css')) { const s = document.createElement('style'); s.id = 'fn-css'; s.textContent = css; document.head.appendChild(s); } close(); const o = document.createElement('div'); o.id = 'fn-ov'; document.body.appendChild(o); window.__finFiles = []; const c = (window.__chList && window.__chList().find((x) => x.fin === t)) || {}; sendPanel({ t, k: c.espace || '', client: X.client, contact: c.contact || '', tel: c.tel || '', mail: c.email || '', avis: X.avis, docs: X.docs || [] }); } catch (e) { toast('Impossible'); } };
   window.__finTest = { tarif, pdfRapport, pdfPV, pdfContrat, pdfCerfa, pdfDossier, libs, getCfg, read };
 })();
+
+/* ---------- Objectif annuel : tableau de bord sur l'accueil (gérant seulement) ---------- */
+(() => {
+  const eur = (v) => Math.round(v).toLocaleString('fr-FR') + ' €';
+  let busy = false;
+  async function draw() {
+    const home = document.getElementById('v-accueil'); if (!home || home.hidden || busy || document.getElementById('obj27')) return;
+    const u = window.firebase && firebase.auth && firebase.auth().currentUser; if (!u || u.email !== 'asclimventil@gmail.com') return;
+    busy = true;
+    try {
+      const d = await firebase.firestore().doc('chantiersPriv/_objectif2027').get(); if (!d.exists || document.getElementById('obj27')) return;
+      const o = d.data(), by = o.signeParMois || {}, an = String(o.annee || 2027), cible = o.cible || 1200000;
+      const now = new Date(), ym = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+      const sum = (y) => Object.entries(by).filter(([k]) => k.startsWith(y)).reduce((a, [, v]) => a + v, 0);
+      const tot = sum(an), prev = sum(String(+an - 1)), mois = by[ym] || 0, att = o.enAttente || [], attT = att.reduce((a, x) => a + (x.ht || 0), 0);
+      const pc = Math.min(100, tot / cible * 100), pm = Math.min(100, mois / (cible / 12) * 100);
+      const bar = (p, c) => '<div style="height:10px;border-radius:6px;background:rgba(127,127,127,.25);overflow:hidden;margin:4px 0 10px"><div style="height:100%;width:' + p.toFixed(1) + '%;background:' + c + '"></div></div>';
+      const box = document.createElement('div'); box.id = 'obj27'; box.className = 'card'; box.style.cssText = 'margin:10px 0;padding:14px;border-radius:14px';
+      box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:18px">🎯 Objectif ' + an + '</b><span style="opacity:.7;font-size:13px">' + eur(cible) + ' HT</span></div>'
+        + '<div style="margin-top:8px;font-size:15px">Signé en ' + an + ' : <b>' + eur(tot) + '</b> (' + pc.toFixed(0) + ' %)</div>' + bar(pc, '#2e7d32')
+        + '<div style="font-size:15px">Ce mois-ci : <b>' + eur(mois) + '</b> / ' + eur(cible / 12) + '</div>' + bar(pm, '#1565c0')
+        + '<div style="font-size:15px">Devis en attente de réponse : <b>' + eur(attT) + '</b> (' + att.length + ')</div>'
+        + '<details style="margin-top:6px"><summary style="cursor:pointer;opacity:.8">Voir les devis en attente</summary>' + att.slice().sort((a, b) => b.ht - a.ht).map((x) => '<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-size:14px"><span>' + String(x.ref + ' · ' + x.nom).replace(/[<>&]/g, '') + '</span><b>' + eur(x.ht) + '</b></div>').join('') + '</details>'
+        + '<div style="opacity:.6;font-size:12px;margin-top:6px">' + (+an - 1) + ' : ' + eur(prev) + ' signés · mis à jour le ' + new Date(o.maj || Date.now()).toLocaleDateString('fr-FR') + '</div>';
+      home.insertBefore(box, home.children[1] || null);
+    } catch (e) {} finally { busy = false; }
+  }
+  setInterval(draw, 2000);
+})();
