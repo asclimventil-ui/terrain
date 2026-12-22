@@ -268,6 +268,7 @@
       try {
         await f.doc('chantiers/' + c.id).update({ statut: s, statutT: Date.now(), statutPar: cxMe() });
         toast(s === 'En cours' ? 'Chantier démarré' : s === 'En pause' ? 'Chantier en pause' : 'Chantier terminé');
+        if (s === 'Terminé' && owner && window.__finOpen) setTimeout(() => window.__finOpen(Object.assign({}, c, { statut: 'Terminé' })), 400);
         if (!owner && window.__nfPush) window.__nfPush('owner', (s === 'En cours' ? '▶️ ' : s === 'En pause' ? '⏸️ ' : '✅ ') + cxMe() + (s === 'En cours' ? ' a démarré' : s === 'En pause' ? ' a mis en pause' : ' a terminé') + ' le chantier ' + c.nom, '#plus/chantiers');
       } catch (er) { toast('Impossible de changer le statut'); }
       return;

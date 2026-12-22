@@ -224,19 +224,25 @@
     if (ms.length) t = P.table([{ l: 'Mesures relevées', x: 24.7, w: 300 }, { l: 'Valeur', x: 570.7, al: 'r' }], ms, t + 6);
     if (D.reserves) { if (t > 700) { P.page(); t = 32; } t = P.h2('Observations et réserves', t + 6); t = P.para(D.reserves, t, 770); }
     // photos
-    const ph = D.photos || [];
+    const ph = (D.ph && D.ph.length) ? D.ph : (D.photos || []).map((img) => ({ img, l: '', s: 't' }));
     if (ph.length) {
-      if (t > 560) { P.page(); t = 32; }
-      P.rr(15.8, t, 563, 24.5, 6, { fill: P.C.blue, sq: 1 }); P.T('Rapport photo', 24.7, t + 6.7, 9, P.B, P.C.white); t += 34;
-      const cw = (563 - 14) / 2; let col = 0, rowH = 0;
-      for (const p of ph) {
-        let im; try { im = String(p).startsWith('data:image/png') ? await P.doc.embedPng(dataBytes(p)) : await P.doc.embedJpg(dataBytes(p)); } catch (e) { continue; }
-        const h = Math.min(cw * im.height / im.width, 200), w = h * im.width / im.height;
-        if (col === 0 && t + h > 770) { P.page(); t = 32; }
-        const x = 15.8 + col * (cw + 14); P.pg.drawImage(im, { x: x + (cw - w) / 2, y: PH - t - h, width: w, height: h });
-        rowH = Math.max(rowH, h); if (col === 1) { t += rowH + 12; col = 0; rowH = 0; } else col = 1;
+      const SEC = [['a', 'Rapport photo – préparation et état avant travaux'], ['c', 'Constats sur l\'installation existante (ce qui ne va pas)'], ['t', 'Rapport photo – travaux réalisés']], cw = (563 - 14) / 2, RED = P.L.rgb(.72, .13, .13);
+      for (const [sk, sl] of SEC) {
+        const G = ph.filter((p) => (p.s || 't') === sk); if (!G.length) continue;
+        if (t > 520) { P.page(); t = 32; }
+        P.rr(15.8, t, 563, 24.5, 6, { fill: sk === 'c' ? RED : P.C.blue, sq: 1 }); P.T(sl, 24.7, t + 6.7, 9, P.B, P.C.white); t += 34;
+        let col = 0, rowH = 0;
+        for (const p of G) {
+          let im; try { const src = String(p.img).length > 300000 ? await shrUrl(p.img) : p.img; im = String(src).startsWith('data:image/png') ? await P.doc.embedPng(dataBytes(src)) : await P.doc.embedJpg(dataBytes(src)); } catch (e) { continue; }
+          const ls = p.l ? P.W(p.l, P.R, 8.6, cw - 4).slice(0, 7) : [];
+          const h = Math.min(cw * im.height / im.width, 240), w = h * im.width / im.height, hh = h + (ls.length ? 6 + ls.length * 10.6 : 0);
+          if (col === 0 && t + hh > 780) { P.page(); t = 32; }
+          const x = 15.8 + col * (cw + 14); P.pg.drawImage(im, { x: x + (cw - w) / 2, y: PH - t - h, width: w, height: h });
+          ls.forEach((l, k) => P.T(l, x + 2, t + h + 6 + k * 10.6, 8.6, P.R, sk === 'c' ? RED : P.C.ink));
+          rowH = Math.max(rowH, hh); if (col === 1) { t += rowH + 14; col = 0; rowH = 0; } else col = 1;
+        }
+        if (col === 1) t += rowH + 14;
       }
-      if (col === 1) t += rowH + 12;
     }
     // avis + signatures
     if (t > 560) { P.page(); t = 32; }
@@ -298,17 +304,58 @@
   }
 
   // ---------- 4. CERFA 15497 (formulaire officiel, rempli comme dans les fiches) ----------
-  async function pdfCerfa(A, D) {
+  async function pdfCerfa(A, D, F0) {
     const fillCerfa = window.fillCerfa; if (typeof fillCerfa !== 'function') throw new Error('mets à jour l\'appli');
     const b = await fetch('cerfa-15497.pdf').then((r) => { if (!r.ok) throw new Error('CERFA introuvable'); return r.arrayBuffer(); });
-    const i = { client: D.client, adresse: D.adresse, signataire: D.signataire, signature: D.signature, date: D.date, travaux: D.travaux, obs: '' };
-    const f = { equip: [D.marque, instTxt(D)].filter(Boolean).join(' – '), fluide: D.fluide, charge: D.charge, nature: 'Mise en service', charge_aj: D.charge_aj, recup: '', fuite: 'Non', loc: '' };
+    const dl = String(D.det || '').split('\n'), i = { client: D.det ? dl[0] : D.client, adresse: D.det ? dl.slice(1).join('\n') : D.adresse, signataire: D.signataire, signature: D.signature, date: D.date, travaux: D.travaux, obs: '' };
+    const rec = F0 && F0.nature === 'Démantèlement';
+    const f = F0 ? { equip: F0.equip || '', fluide: F0.fluide, charge: F0.charge, nature: F0.nature || 'Mise en service', charge_aj: F0.charge_aj, recup: F0.recup, fuite: '', loc: '', bout_rec: F0.bout_rec || '', bsff: F0.bsff || '' } : { equip: [D.marque, instTxt(D)].filter(Boolean).join(' – '), fluide: D.fluide, charge: D.charge, nature: 'Mise en service', charge_aj: D.charge_aj, recup: '', fuite: 'Non', loc: '' };
+    const obsF = F0 ? (F0.obs || (rec ? 'Récupération totale du fluide avant dépose de l\'appareil. Fluide destiné au traitement.' : 'Mise en service après tirage au vide et essai d\'étanchéité concluant.' + (num(F0.charge_aj) ? ' Complément de charge : ' + F0.charge_aj + ' kg.' : ' Charge usine, pas de complément.'))) : ('Mise en service – ' + (D.travaux || '')).slice(0, 450);
     const g = window.__GWP || { R32: 675, R410A: 2088, R407C: 1774, R134a: 1430, R454B: 466 }, O = window.__OPS || {};
-    return fillCerfa(A.L, b, i, f, { gwp: g, num, numero: D.num, op: 'AS CLIMVENTIL (SASU) - SIRET 895 116 002 00018\n3 rue du Mont Cassin, 94480 Ablon-sur-Seine\nTél. 06 99 09 58 97 - asclimventil@yahoo.com', att: O.att || 'ACO / SQ025651-001', det: O.det || 'BOSCH CS LD 1.0', detD: O.detD || '13/11/2026', dest: O.dest || '', obs: ('Mise en service – ' + (D.travaux || '')).slice(0, 450), tech: D.tech || '', date: fmtD(D.date) });
+    return fillCerfa(A.L, b, i, f, { gwp: g, num, numero: D.num, op: 'AS CLIMVENTIL (SASU) - SIRET 895 116 002 00018\n3 rue du Mont Cassin, 94480 Ablon-sur-Seine\nTél. 06 99 09 58 97 - asclimventil@yahoo.com', att: O.att || 'ACO / SQ025651-001', det: O.det || 'BOSCH CS LD 1.0', detD: O.detD || '13/11/2026', dest: O.dest || (rec ? 'Rolesco Fresnes' : ''), obs: obsF, numero: D.num + (F0 && F0._n ? '-' + F0._n : ''), tech: D.tech || '', date: fmtD(D.date) });
+  }
+
+  // ---------- 5. Dossier complet : un seul PDF avec sommaire ----------
+  async function pdfDossier(A, D, docs) {
+    const L = A.L, parts = [];
+    for (const d of docs) { const x = await L.PDFDocument.load(d.b); try { x.getForm().flatten(); } catch (e) {} parts.push({ nom: d.nom, x, n: x.getPageCount() }); }
+    const P = await trame(A, { adr: D.adresse }); P.page();
+    let t = P.header({ no: 'Dossier N°/ ' + D.num, dates: ['Date de fin de chantier : ' + fmtD(D.date), 'Technicien : ' + (D.tech || 'AS CLIMVENTIL')], client: D.client, adr: D.adresse, ref: D.chantier, titre: 'DOSSIER DE FIN DE CHANTIER', sous: D.objet || D.chantier });
+    t = P.h2('Sommaire', t); let p = 2;
+    parts.forEach((q) => { if (t > 600) return; P.T('• ' + q.nom, X0 + 10, t, 9.8); P.T('page ' + p, X1 - 8, t, 9.8, P.R, P.C.grey, 'r'); t += 15; p += q.n; });
+    const FL = D.fluides || [], rec = FL.filter((f) => f.nature === 'Démantèlement'), kg = rec.reduce((a, f) => a + num(f.recup), 0);
+    if (FL.length && t < 560) { t = P.h2('Fluides frigorigènes', t + 8); t = P.bullets([rec.length ? rec.length + ' appareil(s) déposé(s) : ' + String(Math.round(kg * 1000) / 1000).replace('.', ',') + ' kg de fluide récupéré et envoyé en traitement (filière agréée).' : '', FL.length - rec.length ? (FL.length - rec.length) + ' appareil(s) mis en service.' : ''].filter(Boolean), t, 610); }
+    P.interloc(); P.footer();
+    const out = P.doc;
+    for (const q of parts) { const cp = await out.copyPages(q.x, q.x.getPageIndices()); cp.forEach((pg) => out.addPage(pg)); }
+    return out.save();
   }
 
   // ---------- fenêtre « Fin de chantier » ----------
-  let cur = null, sig = null, sigDirty = false, medias = [];
+  let cur = null, sig = null, sigDirty = false, medias = [], priv = {}, legs = {}, fluides = [];
+  const FLU = ['R32', 'R410A', 'R454B', 'R290', 'R407C', 'R134a', 'R404A', 'R22'];
+  const phList = () => medias.map((m, k) => { const g = legs[m.id] || {}; return `<div class="fn-pi"><label style="position:relative;flex:none"><img src="${m.mini || m.img}" alt=""><input type="checkbox" data-fnph="${k}" ${g.off ? '' : 'checked'}></label><div style="flex:1;min-width:0"><select data-fnps="${k}">${[['a', 'Préparation / avant travaux'], ['c', '⚠️ Constat : ce qui ne va pas'], ['t', 'Travaux réalisés']].map(([v, l]) => `<option value="${v}" ${(g.s || 't') === v ? 'selected' : ''}>${l}</option>`).join('')}</select><textarea data-fnpl="${k}" placeholder="Légende de la photo">${esc(g.l || '')}</textarea></div></div>`; }).join('');
+  const flList = () => fluides.map((f, k) => `<div class="card" data-fnfl="${k}"><div class="g2"><select data-k="nature"><option value="Mise en service">Mise en service</option><option value="Démantèlement" ${f.nature === 'Démantèlement' ? 'selected' : ''}>Récupération (dépose)</option></select><select data-k="fluide">${FLU.map((x) => `<option ${x === f.fluide ? 'selected' : ''}>${x}</option>`).join('')}</select></div><div class="f"><textarea data-k="equip" style="min-height:56px" placeholder="Appareil : marque, modèle, n° de série, emplacement">${esc(f.equip || '')}</textarea></div><div class="g3"><div class="f"><label class="l">Charge (kg)</label><input data-k="charge" inputmode="decimal" value="${esc(f.charge || '')}"></div><div class="f"><label class="l">Récupéré (kg)</label><input data-k="recup" inputmode="decimal" value="${esc(f.recup || '')}"></div><div class="f"><label class="l">Chargé (kg)</label><input data-k="charge_aj" inputmode="decimal" value="${esc(f.charge_aj || '')}"></div></div><div class="g2"><div class="f"><label class="l">N° bouteille</label><input data-k="bout_rec" value="${esc(f.bout_rec || '')}"></div><div class="f"><label class="l">N° BSFF</label><input data-k="bsff" value="${esc(f.bsff || '')}"></div></div><button class="btn" type="button" data-fnfldel="${k}">🗑 Retirer cet appareil</button></div>`).join('');
+  const flRead = () => { document.querySelectorAll('#fn-ov [data-fnfl]').forEach((cd) => { const f = fluides[+cd.dataset.fnfl]; if (f) cd.querySelectorAll('[data-k]').forEach((el) => { f[el.dataset.k] = el.value.trim(); }); }); return fluides; };
+  const shrUrl = async (src) => { const im = new Image(); im.src = src; await im.decode(); const s = Math.min(1, 1400 / Math.max(im.naturalWidth, im.naturalHeight)); const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.78); };
+  const small = async (src) => { const im = new Image(); im.src = src; await im.decode(); const s = Math.min(1, 1100 / Math.max(im.naturalWidth, im.naturalHeight)); const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * s); c.height = Math.round(im.naturalHeight * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return { type: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.8).split(',')[1] }; };
+  async function aiLeg() {
+    const st = $('#fn-aist'), all = medias.map((m, k) => ({ m, k })).filter(({ k }) => { const b = document.querySelector('[data-fnph="' + k + '"]'); return b && b.checked; });
+    if (!all.length) return toast('Coche des photos');
+    let sel = all.filter(({ k }) => { const l = document.querySelector('[data-fnpl="' + k + '"]'); return l && !l.value.trim(); }); if (!sel.length) sel = all;
+    const ctx = 'Chantier : ' + ((cur && cur.nom) || '') + '. Travaux : ' + ($('#fn-tr') ? $('#fn-tr').value : '');
+    for (let i = 0; i < sel.length; i += 4) {
+      const G = sel.slice(i, i + 4); st.textContent = '✨ L\'IA écrit les légendes ' + (i + 1) + ' à ' + (i + G.length) + ' sur ' + sel.length + '…';
+      const images = await Promise.all(G.map(({ m }) => small(m.img)));
+      const q = ctx + '\n\nTu rédiges les légendes d\'un reportage photo de fin de chantier (climatisation) destiné au client. Pour chacune des ' + G.length + ' photos jointes, dans l\'ordre, écris une légende courte (1 ou 2 phrases, factuelle, en français, sans inventer ce qui ne se voit pas) et classe-la : "a" = préparation ou état avant travaux, "c" = défaut ou non-conformité constaté sur l\'installation existante (dis précisément ce qui ne va pas), "t" = travaux réalisés ou matériel neuf. Si une plaque signalétique est lisible, recopie marque, modèle, n° de série, fluide et charge. Ne fais aucune recherche. Réponds uniquement avec ce JSON : [{"s":"a|c|t","l":"légende"}]';
+      try {
+        const r = await firebase.app().functions('europe-west1').httpsCallable('assistant', { timeout: 300000 })({ messages: [{ role: 'user', text: q, images }] });
+        const tx = String((r.data && r.data.text) || ''), js = JSON.parse(tx.slice(tx.indexOf('['), tx.lastIndexOf(']') + 1));
+        G.forEach(({ k }, j) => { const o = js[j]; if (!o) return; const s = document.querySelector('[data-fnps="' + k + '"]'), l = document.querySelector('[data-fnpl="' + k + '"]'); if (s && /^[act]$/.test(o.s)) s.value = o.s; if (l && o.l) l.value = String(o.l); });
+      } catch (e) { st.textContent = '❌ IA : ' + ((e && e.message) || 'réponse illisible, réessaie'); return; }
+    }
+    st.textContent = '✅ Légendes écrites : relis-les et corrige si besoin.';
+  }
   const css = `#fn-ov{position:fixed;inset:0;z-index:9000;background:var(--bg,#0f1115);color:var(--ink,#fff);overflow:auto;-webkit-overflow-scrolling:touch}
     #fn-ov .fn-w{max-width:720px;margin:0 auto;padding:14px 14px 120px}#fn-ov h2{font-size:22px;margin:6px 0 12px}#fn-ov h3{font-size:18px;margin:18px 0 8px}
     #fn-ov .f{margin-bottom:10px}#fn-ov label.l{display:block;font-size:14px;opacity:.8;margin-bottom:4px}#fn-ov input,#fn-ov select,#fn-ov textarea{width:100%;min-height:46px;font-size:16px;box-sizing:border-box}
@@ -317,6 +364,7 @@
     #fn-ov .ph{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}#fn-ov .ph label{position:relative}#fn-ov .ph img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block}#fn-ov .ph input{position:absolute;top:4px;left:4px;width:22px;height:22px;min-height:22px}
     #fn-ov canvas{width:100%;height:170px;background:#fff;border-radius:10px;touch-action:none;display:block}#fn-ov .px{font-size:20px;font-weight:800}
     #fn-ov .bar{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:var(--bg,#0f1115);border-top:1px solid rgba(127,127,127,.3);display:flex;gap:8px;z-index:9001}#fn-ov .bar .btn{flex:1;min-height:52px;font-size:17px}
+    #fn-ov .fn-pi{display:flex;gap:8px;margin-bottom:10px;align-items:flex-start}#fn-ov .fn-pi img{width:96px;height:96px;object-fit:cover;border-radius:8px;display:block}#fn-ov .fn-pi input[type=checkbox]{position:absolute;top:4px;left:4px;width:22px;height:22px;min-height:22px}#fn-ov .fn-pi select{min-height:40px;margin-bottom:4px}#fn-ov .fn-pi textarea{min-height:58px;font-size:15px}
     #fn-ov .card{padding:12px;border-radius:12px;background:rgba(127,127,127,.1);margin-bottom:10px}#fn-ov .mute{opacity:.75;font-size:14px}`;
   function close() { const o = $('#fn-ov'); if (o) o.remove(); document.body.style.overflow = ''; }
   async function open(c) {
@@ -325,6 +373,9 @@
     const o = document.createElement('div'); o.id = 'fn-ov'; document.body.appendChild(o); document.body.style.overflow = 'hidden';
     let cl = null; try { const q = await fs().collection('clients').get(); cl = q.docs.map((d) => d.data()).find((x) => String(x.nom || '').trim().toLowerCase() === String(c.client || '').trim().toLowerCase()); } catch (e) {}
     try { medias = (await fs().collection('chantiers/' + c.id + '/medias').get()).docs.map((d) => ({ id: d.id, ...d.data() })).filter((m) => m.type === 'photo' && m.img).sort((a, b) => (a.t || 0) - (b.t || 0)); } catch (e) { medias = []; }
+    priv = {}; try { const pd = await fs().doc('chantiersPriv/' + c.id).get(); priv = (pd.exists && pd.data()) || {}; } catch (e) {}
+    legs = Object.assign({}, priv.leg || {}); (priv.legendes || []).forEach((s) => (s.p || []).forEach((x) => { if (x.id && !legs[x.id]) legs[x.id] = { s: /constat|existant/i.test(s.t) ? 'c' : /travaux|réalis/i.test(s.t) ? 't' : 'a', l: x.c || '' }; }));
+    fluides = Array.isArray(priv.fluides) ? priv.fluides.map((f) => Object.assign({}, f)) : [];
     const mail = c.email || (cl && cl.mail) || '', tel = c.tel || (cl && cl.tel) || '';
     o.innerHTML = `<div class="fn-w"><div style="display:flex;gap:8px;align-items:center"><button class="btn" type="button" data-fnx>‹ Retour</button><h2 style="flex:1;margin:0">🏁 Fin de chantier</h2></div>
       <p class="mute">Tout est déjà rempli avec le chantier : vérifie, fais signer le client, puis appuie sur « Créer le dossier ».</p>
@@ -347,9 +398,12 @@
       <div class="g3"><div class="f"><label class="l">Vide atteint</label><input id="fn-vi" placeholder="Ex. 2 mbar"></div><div class="f"><label class="l">Soufflage (°C)</label><input id="fn-ts" inputmode="decimal"></div><div class="f"><label class="l">Reprise (°C)</label><input id="fn-tp" inputmode="decimal"></div></div>
       <div class="f"><label class="l">Réserves (une par ligne, vide = sans réserve)</label><textarea id="fn-res" placeholder="Laisse vide si tout est bon"></textarea></div>
       <h3>📷 Photos du chantier (${medias.length})</h3>
-      ${medias.length ? `<div class="ph">${medias.map((m, k) => `<label><img src="${m.mini || m.img}" alt=""><input type="checkbox" data-fnph="${k}" ${k < 12 ? 'checked' : ''}></label>`).join('')}</div><p class="mute">Les 12 premières sont cochées. Décoche celles à ne pas mettre.</p>` : '<p class="mute">Aucune photo dans le dossier du chantier : ajoute-les avec 📁 Dossier si tu veux un rapport photo.</p>'}
+      ${medias.length ? `<button class="btn p" type="button" data-fnai style="width:100%;min-height:50px;margin-bottom:6px">✨ Légendes par l'IA</button><p class="mute" id="fn-aist">Décoche les photos à ne pas mettre. L'IA écrit une légende et classe chaque photo (avant, constat, travaux) ; tu peux corriger.</p><div id="fn-phl">${phList()}</div>` : '<p class="mute">Aucune photo dans le dossier du chantier : ajoute-les avec 📁 Dossier si tu veux un rapport photo.</p>'}
+      <h3>🧪 Fluides – CERFA 15497</h3><p class="mute">Une fiche par appareil : récupération (appareil déposé) ou mise en service. Sans ligne, un CERFA de mise en service est fait avec l'installation ci-dessus.</p>
+      <div class="f"><label class="l">Détenteur des appareils (sur les CERFA)</label><textarea id="fn-det" style="min-height:56px" placeholder="Vide = le client et l'adresse des travaux">${esc(priv.detenteur ? [priv.detenteur.client, priv.detenteur.adresse].filter(Boolean).join('\n') : '')}</textarea></div>
+      <div id="fn-fls">${flList()}</div><button class="btn" type="button" data-fnfladd style="width:100%;margin-bottom:6px">➕ Ajouter un appareil</button>
       <h3>📄 Documents</h3>
-      <label class="ck"><input type="checkbox" id="fn-cf" checked> CERFA 15497 (mise en service)</label>
+      <label class="ck"><input type="checkbox" id="fn-cf" checked> CERFA 15497 (fluides)</label>
       <label class="ck"><input type="checkbox" id="fn-co" checked> Contrat d'entretien annuel</label>
       <div id="fn-cbox" class="card"><div class="g2"><div class="f"><label class="l">TVA du contrat</label><select id="fn-tva"><option value="20">TVA 20 %</option><option value="10">TVA 10 %</option><option value="auto">Autoliquidée (sous-traitance)</option></select></div><div class="f"><label class="l">Prix annuel HT</label><div class="px" id="fn-px">–</div></div></div><div class="mute" id="fn-pxd"></div>
       <label class="ck"><input type="checkbox" id="fn-cs"> Le client signe aussi le contrat aujourd'hui</label></div>
@@ -372,7 +426,10 @@
     const v = (id) => ($('#' + id) ? $('#' + id).value.trim() : '');
     return { client: v('fn-cl'), adresse: v('fn-ad'), tel: v('fn-tel'), mail: v('fn-mail'), date: v('fn-d') || today(), tech: v('fn-tech'), travaux: v('fn-tr'), type: v('fn-ty'), ui: v('fn-ui'), g: v('fn-g'), marque: v('fn-mq'), fluide: v('fn-fl'), charge: v('fn-ch'), charge_aj: v('fn-cha'), liaisons: v('fn-li'),
       checks: CHECK0.filter((x, k) => { const b = document.querySelector('[data-fnck="' + k + '"]'); return b && b.checked; }), azote: v('fn-az'), azoteT: v('fn-azt'), vide: v('fn-vi'), tsouf: v('fn-ts'), trep: v('fn-tp'), reserves: v('fn-res'),
-      photos: medias.filter((m, k) => { const b = document.querySelector('[data-fnph="' + k + '"]'); return b && b.checked; }).map((m) => m.img), cerfa: $('#fn-cf') && $('#fn-cf').checked, contrat: $('#fn-co') && $('#fn-co').checked, contratSigne: $('#fn-cs') && $('#fn-cs').checked, tva: v('fn-tva') || '20', signataire: v('fn-sn'), chantier: cur ? cur.nom : '' };
+      photos: medias.filter((m, k) => { const b = document.querySelector('[data-fnph="' + k + '"]'); return b && b.checked; }).map((m) => m.img),
+      ph: medias.map((m, k) => ({ m, k })).filter(({ k }) => { const b = document.querySelector('[data-fnph="' + k + '"]'); return b && b.checked; }).map(({ m, k }) => ({ img: m.img, s: (document.querySelector('[data-fnps="' + k + '"]') || {}).value || 't', l: ((document.querySelector('[data-fnpl="' + k + '"]') || {}).value || '').trim() })),
+      leg: medias.reduce((o, m, k) => { const b = document.querySelector('[data-fnph="' + k + '"]'); if (!b) return o; o[m.id] = { s: (document.querySelector('[data-fnps="' + k + '"]') || {}).value || 't', l: ((document.querySelector('[data-fnpl="' + k + '"]') || {}).value || '').trim(), ...(b.checked ? {} : { off: true }) }; return o; }, {}),
+      fluides: flRead().filter((f) => f.equip || num(f.recup) || num(f.charge) || num(f.charge_aj)).map((f) => Object.assign({}, f)), det: v('fn-det'), cerfa: $('#fn-cf') && $('#fn-cf').checked, contrat: $('#fn-co') && $('#fn-co').checked, contratSigne: $('#fn-cs') && $('#fn-cs').checked, tva: v('fn-tva') || '20', signataire: v('fn-sn'), chantier: cur ? cur.nom : '' };
   }
   function pxShow() { const D = read(), K = tarif(D.type, D.ui, D.g, cfg || TARIF0); const e = $('#fn-px'); if (e) e.textContent = eur(K.ht); const d = $('#fn-pxd'); if (d) d.textContent = K.L.map((l) => l.q + ' × ' + eur(l.pu) + ' – ' + l.d).join(' · '); const b = $('#fn-cbox'); if (b) b.hidden = !D.contrat; }
 
@@ -389,14 +446,15 @@
       const A = await libs(); const docs = [];
       say('Rapport de fin de chantier…'); docs.push({ nom: 'Rapport de fin de chantier', f: 'Rapport fin de chantier ' + D.num, b: await pdfRapport(A, D) });
       say('PV de réception…'); docs.push({ nom: 'PV de réception des travaux', f: 'PV de reception ' + D.num, b: await pdfPV(A, D) });
-      if (D.cerfa) { say('CERFA 15497…'); try { const b = await pdfCerfa(A, D); if (b) docs.push({ nom: 'CERFA 15497 – fiche d\'intervention fluides', f: 'CERFA 15497 ' + D.num, b }); } catch (e) { toast('CERFA non créé : ' + (e.message || e)); } }
+      if (D.cerfa) { const FLs = (D.fluides && D.fluides.length) ? D.fluides.slice().sort((x, y) => (x.nature === 'Démantèlement' ? 0 : 1) - (y.nature === 'Démantèlement' ? 0 : 1)) : [null]; let kk = 0; for (const f of FLs) { kk++; if (f && FLs.length > 1) f._n = kk; say('CERFA 15497 (' + kk + '/' + FLs.length + ')…'); try { const b = await pdfCerfa(A, D, f); if (b) docs.push({ nom: f ? 'CERFA 15497 – ' + (f.nature === 'Démantèlement' ? 'récupération' : 'mise en service') + ' – ' + String(f.equip || '').split('\n')[0].slice(0, 60) : 'CERFA 15497 – fiche d\'intervention fluides', f: 'CERFA 15497 ' + D.num + (FLs.length > 1 ? '-' + kk : ''), b }); } catch (e) { toast('CERFA non créé : ' + (e.message || e)); } } }
       if (D.contrat) { say('Contrat d\'entretien…'); docs.push({ nom: 'Contrat d\'entretien annuel', f: 'Contrat entretien CE' + D.num.slice(2), b: await pdfContrat(A, D) }); }
+      say('Dossier complet…'); try { docs.unshift({ nom: 'Dossier complet de fin de chantier', f: 'Dossier complet ' + D.num, b: await pdfDossier(A, D, docs) }); } catch (e) { toast('Dossier complet non créé : ' + ((e && e.message) || e)); }
       const t = tok(), S = firebase.storage(), out = [];
       for (const d of docs) { say('Envoi : ' + d.nom + '…'); const name = (d.f + ' ' + D.client).replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 80) + '.pdf'; const ref = S.ref('fins/' + t + '/' + name); await ref.put(new Blob([d.b], { type: 'application/pdf' }), { contentType: 'application/pdf' }); out.push({ nom: d.nom, url: await ref.getDownloadURL(), fichier: name, taille: d.b.length }); d.name = name; }
       say('Enregistrement…');
       await fs().doc('fins/' + t).set({ actif: true, num: D.num, client: D.client, chantier: D.chantier, adresse: D.adresse, date: D.date, docs: out, avis: D.avis || '', cree: Date.now() });
       let k = ''; try { if (window.__espaceFor) k = await window.__espaceFor(cur, { fin: t, date: D.date, contrat: D.contrat && D.contratSigne, tel: D.tel, mail: D.mail, client: D.client, contact: D.signataire, adresse: D.adresse }); } catch (e) {}
-      await fs().doc('chantiersPriv/' + cur.id).set({ fin: t, email: D.mail, ...(D.tel ? { tel: D.tel } : {}) }, { merge: true });
+      await fs().doc('chantiersPriv/' + cur.id).set({ fin: t, email: D.mail, fluides: (D.fluides || []).map((f) => { const o = Object.assign({}, f); delete o._n; return o; }), leg: D.leg || {}, ...(D.det ? { detenteur: { client: D.det.split('\n')[0], adresse: D.det.split('\n').slice(1).join('\n') } } : {}), ...(D.tel ? { tel: D.tel } : {}) }, { merge: true });
       await fs().doc('chantiers/' + cur.id).update({ statut: 'Terminé', fin: D.date, maj: Date.now() }).catch(() => {});
       if (D.contrat && D.contratSigne) await fs().collection('contrats').add({ client: D.client, adresse: D.adresse, tel: D.tel, equip: 'Installation ' + instTxt(D) + (D.marque ? ' – ' + D.marque : ''), freq: '12 mois', derniere: D.date, montant: Math.round(D.prix.ht * 100) / 100, debut: D.date, fin: t, num: 'CE' + D.num.slice(2), cree: Date.now() }).catch(() => {});
       window.__finFiles = docs.map((d) => new File([d.b], d.name, { type: 'application/pdf' }));
@@ -448,7 +506,10 @@
   document.addEventListener('input', (e) => { if (e.target.closest && e.target.closest('#fn-ov') && ['fn-ty', 'fn-ui', 'fn-g'].includes(e.target.id)) pxShow(); });
   document.addEventListener('change', (e) => { if (e.target.closest && e.target.closest('#fn-ov') && ['fn-ty', 'fn-co'].includes(e.target.id)) pxShow(); });
   document.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-fnx],[data-fngo],[data-fnsigx],[data-fnboth],[data-fnmail],[data-fnwa],[data-fnshare]'); if (!t) return;
+    const t = e.target.closest('[data-fnai],[data-fnfladd],[data-fnfldel],[data-fnx],[data-fngo],[data-fnsigx],[data-fnboth],[data-fnmail],[data-fnwa],[data-fnshare]'); if (!t) return;
+    if (t.dataset.fnai !== undefined) { t.disabled = true; try { await aiLeg(); } finally { t.disabled = false; } return; }
+    if (t.dataset.fnfladd !== undefined) { flRead(); fluides.push({ nature: 'Mise en service', fluide: ($('#fn-fl') || {}).value || 'R32', equip: '', charge: '', recup: '', charge_aj: '', bout_rec: '', bsff: '' }); $('#fn-fls').innerHTML = flList(); return; }
+    if (t.dataset.fnfldel !== undefined) { flRead(); fluides.splice(+t.dataset.fnfldel, 1); $('#fn-fls').innerHTML = flList(); return; }
     if (t.dataset.fnx !== undefined) return close();
     if (t.dataset.fngo !== undefined) return create();
     if (t.dataset.fnsigx !== undefined) { if (sig) { sig.getContext('2d').clearRect(0, 0, sig.width, sig.height); sigDirty = false; } return; }
@@ -465,5 +526,5 @@
   });
   window.__finOpen = (c) => open(c);
   window.__finSend = async (t) => { try { const d = await fs().doc('fins/' + t).get(); if (!d.exists) return toast('Dossier introuvable'); const X = d.data(); if (!$('#fn-css')) { const s = document.createElement('style'); s.id = 'fn-css'; s.textContent = css; document.head.appendChild(s); } close(); const o = document.createElement('div'); o.id = 'fn-ov'; document.body.appendChild(o); window.__finFiles = []; const c = (window.__chList && window.__chList().find((x) => x.fin === t)) || {}; sendPanel({ t, k: c.espace || '', client: X.client, contact: c.contact || '', tel: c.tel || '', mail: c.email || '', avis: X.avis, docs: X.docs || [] }); } catch (e) { toast('Impossible'); } };
-  window.__finTest = { tarif, pdfRapport, pdfPV, pdfContrat, pdfCerfa, libs, getCfg };
+  window.__finTest = { tarif, pdfRapport, pdfPV, pdfContrat, pdfCerfa, pdfDossier, libs, getCfg, read };
 })();
