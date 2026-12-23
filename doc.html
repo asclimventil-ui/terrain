@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>AS CLIMVENTIL – Votre dossier</title>
+<meta name="description" content="Document transmis par AS CLIMVENTIL – Climatisation et VMC en Île-de-France.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AS CLIMVENTIL">
+<meta property="og:title" content="AS CLIMVENTIL – Votre dossier">
+<meta property="og:description" content="Document transmis par AS CLIMVENTIL – Climatisation et VMC. Touchez pour ouvrir.">
+<meta property="og:image" content="https://asclimventil-ui.github.io/terrain/logo.png">
+<meta property="og:image:alt" content="Logo AS CLIMVENTIL">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="AS CLIMVENTIL – Votre dossier">
+<meta name="twitter:image" content="https://asclimventil-ui.github.io/terrain/logo.png">
+<meta name="theme-color" content="#0b4f8a">
+<link rel="icon" href="logo.png">
+<style>
+:root{color-scheme:light;--ink:#10212b;--mute:#5b6b76;--line:#dde3e8;--bp:#1f63c9;--dk:#0b4f8a;--bg:#f4f6f8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.top{display:flex;align-items:center;gap:12px;padding:14px 16px;background:#fff;border-bottom:3px solid var(--dk)}
+.top img{width:56px;height:56px;object-fit:contain}.top b{display:block;font-size:21px;letter-spacing:.02em}.top small{color:var(--mute)}
+.wrap{max-width:640px;margin:0 auto;padding:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px}
+h1{font-size:22px;margin:0 0 6px}h2{font-size:18px;margin:0 0 8px}
+.mute{color:var(--mute);font-size:14px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 16px;border-radius:12px;border:1.5px solid var(--line);background:#fff;color:var(--ink);font-weight:700;text-decoration:none;margin-top:10px;text-align:center}
+.btn.p{background:var(--bp);border-color:var(--bp);color:#fff;font-size:17px}
+.btn.d{background:var(--dk);border-color:var(--dk);color:#fff}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.two .btn{margin-top:0}
+ol{margin:6px 0 0;padding-left:20px}
+.foot{text-align:center;color:var(--mute);font-size:13px;margin:18px 0 40px}
+</style>
+</head>
+<body>
+<div class="top"><img src="logo.png" alt="AS CLIMVENTIL"><div><b>AS CLIMVENTIL</b><small>Climatisation &amp; VMC – Île-de-France</small></div></div>
+<div class="wrap">
+<div class="card" id="doc"><h1>Votre dossier</h1><p class="mute">Chargement…</p></div>
+<div class="card">
+<h2>Un autre besoin ?</h2>
+<p class="mute" style="margin:0">Devis, entretien, dépannage : faites votre demande en quelques secondes depuis notre application client.</p>
+<a class="btn d" href="client.html">📲 Ouvrir l'application client</a>
+<div class="two" style="margin-top:10px">
+<a class="btn" href="https://play.google.com/store/apps/details?id=fr.asclimventil.client" target="_blank" rel="noopener">▶ Android</a>
+<a class="btn" href="#ios" onclick="document.getElementById('ios').style.display='block';return false">🍎 iPhone</a>
+</div>
+<div id="ios" style="display:none" class="mute"><ol><li>Ouvrez <b>asclimventil-ui.github.io/terrain/client.html</b> avec Safari</li><li>Touchez <b>Partager</b></li><li>Choisissez <b>« Sur l'écran d'accueil »</b> puis <b>Ajouter</b></li></ol></div>
+<div class="two" style="margin-top:10px">
+<a class="btn" href="tel:+33699095897">📞 06 99 09 58 97</a>
+<a class="btn" href="mailto:asclimventil@yahoo.com">✉️ Écrire</a>
+</div>
+</div>
+<p class="foot">AS CLIMVENTIL – SASU – 3 rue du Mont Cassin, 94480 Ablon-sur-Seine<br>Document transmis à son destinataire, merci de ne pas le diffuser.</p>
+</div>
+<script>
+(function(){
+  var q=new URLSearchParams(location.search), f=q.get('f')||'', k=q.get('k')||'', box=document.getElementById('doc');
+  var esc=function(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+  if(!/^fins\/[0-9]{6,20}\/[^\/]{1,140}\.pdf$/i.test(f)||!/^[a-f0-9-]{20,60}$/i.test(k)){box.innerHTML='<h1>Lien incomplet</h1><p class="mute">Ouvrez le lien reçu en entier, ou appelez-nous au 06 99 09 58 97.</p>';return;}
+  var url='https://firebasestorage.googleapis.com/v0/b/as-climventil-terrain.firebasestorage.app/o/'+encodeURIComponent(f)+'?alt=media&token='+encodeURIComponent(k);
+  var nom=f.split('/').pop().replace(/\.pdf$/i,'');
+  document.title='AS CLIMVENTIL – '+nom;
+  box.innerHTML='<h1>'+esc(nom)+'</h1><p class="mute" style="margin:0">Document PDF transmis par AS CLIMVENTIL.</p><a class="btn p" href="'+esc(url)+'" target="_blank" rel="noopener">📄 Ouvrir le document</a>';
+})();
+</script>
+</body>
+</html>
