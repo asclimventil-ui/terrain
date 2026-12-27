@@ -329,13 +329,14 @@
   // 7. Contrats d'entretien
   P.contrats = {
     t: 'Contrats d\'entretien', ic: '📋', d: 'Visites à prévoir, planification en un appui', own: 1, coll: 'contrats',
-    fields: [{ k: 'client', l: 'Client', req: 1, list: 'clients' }, { k: 'adresse', l: 'Adresse' }, { k: 'tel', l: 'Téléphone', t: 'tel' }, { k: 'equip', l: 'Équipements sous contrat', t: 'area' }, { k: 'freq', l: 'Fréquence des visites', t: 'select', o: ['12 mois', '6 mois', '3 mois'] }, { k: 'derniere', l: 'Dernière visite', t: 'date' }, { k: 'montant', l: 'Montant annuel HT (€)', t: 'num' }, { k: 'debut', l: 'Début du contrat', t: 'date' }],
+    fields: [{ k: 'client', l: 'Client', req: 1, list: 'clients' }, { k: 'adresse', l: 'Adresse' }, { k: 'tel', l: 'Téléphone', t: 'tel' }, { k: 'equip', l: 'Équipements sous contrat', t: 'area' }, { k: 'freq', l: 'Fréquence des visites', t: 'select', o: ['12 mois', '6 mois', '3 mois'] }, { k: 'derniere', l: 'Dernière visite', t: 'date' }, { k: 'montant', l: 'Montant annuel HT (€)', t: 'num' }, { k: 'debut', l: 'Début du contrat', t: 'date' }, { k: 'statut', l: 'Statut du contrat', t: 'select', o: ['Signé', 'En attente de signature'] }],
+    att: (c) => c.statut === 'En attente de signature',
     next: (c) => { const f = parseInt(c.freq) || 12; if (c.derniere) return addM(c.derniere, f); if (!c.debut) return ''; let d = addM(c.debut, f), g = 0; while (days(d) < -30 && g++ < 200) d = addM(d, f); return d; },
-    sort: (a, b) => String(P.contrats.next(a) || '9').localeCompare(String(P.contrats.next(b) || '9')),
-    card: (c) => { const n = P.contrats.next(c); return `${n ? (days(n) <= 30 ? tag(days(n) < 0 ? 'Visite en retard' : 'Visite dans ' + days(n) + ' j', 't-dep') : tag('Prochaine visite ' + fmtD(n), 't-ent')) : tag('Date de dernière visite à saisir', 't-dep')}<b>${esc(c.client)}</b><small>${esc(c.adresse || '')}</small><small>${esc(c.freq || '')}${c.montant ? ' · ' + eur(num(c.montant)) + ' HT / an' : ''}</small>${c.equip ? `<small>${esc(c.equip)}</small>` : ''}
+    sort: (a, b) => (P.contrats.att(a) - P.contrats.att(b)) || String(P.contrats.next(a) || '9').localeCompare(String(P.contrats.next(b) || '9')),
+    card: (c) => { const n = P.contrats.next(c); return `${P.contrats.att(c) ? tag('En attente de signature', 't-ent') : n ? (days(n) <= 30 ? tag(days(n) < 0 ? 'Visite en retard' : 'Visite dans ' + days(n) + ' j', 't-dep') : tag('Prochaine visite ' + fmtD(n), 't-ent')) : tag('Date de dernière visite à saisir', 't-dep')}<b>${esc(c.client)}</b><small>${esc(c.adresse || '')}</small><small>${esc(c.freq || '')}${c.montant ? ' · ' + eur(num(c.montant)) + ' HT / an' : ''}</small>${c.equip ? `<small>${esc(c.equip)}</small>` : ''}
       <div class="row"><button class="btn p" type="button" data-pxplan="${esc(c.id)}">Planifier la visite</button><button class="btn" type="button" data-pxvisite="${esc(c.id)}">Visite faite aujourd'hui</button><button class="btn" type="button" data-pxedit="${esc(c.id)}">Modifier</button></div>`; },
-    head: (L) => { const tot = L.reduce((s, c) => s + num(c.montant), 0); return L.length ? `<div class="px-sum"><b>${L.length}</b> contrat${L.length > 1 ? 's' : ''} · <b>${eur(tot)}</b> HT par an</div>` : ''; },
-    alerts: (L) => L.filter((c) => P.contrats.next(c) && days(P.contrats.next(c)) <= 30).map((c) => ({ d: P.contrats.next(c), t: 'Visite d\'entretien — ' + c.client, p: 'contrats' })),
+    head: (L) => { const S = L.filter((c) => !P.contrats.att(c)), A = L.filter((c) => P.contrats.att(c)), tot = S.reduce((s, c) => s + num(c.montant), 0), ta = A.reduce((s, c) => s + num(c.montant), 0); return L.length ? `<div class="px-sum"><b>${S.length}</b> contrat${S.length > 1 ? 's' : ''} signé${S.length > 1 ? 's' : ''} · <b>${eur(tot)}</b> HT par an${A.length ? `<br><small>${A.length} en attente de signature · ${eur(ta)} HT par an</small>` : ''}</div>` : ''; },
+    alerts: (L) => L.filter((c) => !P.contrats.att(c) && P.contrats.next(c) && days(P.contrats.next(c)) <= 30).map((c) => ({ d: P.contrats.next(c), t: 'Visite d\'entretien — ' + c.client, p: 'contrats' })),
   };
 
   // 9. Documents de l'entreprise
@@ -1685,7 +1686,7 @@
         const [cs, es] = await Promise.all([db.collection('contrats').get(), db.collection('espaces').get()]);
         const E = es.docs.map((d) => ({ id: d.id, ...d.data() }));
         for (const d of cs.docs) {
-          const c = d.data(), an = +today().slice(0, 4), sais = (c.derniere && c.derniere >= an + '-01-01') || today() > an + '-06-30' ? (an + 1) + '-05-15' : an + '-05-15', nx = c.rappelGerant ? P.contrats.next(c) : sais; if (!nx) continue;
+          const c = d.data(); if (c.statut === 'En attente de signature') continue; const an = +today().slice(0, 4), sais = (c.derniere && c.derniere >= an + '-01-01') || today() > an + '-06-30' ? (an + 1) + '-05-15' : an + '-05-15', nx = c.rappelGerant ? P.contrats.next(c) : sais; if (!nx) continue;
           const lw = String(c.client || '').trim().toLowerCase(), e = E.find((x) => x.id === c.espace) || E.find((x) => x.nomL === lw); if (!e) continue;
           if (e.entretien !== nx || !e.contrat) await db.doc('espaces/' + e.id).update({ entretien: nx, contrat: true, maj: Date.now() });
           if (!c.espace) await db.doc('contrats/' + d.id).update({ espace: e.id }).catch(() => {});
@@ -1711,7 +1712,7 @@
           const up = { 'offre.signe': dt, 'offre.nom': s.nom || '', 'offre.sig': s.photos[0], 'offre.ui': +o.ui || 0, 'offre.gr': +o.gr || 0, 'offre.ht': +o.ht || 0, 'offre.ttc': +o.ttc || 0, maj: Date.now() };
           if (s.adresse) up.adresse = s.adresse; if (s.tel) up.tel = s.tel; if (s.email) up.email = s.email;
           await db.doc('espaces/' + d.id).update(up);
-          if (o.contrat) await db.doc('contrats/' + o.contrat).update({ signe: dt, signePar: s.nom || '' }).catch(() => {});
+          if (o.contrat) await db.doc('contrats/' + o.contrat).update({ signe: dt, signePar: s.nom || '', statut: 'Signé' }).catch(() => {});
           else {
             const e = d.data(), nl = String(e.nom || '').trim().toLowerCase();
             const r = await db.collection('contrats').add({ client: e.nom || s.nom || '', adresse: s.adresse || e.adresse || '', tel: s.tel || e.tel || '', email: s.email || e.email || '', equip: (+o.ui) + ' unité(s) intérieure(s) + ' + (+o.gr) + ' groupe(s) extérieur(s) — ' + (o.an1 === 0 ? 'contrat 4 ans : 1re année offerte puis 3 ans payés' : 'contrat 3 ans + 4e année offerte' + (o.an1 ? ' — 1re année à ' + o.an1 + ' € TTC' : '')), freq: '12 mois', montant: +o.ht || 0, an1: +o.an1 || 0, debut: dt, ref: o.ref, espace: d.id, signe: dt, signePar: s.nom || '', cree: Date.now() });
