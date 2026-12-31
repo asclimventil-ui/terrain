@@ -42,14 +42,8 @@ document.getElementById('t').textContent=x.t;document.getElementById('s').textCo
 L.forEach(y=>document.getElementById('b-'+y.id).setAttribute('aria-pressed',String(y.id===x.id)))}
 L.forEach(x=>document.getElementById('b-'+x.id).addEventListener('click',()=>{history.replaceState(null,'','#'+x.id);show(x.id)}));
 show(location.hash.slice(1));
-document.getElementById('share').addEventListener('click',async()=>{
- const txt="Bonjour 👋\nVoici mes coordonnées :\n\n👤 André Silva\n🏢 AS CLIMVENTIL\n❄️ Installation climatisation · Dépannage · Entretien\n📞 06 99 09 58 97\n✉️ asclimventil@yahoo.com\n🌐 www.asclimventil.fr\n\n📇 Appuyez sur la fiche jointe pour enregistrer mon contact.\n\n📱 Notre appli client (devis, dépannage, entretien) :\n▶️ Android : https://play.google.com/store/apps/details?id=fr.asclimventil.client\n🍏 iPhone : https://asclimventil-ui.github.io/terrain/client.html\n\n🎁 Contrat d'entretien 3 ans : la 4e année offerte !";
- try{const b=await (await fetch('as-climventil.vcf')).blob();
-  const f=new File([b],'AS CLIMVENTIL.vcf',{type:'text/vcard'});
-  if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],text:txt});return}
-  if(navigator.share){await navigator.share({text:txt,url:location.href.split('#')[0]});return}
- }catch(e){if(e.name==='AbortError')return}
- location.href='https://wa.me/?text='+encodeURIComponent(txt);
+document.getElementById('share').addEventListener('click',()=>{
+ location.href='https://wa.me/?text='+encodeURIComponent(smsTxt);
 });
 const smsTxt="Bonjour 👋\nVoici mes coordonnées :\n\n👤 André Silva\n🏢 AS CLIMVENTIL\n❄️ Installation climatisation · Dépannage · Entretien\n📞 06 99 09 58 97\n✉️ asclimventil@yahoo.com\n🌐 www.asclimventil.fr\n\n📇 Enregistrer mon contact :\nhttps://asclimventil-ui.github.io/terrain/contact.vcf\n\n📱 Notre appli client (devis, dépannage, entretien) :\n▶️ Android : https://play.google.com/store/apps/details?id=fr.asclimventil.client\n🍏 iPhone : https://asclimventil-ui.github.io/terrain/client.html\n\n🎁 Contrat d'entretien 3 ans : la 4e année offerte !";
 document.getElementById('sms').href='sms:?body='+encodeURIComponent(smsTxt);
