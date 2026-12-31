@@ -8,8 +8,10 @@
 :root{--ink:#0d1016;--or:#ff8a1f}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:#fff;color:var(--ink);font:16px/1.4 system-ui,sans-serif}
-header{background:var(--ink);color:#fff;display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:4px solid var(--or)}
-header img{width:46px;height:46px}header b{font-size:22px}
+header{background:radial-gradient(circle at 50% 30%,#1f2836,#0d1016 70%);color:#fff;text-align:center;padding:22px 16px 16px;border-bottom:4px solid var(--or)}
+header img{width:120px;height:120px;display:block;margin:0 auto 8px;filter:drop-shadow(0 6px 18px rgba(255,138,31,.35))}
+header b{display:block;font-size:28px;letter-spacing:1px}
+header small{display:block;color:#a9b2c2;font-size:15px;margin-top:2px}
 nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px 12px 0}
 nav button{font:600 15px system-ui;min-height:48px;border-radius:12px;border:2px solid #e3e6eb;background:#f5f6f8;color:var(--ink)}
 nav button[aria-pressed=true]{background:var(--or);border-color:var(--or);color:#1a0f00}
@@ -21,7 +23,7 @@ h1{font-size:26px;margin:4px 0}p{margin:0 0 10px;color:#444}
 .wa{background:#1fa855;color:#fff}.sms{background:#2f7cf6;color:#fff}.sv{background:var(--ink);color:#fff}
 footer{text-align:center;color:#555;font-size:14px;padding:0 16px 24px}
 </style></head><body>
-<header><img alt="" src="logo.png"><b>AS CLIMVENTIL</b></header>
+<header><img alt="Logo AS CLIMVENTIL" src="logo.png"><b>AS CLIMVENTIL</b><small>Installation climatisation · Dépannage · Entretien</small></header>
 <nav id="n"></nav>
 <main><h1 id="t">Mon contact</h1><p id="s"></p><img id="q" alt="QR code"></main>
 <div class="acts">
