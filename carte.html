@@ -1,0 +1,54 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QR AS CLIM</title>
+<link rel="manifest" href="carte.webmanifest">
+<link rel="icon" href="icon-qr.png"><link rel="apple-touch-icon" href="icon-qr.png">
+<meta name="theme-color" content="#0d1016">
+<style>
+:root{--ink:#0d1016;--or:#ff8a1f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+header{background:var(--ink);color:#fff;display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:4px solid var(--or)}
+header img{width:46px;height:46px}header b{font-size:22px}
+nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px 12px 0}
+nav button{font:600 15px system-ui;min-height:48px;border-radius:12px;border:2px solid #e3e6eb;background:#f5f6f8;color:var(--ink)}
+nav button[aria-pressed=true]{background:var(--or);border-color:var(--or);color:#1a0f00}
+main{padding:12px 16px;text-align:center;max-width:560px;margin:0 auto}
+h1{font-size:26px;margin:4px 0}p{margin:0 0 10px;color:#444}
+#q{width:min(88vw,440px);height:auto;image-rendering:pixelated}
+.acts{display:grid;gap:10px;max-width:560px;margin:0 auto;padding:4px 16px 16px}
+.acts button,.acts a{display:block;text-align:center;font:600 17px system-ui;min-height:52px;line-height:52px;border-radius:14px;border:0;text-decoration:none}
+.wa{background:#1fa855;color:#fff}.sv{background:var(--ink);color:#fff}
+footer{text-align:center;color:#555;font-size:14px;padding:0 16px 24px}
+</style></head><body>
+<header><img alt="" src="logo.png"><b>AS CLIMVENTIL</b></header>
+<nav id="n"></nav>
+<main><h1 id="t">Mon contact</h1><p id="s"></p><img id="q" alt="QR code"></main>
+<div class="acts">
+<button class="wa" id="share">Envoyer ma fiche contact (WhatsApp, SMS…)</button>
+<a class="sv" href="as-climventil.vcf" download="AS CLIMVENTIL.vcf">Télécharger la fiche contact</a>
+</div>
+<footer>06 99 09 58 97 · asclimventil@yahoo.com · www.asclimventil.fr<br>Astuce : monte la luminosité avant de faire scanner.</footer>
+<script>{
+const L=[
+{id:'contact',t:'Mon contact',s:"Scannez avec l'appareil photo puis « Ajouter aux contacts »",src:'qr-contact.png'},
+{id:'android',t:'Appli Android',s:"Scannez pour installer l'appli client AS CLIMVENTIL",src:'qr-android.png'},
+{id:'iphone',t:'Appli iPhone',s:"Scannez, ouvrez avec Safari, puis Partager › Sur l'écran d'accueil",src:'qr-iphone.png'}];
+const n=document.getElementById('n');
+n.innerHTML=L.map(x=>`<button id="b-${x.id}">${x.t}</button>`).join('');
+function show(id){const x=L.find(y=>y.id===id)||L[0];
+document.getElementById('t').textContent=x.t;document.getElementById('s').textContent=x.s;document.getElementById('q').src=x.src;
+L.forEach(y=>document.getElementById('b-'+y.id).setAttribute('aria-pressed',String(y.id===x.id)))}
+L.forEach(x=>document.getElementById('b-'+x.id).addEventListener('click',()=>{history.replaceState(null,'','#'+x.id);show(x.id)}));
+show(location.hash.slice(1));
+document.getElementById('share').addEventListener('click',async()=>{
+ const txt="Bonjour, voici les coordonnées d'AS CLIMVENTIL (climatisation et VMC). Appuyez sur la fiche pour l'enregistrer.\nNotre appli client : Android https://play.google.com/store/apps/details?id=fr.asclimventil.client – iPhone https://asclimventil-ui.github.io/terrain/client.html";
+ try{const b=await (await fetch('as-climventil.vcf')).blob();
+  const f=new File([b],'AS CLIMVENTIL.vcf',{type:'text/vcard'});
+  if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],text:txt});return}
+  if(navigator.share){await navigator.share({text:txt,url:location.href.split('#')[0]});return}
+ }catch(e){if(e.name==='AbortError')return}
+ location.href='https://wa.me/?text='+encodeURIComponent(txt);
+});
+}</script>
+</body></html>

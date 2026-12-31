@@ -1,0 +1,13 @@
+{
+ "id": "./carte.html",
+ "name": "AS CLIMVENTIL – Ma carte et mes QR codes",
+ "short_name": "QR AS CLIM",
+ "start_url": "./carte.html",
+ "scope": "./carte.html",
+ "display": "standalone",
+ "background_color": "#0d1016",
+ "theme_color": "#0d1016",
+ "icons": [
+  {"src": "icon-qr.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+ ]
+}
